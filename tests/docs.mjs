@@ -1,10 +1,12 @@
 // Checks that the code of each document compiles. The blocks of a document marked as `espuki` are one program:
 //
 //   node tests/docs.mjs <espuki>
+//
+// The one about Tauri needs the repository `espuki-tauri` next to this one.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,13 +16,19 @@ assert(espuki, 'Write the path of the compiler.');
 const library = fileURLToPath(new URL('..', import.meta.url));
 const folder = mkdtempSync(join(tmpdir(), 'espuki-html-'));
 
-for (const name of ['README.md', 'docs/from-svelte.md']) {
+const tauri = join(library, '../espuki-tauri/tauri.espuki');
+const documents = ['README.md', 'docs/from-svelte.md'];
+if (existsSync(tauri)) documents.push('docs/tauri.md');
+else console.log('skipped docs/tauri.md, because espuki-tauri is not next to this repository');
+
+for (const name of documents) {
   const blocks = [...readFileSync(join(library, name), 'utf8').matchAll(/^```espuki\n(.*?)^```$/gms)].map(([, code]) => code);
   assert(blocks.length > 0, `${name} has no code.`);
-  const code = blocks.join('\n').replace(/^import "([a-z]+\.espuki)"/gm, (_, file) => `import ${JSON.stringify(join(library, file))}`);
-  const imports = code.match(/^import .*$/gm);
+  const code = blocks.join('\n').replace(/^import "([a-z]+\.espuki)"/gm, (_, file) => `import ${JSON.stringify(file === 'tauri.espuki' ? tauri : join(library, file))}`);
+  // A file starts with its imports, and a document has them where it needs them.
+  const imports = /^import "[^"]*"[^.]*\.$/gm;
   const path = join(folder, 'document.espuki');
-  writeFileSync(path, `${imports.join('\n')}\n\n${code.replace(/^import .*$/gm, '')}`);
+  writeFileSync(path, `${code.match(imports).join('\n')}\n\n${code.replace(imports, '')}`);
   try {
     execFileSync(espuki, ['check', path], { encoding: 'utf8', stdio: 'pipe' });
     console.log(`passed the code of ${name}`);

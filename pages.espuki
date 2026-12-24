@@ -77,27 +77,28 @@ core {event in Json $value} BrowserEvent? {
   ]
 }.
 
-# The message in a text that comes from the browser.
-core {browser message in U8String $text} (Validated of BrowserMessage) {
-  (Validated of BrowserMessage) [$invalid (ValidationError [$message "The page sent something that is not a message of `client.js`."])] → refused.
-  (json value of text) match [
-    $invalid {refused},
-    $valid {
-      _ → value.
-      ((field "drawn" of value) as a natural number) match [
-        $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$drawn _])]},
+# The message in a value that comes from the browser.
+core {browser message in Json $value} (Validated of BrowserMessage) {
+  ((field "drawn" of value) as a natural number) match [
+    $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$drawn _])]},
+    $none {
+      (event in value) match [
+        $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$event _])]},
         $none {
-          (event in value) match [
-            $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$event _])]},
-            $none {
-              ((field "visited" of value) as a text) match [$none {nothing}, $some {address in _}] → (Address?) visited.
-              visited match [$none {refused}, $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$visited _])]}]
-            }
+          ((field "visited" of value) as a text) match [$none {nothing}, $some {address in _}] → (Address?) visited.
+          visited match [
+            $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$visited _])]},
+            $none {(Validated of BrowserMessage) [$invalid (ValidationError [$message "The page sent something that is not a message of `client.js`."])]}
           ]
         }
       ]
     }
   ]
+}.
+
+# The message in a text that comes from the browser.
+core {browser message in U8String $text} (Validated of BrowserMessage) {
+  (json value of text) match [$invalid {(Validated of BrowserMessage) [$invalid _]}, $valid {browser message in _}]
 }.
 
 # --- The answers of a page ---

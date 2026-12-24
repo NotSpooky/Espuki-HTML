@@ -193,7 +193,7 @@ part` gives a whole document. They have an assertion against elements that a bro
 `$p`.
 
 `keep page _ of _ ...` of `pages.espuki` shows a page through any connection. `client.js` is the other side of its
-messages.
+messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-tauri uses them.
 
 ## What it does not have
 
