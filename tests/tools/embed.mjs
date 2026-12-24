@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 const at = (name) => new URL(`../../${name}`, import.meta.url);
 const script = readFileSync(at('client.js'), 'utf8');
 const escaped = script.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
-const module = `# The code of \`client.js\`, which \`tests/tools/embed.mjs\` writes here.\ncore {client script} U8String {"${escaped}"}.\n`;
+const module = `# The code of \`client.js\`, which \`tests/tools/embed.mjs\` writes here.\ncore {client script} U8String {\n  "${escaped}"\n}.\n`;
 if (process.argv.includes('--check')) {
   if (readFileSync(at('client.espuki'), 'utf8') !== module) {
     console.error('client.espuki does not have the code of client.js. Run: node tests/tools/embed.mjs');
