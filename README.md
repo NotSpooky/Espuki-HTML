@@ -200,6 +200,8 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 - Every event goes to the program and back, so it does not suit animations or drawing with the pointer. Use the
   transitions of CSS for those.
 - The state of a tab ends when its connection does. Keep what has to last in a file or a database.
+- A browser opens six connections at most to one program, and each tab keeps one open. The page stops answering in the
+  sixth tab.
 - A field for files only gives the name of the file.
 - Components cannot run JavaScript or use packages of npm.
 - A file that writes elements imports all of `html.espuki`, because `only [...]` cannot name a function without words.
