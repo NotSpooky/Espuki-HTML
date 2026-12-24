@@ -94,8 +94,7 @@ input {next request of SystemStream $connection after (byte list) $before} (Resu
           arrival of _ after before → arrival.
           (arrival $reading) match [
             $partial {next request of connection after (arrival $bytes)},
-            $complete {valid reading (arrival $reading)},
-            $refused {valid reading (arrival $reading)}
+            [$complete, $refused] {valid reading (arrival $reading)}
           ]
         }
       ]

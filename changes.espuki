@@ -113,16 +113,14 @@ core {child from Node $last at NaturalNumber $place to Node $next} NewChild {
 # Children where the ones that are as they were and follow each other are one.
 core {(List of NewChild) $children and then NewChild $next} (List of NewChild) {
   next match [
-    $changed {children followed by [next]},
-    $added {children followed by [next]},
+    [$changed, $added] {children followed by [next]},
     $same {
       _ → same.
       (last of children) match [
         $none {[next]},
         $some {
           _ match [
-            $changed {children followed by [next]},
-            $added {children followed by [next]},
+            [$changed, $added] {children followed by [next]},
             $same {
               _ → before.
               (((before $from) plus (before $count))! equals (same $from)) match [

@@ -43,10 +43,7 @@ core {json from (Type $given) $value} JsonText {
     $map {object of ((entries of value) map {member (_ $key) as (json from (_ $value))})},
     $other {json of value},
     $bounded {json of (Integer of value)},
-    $block {no json for given},
-    $promise {no json for given},
-    $deferred {no json for given},
-    $queue {no json for given}
+    [$block, $promise, $deferred, $queue] {no json for given}
   ]
 }.
 
@@ -123,7 +120,7 @@ core {value of Type $wanted in Json $given} wanted? {
     $bounded {
       (integer of given) match [
         $none {nothing},
-        $some {(wanted of _) match [$value {_}, $overflow {nothing}, $underflow {nothing}]}
+        $some {(wanted of _) match [$value {_}, [$overflow, $underflow] {nothing}]}
       ]
     },
     $block {no value of wanted},

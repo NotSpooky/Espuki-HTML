@@ -34,12 +34,7 @@ core {
   {
     _ match [
       $value {(value of sent in _) match [$none {(event?) of nothing}, $some {give of _}]},
-      $nothing {nothing},
-      $text {nothing},
-      $checked {nothing},
-      $key {nothing},
-      $pointer {nothing},
-      $files {nothing}
+      [$nothing, $text, $checked, $key, $pointer, $files] {nothing}
     ]
   } → (Block [$input EventDetail, $result event?]) sends.
   Reading [$value nothing] → reads.
