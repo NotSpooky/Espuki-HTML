@@ -1,0 +1,228 @@
+// Shows in a browser a page that an Espuki program draws, and tells the program what happens there. `pages.espuki` has
+// the other side of the messages (`@contract page-messages`). `client.espuki` holds this file as a text, which
+// `tests/run.sh` checks.
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+// The events that say the same again and again: the page only sends the newest one, once the program saw the one before.
+const REPEATED = new Set(['pointermove', 'scroll', 'timeupdate', 'wheel']);
+
+// The events whose usual effect in the browser goes away when the program answers to them.
+const REPLACED = new Set(['contextmenu', 'dragover', 'drop', 'submit']);
+
+// Keeps the content of `root` as the program says. `send` takes each message for the program, and `receive` gets the ones
+// that come from it.
+export function openPage(root, send) {
+  const { document } = globalThis;
+  // What the page knows about each node: its parent, its children, what it answers to and the values of its fields.
+  const known = new WeakMap([[root, { children: [], listeners: {}, fields: {} }]]);
+  const heard = new Set();
+  // The fields that the person or the program changed since they last had the values that the program wants.
+  const unsettled = new Set();
+  let version = 0;
+  let sent = 0;
+  let answered = 0;
+  let waiting = null;
+  let composing = false;
+  let moving = false;
+  // The element that has just got the attribute `autofocus`.
+  let chosen = null;
+
+  function create(description, parent) {
+    if (typeof description === 'string') {
+      const text = document.createTextNode(description);
+      known.set(text, { parent });
+      return text;
+    }
+    const { tag, attributes, listeners, children, html } = description;
+    const inDrawing = parent.namespaceURI === SVG && parent.localName !== 'foreignObject';
+    const node = tag === 'svg' || inDrawing ? document.createElementNS(SVG, tag) : document.createElement(tag);
+    known.set(node, { parent, children: [], listeners: {}, fields: {} });
+    listen(node, listeners);
+    for (const [name, value] of Object.entries(attributes)) setAttribute(node, name, value);
+    if (html !== undefined) node.innerHTML = html;
+    setChildren(node, children.map((child) => ({ added: child })), []);
+    return node;
+  }
+
+  function setAttribute(node, name, value) {
+    const { fields } = known.get(node);
+    const isField = (name === 'value' && ['input', 'select', 'textarea'].includes(node.localName))
+      || (name === 'checked' && node.localName === 'input')
+      || (name === 'open' && node.localName === 'dialog');
+    if (isField) {
+      fields[name] = name === 'value' ? value ?? '' : value !== null;
+      unsettled.add(node);
+    } else if (name === 'style') {
+      // A policy of the page can refuse the attribute, and never this.
+      node.style.cssText = value ?? '';
+    } else if (value === null) {
+      node.removeAttribute(name);
+    } else {
+      node.setAttribute(name, value);
+      if (name === 'autofocus') chosen = node;
+    }
+  }
+
+  function listen(node, listeners) {
+    known.get(node).listeners = listeners;
+    for (const name of Object.keys(listeners)) {
+      if (!heard.has(name)) root.addEventListener(name, hear, { capture: true, passive: false });
+      heard.add(name);
+    }
+  }
+
+  // Gives a node the children that some changes make of its last ones.
+  function setChildren(parent, changes, last) {
+    const children = changes.flatMap((change) => {
+      if ('same' in change) return last.slice(change.same[0], change.same[0] + change.same[1]);
+      if ('added' in change) return [create(change.added, parent)];
+      const node = last[change.from];
+      if ('text' in change) {
+        node.data = change.text;
+      } else {
+        if (change.listeners !== undefined) listen(node, change.listeners);
+        for (const [name, value] of Object.entries(change.attributes)) setAttribute(node, name, value);
+        if (change.children !== undefined) setChildren(node, change.children, known.get(node).children);
+      }
+      return [node];
+    });
+    known.get(parent).children = children;
+    const kept = new Set(children);
+    for (const node of last) if (!kept.has(node)) node.remove();
+    let place = last.find((node) => kept.has(node)) ?? null;
+    for (const node of children) {
+      if (node === place) {
+        place = node.nextSibling;
+      } else if (node.isConnected && parent.moveBefore) {
+        // It keeps the focus and what a frame shows.
+        parent.moveBefore(node, place);
+      } else {
+        parent.insertBefore(node, place);
+      }
+    }
+  }
+
+  // Gives the fields the values that the program wants, once it has seen everything that the person did.
+  function settle() {
+    if (composing || answered < sent) return;
+    for (const node of unsettled) {
+      const { fields } = known.get(node);
+      if ('value' in fields && node.value !== fields.value) node.value = fields.value;
+      if ('checked' in fields) node.checked = fields.checked;
+      if ('open' in fields && node.open !== fields.open && node.isConnected) {
+        if (fields.open) node.showModal();
+        else node.close();
+      }
+    }
+    unsettled.clear();
+  }
+
+  function pathOf(node) {
+    const path = [];
+    for (let at = node; at !== root; at = known.get(at).parent) path.unshift(known.get(known.get(at).parent).children.indexOf(at));
+    return path;
+  }
+
+  // What an element reads from an event.
+  function detail(event, node, reads) {
+    const { target } = event;
+    if (reads === 'text') return { text: 'value' in target ? target.value : target.textContent };
+    if (reads === 'checked') return { checked: target.checked === true };
+    if (reads === 'pointer') {
+      const box = node.getBoundingClientRect();
+      return { pointer: { x: event.clientX - box.left, y: event.clientY - box.top, windowX: event.clientX, windowY: event.clientY, button: event.button } };
+    }
+    if (reads === 'nothing') return {};
+    return { key: { name: event.key, alt: event.altKey, control: event.ctrlKey, meta: event.metaKey, shift: event.shiftKey } };
+  }
+
+  function tell(happened) {
+    if (REPEATED.has(happened.name) && answered < sent) {
+      waiting = happened;
+      return;
+    }
+    waiting = null;
+    sent += 1;
+    send({ number: sent, version, ...happened });
+  }
+
+  // The innermost element that answers to an event is the only one that gets it.
+  function hear(event) {
+    if (moving) return;
+    if (known.get(event.target)?.fields !== undefined) unsettled.add(event.target);
+    for (let node = event.target; node && node !== root; node = event.bubbles ? node.parentNode : null) {
+      const reads = known.get(node)?.listeners?.[event.type];
+      if (reads === undefined || (typeof reads === 'object' && reads.key !== event.key)) continue;
+      const opensLink = event.type === 'click' && node.localName === 'a';
+      // With these keys, a click on a link opens it in another place.
+      if (opensLink && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
+      if (opensLink || REPLACED.has(event.type) || typeof reads === 'object') event.preventDefault();
+      tell({ path: pathOf(node), name: event.type, ...detail(event, node, reads) });
+      return;
+    }
+  }
+
+  root.addEventListener('compositionstart', () => { composing = true; });
+  root.addEventListener('compositionend', () => { composing = false; settle(); });
+
+  return {
+    receive(message) {
+      if (message.children !== undefined) {
+        const focused = document.activeElement;
+        moving = true;
+        try {
+          setChildren(root, message.children, known.get(root).children);
+          if (chosen === null && focused !== root && root.contains(focused)) chosen = focused;
+          if (chosen !== document.activeElement) chosen?.focus();
+          chosen = null;
+        } finally {
+          moving = false;
+        }
+      }
+      version = message.version;
+      answered = message.answered;
+      settle();
+      send({ drawn: version });
+      if (waiting !== null && answered === sent) tell(waiting);
+    },
+  };
+}
+
+// Connects a page with the program that serves it (`server.espuki`). When the connection ends, the element of the whole
+// document has the attribute `data-disconnected` until the program answers again, with a new page.
+export function connect(root) {
+  let page = null;
+  let session = '';
+  let messages = [];
+  let sending = false;
+
+  // One request at a time, so that the messages arrive in their order.
+  async function deliver() {
+    if (sending || messages.length === 0) return;
+    sending = true;
+    const body = messages.map((message) => JSON.stringify(message)).join('\n');
+    messages = [];
+    try {
+      await fetch(`/events/${session}`, { method: 'POST', body });
+    } catch {
+      // The connection that brings the changes ends too, and opens again with a new page.
+    }
+    sending = false;
+    deliver();
+  }
+
+  const source = new EventSource('/changes');
+  source.addEventListener('session', ({ data }) => {
+    session = data;
+    messages = [];
+    root.replaceChildren();
+    page = openPage(root, (message) => { messages.push(message); deliver(); });
+    document.documentElement.removeAttribute('data-disconnected');
+  });
+  source.addEventListener('message', ({ data }) => page.receive(JSON.parse(data)));
+  source.addEventListener('error', () => document.documentElement.setAttribute('data-disconnected', ''));
+}
+
+const page = globalThis.document?.getElementById('espuki-page');
+if (page) connect(page);

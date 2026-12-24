@@ -1,0 +1,115 @@
+# Keeps the page of a list of tasks with a browser that talks through the standard input and output, one message in each
+# line. `tests/client.mjs` is that browser.
+import "../../html.espuki".
+import "../../pages.espuki" only [BrowserMessage, {News of _}, {browser message in _}, {browser news for _ with _}, {empty screen for _}, {last news for _}, {keep page _ of _ seen until _ hearing _ showing _ changing _ telling _}, {send _ to _}].
+import "json" only [JsonText].
+
+Struct [$id NaturalNumber, $title U8String, $done Boolean] → Task.
+Struct [$tasks (List of Task), $draft U8String, $next NaturalNumber, $picture Boolean] → Tasks.
+Sum [
+  $typed U8String, $added Nothing, $toggled NaturalNumber, $removed NaturalNumber, $raised NaturalNumber, $late Nothing, $asked Nothing, $pressed Key
+] → TaskEvent.
+
+core {task row Task $task} (Item of TaskEvent) {
+  $li [$key (task $id), $class ["task", "done" when (task $done)]] [
+    $input [$type "checkbox", $checked (task $done), $onchange (TaskEvent [$toggled (task $id)])] [],
+    $span [] (task $title),
+    $button [$onclick (TaskEvent [$raised (task $id)])] "Up",
+    $button [$onclick (TaskEvent [$removed (task $id)]), $ariaLabel "Remove"] [text "Remove"]
+  ]
+}.
+
+core {tasks page Tasks $state} (Html of TaskEvent) {
+  state $tasks → tasks.
+  $main [$id "tasks"] [
+    $h1 [] [text "Tasks: ", $em [] (U8String of (length of tasks))],
+    $form [$onsubmit (TaskEvent [$added (nothing)])] [
+      $input [$value (state $draft), $oninput (with text {TaskEvent [$typed _]}), $onkeydown (with key {TaskEvent [$pressed _]})] []
+    ],
+    ((length of tasks) equals 0) match [$true {$p [] "Nothing to do."}, $false {$ul [] (tasks map {task row _})}],
+    $button [$id "later", $onclick (TaskEvent [$asked (nothing)])] "Add one later",
+    ($svg [$viewBox "0 0 10 10"] [$circle [$cx 5, $cy 5, $r 4, $strokeWidth "2"] []]) when (state $picture)
+  ]
+}.
+
+core {Tasks $state with task U8String $title} Tasks {
+  state with [
+    $tasks ((state $tasks) followed by [Task [$id (state $next), $title title, $done (false)]]),
+    $next ((state $next) plus 1)!
+  ]
+}.
+
+# The task with an id goes to the first place.
+core {Tasks $state raising NaturalNumber $id} Tasks {
+  state $tasks → tasks.
+  state with [$tasks ((tasks keep {(_ $id) equals id}) followed by (tasks keep {not ((_ $id) equals id)}))]
+}.
+
+core {Tasks $state after TaskEvent $event} Tasks {
+  event match [
+    # The field only takes 10 characters.
+    $typed {state with [$draft (U8String of (first 10 of ((List of Char) of _)))]},
+    $added {((state $draft) equals "") match [$true {state}, $false {(state with task (state $draft)) with [$draft ""]}]},
+    $toggled {
+      _ → id.
+      state with [$tasks ((state $tasks) map {_ → task. ((task $id) equals id) match [$true {task with [$done (not (task $done))]}, $false {task}]})]
+    },
+    $removed {_ → id. state with [$tasks ((state $tasks) keep {not ((_ $id) equals id)})]},
+    $raised {state raising _},
+    $late {state with task "Later"},
+    $asked {state},
+    $pressed {((_ $name) equals "Escape") match [$true {state with [$draft "", $picture (not (state $picture))]}, $false {state}]}
+  ]
+}.
+
+core {first tasks} Tasks {
+  Tasks [$tasks [Task [$id 0, $title "Write <b>", $done (true)], Task [$id 1, $title "Read", $done (false)]], $draft "", $next 2, $picture (false)]
+}.
+
+core {line of JsonText $message} TerminalText {TerminalText of (message $text)}.
+core {asks for more TaskEvent $event} Boolean {event equals (TaskEvent [$asked (nothing)])}.
+
+core {message in (U8String?) $line} (Validated of (BrowserMessage?)) {
+  line match [
+    $none {(Validated of (BrowserMessage?)) [$valid (nothing)]},
+    $some {(browser message in _) match [
+      $invalid {(Validated of (BrowserMessage?)) [$invalid _]},
+      $valid {(Validated of (BrowserMessage?)) [$valid ((BrowserMessage?) [$some _])]}
+    ]}
+  ]
+}.
+input {next message} (Validated of (BrowserMessage?)) {read line; message in _}.
+
+shell {hear browser for (Queue of (News of TaskEvent)) $news} Nothing {
+  next message; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      _ match [
+        $none {put (last news for TaskEvent) in news},
+        $some {
+          put (browser news for TaskEvent with _) in news.
+          hear browser for news.
+        }
+      ]
+    }
+  ]
+}.
+
+shell {main} Nothing {
+  queue (News of TaskEvent) → news.
+  async {hear browser for news}.
+  keep page (empty screen for TaskEvent) of (first tasks) seen until 0 hearing news showing {tasks page _} changing {
+    _ → turn.
+    (asks for more (turn $event)) match [
+      $true {
+        turn $page → page.
+        async {
+          wait 20 milliseconds.
+          send (TaskEvent [$late (nothing)]) to page.
+        }.
+      },
+      $false {nothing}
+    ].
+    (turn $state) after (turn $event)
+  } telling {print (line of _)}.
+}.

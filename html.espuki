@@ -344,26 +344,26 @@ core {(Type $shown) $value when Boolean $condition} shown {
   ]
 }.
 
-# Sends an event with the text of the field, as `with text for TodoEvent {TodoEvent [$typed _]}`.
-core {with text for Type $event (Block [$input U8String, $result event]) $give} (Handler of event) {
+# Sends an event with the text of the field, as `$oninput (with text {TodoEvent [$typed _]})`.
+core {with text (Block [$input U8String, $result (Type $event)]) $give} (Handler of event) {
   {_ match [$text {(event?) [$some (give of _)]}, $nothing {nothing}, $checked {nothing}, $key {nothing}, $pointer {nothing}]} → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$text (nothing)]), $sends sends]
 }.
 
 # Sends an event with whether the box is checked.
-core {with checked for Type $event (Block [$input Boolean, $result event]) $give} (Handler of event) {
+core {with checked (Block [$input Boolean, $result (Type $event)]) $give} (Handler of event) {
   {_ match [$checked {(event?) [$some (give of _)]}, $nothing {nothing}, $text {nothing}, $key {nothing}, $pointer {nothing}]} → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$checked (nothing)]), $sends sends]
 }.
 
 # Sends an event with the key, whichever it is.
-core {with key for Type $event (Block [$input Key, $result event]) $give} (Handler of event) {
+core {with key (Block [$input Key, $result (Type $event)]) $give} (Handler of event) {
   {_ match [$key {(event?) [$some (give of _)]}, $nothing {nothing}, $text {nothing}, $checked {nothing}, $pointer {nothing}]} → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$keys (nothing)]), $sends sends]
 }.
 
 # Sends an event with the place of the pointer.
-core {with pointer for Type $event (Block [$input Pointer, $result event]) $give} (Handler of event) {
+core {with pointer (Block [$input Pointer, $result (Type $event)]) $give} (Handler of event) {
   {_ match [$pointer {(event?) [$some (give of _)]}, $nothing {nothing}, $text {nothing}, $checked {nothing}, $key {nothing}]} → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$pointer (nothing)]), $sends sends]
 }.
@@ -378,7 +378,7 @@ core {(Type $event) $sent on key U8String $name} (Handler of event) {
 # A part whose events become other ones, so that a component can be inside another one:
 # `(counter (page $left)) as {PageEvent [$left _]}`.
 core {
-  (Type $part) $html as Type $outer (Block [$input (event of part part)!, $result outer]) $wrap
+  (Type $part) $html as (Block [$input (event of part part)!, $result (Type $outer)]) $wrap
 } (part for (place of part) sending outer) {
   (part for (place of part) sending outer) [
     $nodes (html $nodes),

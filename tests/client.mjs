@@ -1,0 +1,208 @@
+// Uses the page of `tests/tools/lines.espuki` as a person does, with `client.js` and a DOM without a browser:
+//
+//   node tests/client.mjs <program built from tests/tools/lines.espuki>
+
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
+import { openPage } from '../client.js';
+import { find, openDocument, seen } from './tools/dom.mjs';
+
+const program = process.argv[2];
+assert(program, 'Write the path of the program.');
+
+// A page with its program. The messages can wait on both ways, as in a slow connection.
+function open() {
+  const root = openDocument();
+  const child = spawn(program, { stdio: ['pipe', 'pipe', 'inherit'] });
+  const status = new Promise((resolve) => { child.on('exit', resolve); });
+  const given = [];
+  const arrived = [];
+  let held = false;
+  let last = 0;
+  let answered = 0;
+  const page = openPage(root, (message) => {
+    if (message.number) last = message.number;
+    given.push(message);
+    child.stdin.write(`${JSON.stringify(message)}\n`);
+  });
+  const receive = (message) => { answered = message.answered; page.receive(message); };
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    if (held) arrived.push(JSON.parse(line));
+    else receive(JSON.parse(line));
+  });
+  const until = async (isTrue, what) => {
+    for (let turn = 0; turn < 500; turn += 1) {
+      if (isTrue()) return;
+      await new Promise((resolve) => { setTimeout(resolve, 5); });
+    }
+    assert.fail(`This did not happen: ${what}. The page: ${seen(root)}`);
+  };
+  const named = (name, place = 0) => {
+    const found = [];
+    find(root, (node) => { if (node.localName === name) found.push(node); return false; });
+    return found[place];
+  };
+  return {
+    root,
+    given,
+    named,
+    until,
+    settled: () => until(() => root.childNodes.length > 0 && answered === last, 'the program answers'),
+    hold: () => { held = true; },
+    free: () => { held = false; for (const message of arrived.splice(0)) receive(message); },
+    type(text) { const field = named('input'); field.focus(); field.value = text; return field.dispatch('input'); },
+    async end() { child.stdin.end(); assert.equal(await status, 0); },
+  };
+}
+
+const tests = {
+  async 'should show the page and answer to clicks'() {
+    const page = open();
+    await page.settled();
+    assert.equal(page.named('span').textContent, 'Write <b>');
+    assert.equal(page.named('h1').textContent, 'Tasks: 2');
+    assert.equal(page.named('input', 1).checked, true);
+    page.named('button', 1).dispatch('click');
+    await page.settled();
+    assert.equal(page.named('h1').textContent, 'Tasks: 1');
+    assert.equal(page.named('span').textContent, 'Read');
+    page.named('button', 1).childNodes[0].parentNode.dispatch('click');
+    await page.settled();
+    assert.equal(page.named('ul'), undefined);
+    assert.equal(page.named('p').textContent, 'Nothing to do.');
+    await page.end();
+  },
+
+  async 'should keep the elements of a list and the focus when its items move'() {
+    const page = open();
+    await page.settled();
+    const [first, second] = [page.named('li', 0), page.named('li', 1)];
+    const up = page.named('button', 2);
+    up.focus();
+    up.dispatch('click');
+    await page.settled();
+    assert.equal(page.named('li', 0), second);
+    assert.equal(page.named('li', 1), first);
+    assert.equal(document.activeElement, up);
+    await page.end();
+  },
+
+  async 'should not change what a person types when an answer comes late'() {
+    const page = open();
+    await page.settled();
+    page.hold();
+    page.type('Pai');
+    page.type('Paint');
+    page.free();
+    assert.equal(page.named('input').value, 'Paint');
+    await page.settled();
+    assert.equal(page.named('input').value, 'Paint');
+    await page.end();
+  },
+
+  async 'should take back a text that the program does not accept'() {
+    const page = open();
+    await page.settled();
+    page.type('0123456789');
+    await page.settled();
+    page.type('0123456789a');
+    await page.settled();
+    assert.equal(page.named('input').value, '0123456789');
+    await page.end();
+  },
+
+  async 'should add a task and empty the field when the form is sent'() {
+    const page = open();
+    await page.settled();
+    page.type('Paint');
+    assert.equal(page.named('form').dispatch('submit').prevented, true);
+    await page.settled();
+    assert.equal(page.named('h1').textContent, 'Tasks: 3');
+    assert.equal(page.named('span', 2).textContent, 'Paint');
+    assert.equal(page.named('input').value, '');
+    await page.end();
+  },
+
+  async 'should set the box as the program says when the person changes it'() {
+    const page = open();
+    await page.settled();
+    const box = page.named('input', 2);
+    box.checked = true;
+    box.dispatch('change');
+    await page.settled();
+    assert.equal(page.named('li', 1).attributes.get('class'), 'task done');
+    assert.equal(box.checked, true);
+    await page.end();
+  },
+
+  async 'should draw the shapes of a drawing in its namespace'() {
+    const page = open();
+    await page.settled();
+    page.named('input').dispatch('keydown', { key: 'Escape', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false });
+    await page.settled();
+    assert.equal(page.named('circle').namespaceURI, 'http://www.w3.org/2000/svg');
+    assert.equal(page.named('circle').attributes.get('stroke-width'), '2');
+    await page.end();
+  },
+
+  async 'should show what the program does later by itself'() {
+    const page = open();
+    await page.settled();
+    find(page.root, (node) => node.attributes?.get('id') === 'later').dispatch('click');
+    await page.until(() => page.named('h1').textContent === 'Tasks: 3', 'the later task');
+    await page.end();
+  },
+
+  async 'should get only the newest version when the browser is slow'() {
+    const page = open();
+    await page.settled();
+    page.hold();
+    for (const text of ['a', 'ab', 'abc', 'abcd']) page.type(text);
+    page.named('form').dispatch('submit');
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+    page.free();
+    await page.settled();
+    assert.equal(page.named('h1').textContent, 'Tasks: 3');
+    assert.equal(page.named('span', 2).textContent, 'abcd');
+    assert(page.given.filter(({ drawn }) => drawn).length <= 4, 'it drew the versions between');
+    await page.end();
+  },
+
+  // A person who does anything at any time, also before the program answers.
+  async 'should show every task once after many events in any order'() {
+    const seed = Number(process.env.SEED ?? Date.now() % 1_000_000);
+    let state = seed;
+    const random = (limit) => { state = (state * 1_103_515_245 + 12_345) % 2_147_483_648; return Math.floor((state / 2_147_483_648) * limit); };
+    const page = open();
+    await page.settled();
+    for (let turn = 0; turn < 300; turn += 1) {
+      const buttons = [];
+      find(page.root, (node) => { if (node.localName === 'button') buttons.push(node); return false; });
+      const choice = random(10);
+      if (choice < 4) {
+        page.type(['a', 'b c', '<i>', 'á', ''][random(5)]);
+        page.named('form').dispatch('submit');
+      } else if (choice < 5) {
+        page.named('input').dispatch('keydown', { key: 'Escape', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false });
+      } else {
+        buttons[random(buttons.length)].dispatch('click');
+      }
+      if (random(3) === 0) await page.settled();
+    }
+    await new Promise((resolve) => { setTimeout(resolve, 100); });
+    await page.settled();
+    const drawn = page.given.filter(({ drawn: version }) => version).at(-1).drawn;
+    assert(drawn > 20);
+    const titles = [];
+    find(page.root, (node) => { if (node.localName === 'span') titles.push(node.textContent); return false; });
+    assert.equal(page.named('h1').textContent, `Tasks: ${titles.length}`, `seed ${seed}`);
+    await page.end();
+  },
+};
+
+// Each test has the document of the whole program, so they go one after the other.
+for (const [name, run] of Object.entries(tests)) {
+  await run();
+  console.log(`passed ${name}`);
+}
