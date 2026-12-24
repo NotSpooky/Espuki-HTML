@@ -1,9 +1,13 @@
 # The example of tasks at a port that the system chooses, which goes to the address of all the tasks when the person removes
 # the ones done. `tests/server.mjs` uses it.
 import "../../addresses.espuki" only [{url to _}].
+
 import "../../examples/tasks.espuki" only [TaskEvent, {event at _}, {first tasks}, {tasks page _}, {_ after _}].
+
 import "../../html.espuki" only [{url _}].
+
 import "../../pages.espuki" only [{go to _ in _}].
+
 import "../../server.espuki".
 
 core {TaskEvent $event cleans} Boolean {event equals (TaskEvent [$cleaned (nothing)])}.

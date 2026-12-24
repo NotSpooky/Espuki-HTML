@@ -1,17 +1,28 @@
 # Writes messages for `tests/versions.mjs`: for each pair of random pages, the first one from nothing, the changes from
 # it to the second one, and the second one from nothing. The pages use few tags, keys and texts, so that they share many.
 import "../../changes.espuki" only [{changes from _ to _}].
-import "../../html.espuki" only [AttributeText, Listener, Node, Reading, {element _ with _ and key _ answering _ around _ or html _}].
+
+import "../../html.espuki" only [
+  AttributeText,
+  Listener,
+  Node,
+  Reading,
+  {element _ with _ and key _ answering _ around _ or html _}
+].
+
 import "../../pages.espuki" only [{_ as json}].
 
 # A number that depends on another one in no simple way.
 core {mixed NaturalNumber $seed} NaturalNumber {
-  remainder of ((seed times 1_103_515_245)! plus 12_345)! divided by 2_147_483_648; _ divided by 65_536 → high.
-  remainder of (((high plus seed)! times 48_271)! plus 11)! divided by 2_147_483_647
+  remainder of ((seed times 1103515245)! plus 12345)! divided by 2147483648; _ divided by 65536 → high.
+  remainder of (((high plus seed)! times 48271)! plus 11)! divided by 2147483647
 }.
+
 # The seed of a part of what a seed makes.
-core {seed NaturalNumber $seed of part NaturalNumber $part} NaturalNumber {mixed ((mixed seed) plus ((part times 7_919)! plus 1)!)!}.
+core {seed NaturalNumber $seed of part NaturalNumber $part} NaturalNumber {mixed ((mixed seed) plus ((part times 7919)! plus 1)!)!}.
+
 core {choice of NaturalNumber $count by NaturalNumber $seed} NaturalNumber {remainder of ((mixed seed) divided by 7) divided by count}.
+
 core {one of (List of U8String) $texts by NaturalNumber $seed} U8String {texts at (choice of (length of texts) by seed)}.
 
 core {random attributes by NaturalNumber $seed} (List of AttributeText) {
@@ -20,7 +31,9 @@ core {random attributes by NaturalNumber $seed} (List of AttributeText) {
     place $item → name.
     seed seed of part (place $index) → own.
     ((choice of 3 by own) equals 0) match [
-      $true {AttributeText [$name name, $text (one of ["", "a", "b", "\"<&"] by (seed own of part 1))]},
+      $true {
+        AttributeText [$name name, $text (one of ["", "a", "b", "\"<&"] by (seed own of part 1))]
+      },
       $false {AttributeText [$name name, $text (nothing)]}
     ]
   }
@@ -28,7 +41,10 @@ core {random attributes by NaturalNumber $seed} (List of AttributeText) {
 
 core {random listeners by NaturalNumber $seed} (List of Listener) {
   (["click", "input"] numbered) keep {(choice of 3 by (seed seed of part (_ $index))) equals 0}; map {
-    Listener [$event (_ $item), $reads (((choice of 2 by seed) equals 0) match [$true {Reading [$text (nothing)]}, $false {Reading [$key "Enter"]}])]
+    Listener [
+      $event (_ $item),
+      $reads (((choice of 2 by seed) equals 0) match [$true {Reading [$text (nothing)]}, $false {Reading [$key "Enter"]}])
+    ]
   }
 }.
 
@@ -42,13 +58,22 @@ core {random nodes by NaturalNumber $seed within NaturalNumber $levels levels} (
       $false {
         # The keys go around, so that two siblings never have the same one and the order changes between pages.
         ((choice of 2 by (seed own of part 2)) equals 0) match [
-          $true {(U8String?) [$some (U8String of (remainder of (place plus (choice of 6 by seed))! divided by 6))]},
+          $true {
+            (U8String?) [
+              $some (U8String of (remainder of (place plus (choice of 6 by seed))! divided by 6))
+            ]
+          },
           $false {nothing}
         ] → (U8String?) key.
-        ((choice of 9 by (seed own of part 3)) equals 0) match [$true {(U8String?) [$some (one of ["<b>1</b>", "<b>2</b>"] by own)]}, $false {nothing}] → (U8String?) html.
-        (html match [$none {random nodes by (seed own of part 4) within (levels minus 1)! levels}, $some {[]}]) → inside.
-        element (one of ["div", "input", "p"] by (seed own of part 5)) with (random attributes by own) and key key
-          answering (random listeners by (seed own of part 6)) around inside or html html
+        ((choice of 9 by (seed own of part 3)) equals 0) match [
+          $true {(U8String?) [$some (one of ["<b>1</b>", "<b>2</b>"] by own)]},
+          $false {nothing}
+        ] → (U8String?) html.
+        (html match [
+          $none {random nodes by (seed own of part 4) within (levels minus 1)! levels},
+          $some {[]}
+        ]) → inside.
+        element (one of ["div", "input", "p"] by (seed own of part 5)) with (random attributes by own) and key key answering (random listeners by (seed own of part 6)) around inside or html html
       }
     ]
   }
@@ -57,20 +82,31 @@ core {random nodes by NaturalNumber $seed within NaturalNumber $levels levels} (
 core {messages for NaturalNumber $pair after NaturalNumber $start} U8String {
   random nodes by (seed start of part (pair times 2)!) within 3 levels → first.
   random nodes by (seed start of part ((pair times 2)! plus 1)!) within 3 levels → second.
-  [changes from [] to first, changes from first to second, changes from [] to second] map {
-    _ match [$none {"null"}, $some {(_ as json) $text}]
-  }; separated by "\n"
+  [
+    changes from [] to first,
+    changes from first to second,
+    changes from [] to second
+  ] map {_ match [$none {"null"}, $some {(_ as json) $text}]}; separated by "\n"
 }.
 
 core {start in (List of U8String) $arguments} (Validated of NaturalNumber) {
   (first of arguments) match [$none {nothing}, $some {NaturalNumber from _}] → (NaturalNumber?) start.
   start match [
-    $none {(Validated of NaturalNumber) [$invalid (ValidationError [$message "The first argument is a number for the random pages."])]},
+    $none {
+      (Validated of NaturalNumber) [
+        $invalid (ValidationError [$message "The first argument is a number for the random pages."])
+      ]
+    },
     $some {(Validated of NaturalNumber) [$valid _]}
   ]
 }.
+
 input {given start} (Validated of NaturalNumber) {program arguments; start in _}.
+
 core {all messages after NaturalNumber $start} TerminalText {
   ((NaturalNumber of 0) until 400) map {messages for _ after start}; separated by "\n"; TerminalText of _
 }.
-shell {main} Nothing {given start; match [$invalid {throw (_ $message)}, $valid {print (all messages after _)}]}.
+
+shell {main} Nothing {
+  given start; match [$invalid {throw (_ $message)}, $valid {print (all messages after _)}]
+}.

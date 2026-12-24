@@ -1,9 +1,12 @@
 # Checks the HTML that parts write as a text. It ends with an error when one differs from what it should be.
 import "../addresses.espuki" only [{address in _}, {url to _}].
+
 import "../html.espuki".
+
 import "../writing.espuki".
 
 Sum [$pressed Nothing, $inner CounterEvent] → PageEvent.
+
 Sum [$added NaturalNumber] → CounterEvent.
 
 core {counter NaturalNumber $count} (Html of CounterEvent) {
@@ -22,53 +25,69 @@ core {read back (List of U8String) $parts} (Html of Never) {
 # A case: what it checks, what the library writes and what it should write.
 Struct [$should U8String, $written U8String, $expected U8String] → Case.
 
-core {it should U8String $behavior writing (Html of (Type $event)) $part as U8String $expected} Case {
+core {
+  it should U8String $behavior writing (Html of (Type $event)) $part as U8String $expected
+} Case {
   Case [$should behavior, $written (U8String of (written part)), $expected expected]
 }.
 
-core {cases for U8String $given} (List of Case) {[
-  it should "escape the texts and the attributes" writing ($p [$title given] given) as
-    "<p title=\"&lt;b&gt; &amp; &quot;c&quot;\">&lt;b&gt; &amp; &quot;c&quot;</p>",
-  it should "write the names with a dash" writing ($div [$ariaLabel "a", $dataTestId "b"] []) as "<div aria-label=\"a\" data-test-id=\"b\"></div>",
-  it should "write the attributes that are on and leave out the others" writing ($input [$ariaLabel "a", $disabled (true), $required (false)] []) as
-    "<input aria-label=\"a\" disabled>",
-  it should "write the states of screen readers as words" writing ($div [$ariaExpanded (false), $ariaBusy (true)] []) as
-    "<div aria-busy=\"true\" aria-expanded=\"false\"></div>",
-  it should "leave out the optional values that are missing" writing ($a [$href (url "/a"), $title (length of given is even), $id "a"] "b") as
-    "<a href=\"/a\" id=\"a\">b</a>",
-  it should "write the classes of which the condition holds" writing ($p [$class ["a", "b" when (false), "c" when (true)]] "d") as "<p class=\"a c\">d</p>",
-  it should "write styles" writing ($p [$style [$marginTop "4px", $varGap "2px"]] "a") as "<p style=\"margin-top:4px;--gap:2px\">a</p>",
-  it should "write buttons that do not send their form" writing ($button [] "a") as "<button type=\"button\">a</button>",
-  it should "select the choice of a list" writing ($select [$ariaLabel "a", $value "2"] [$option [$value "1"] "b", $option [$value "2"] "c", $option [] "d"]) as
-    "<select aria-label=\"a\"><option value=\"1\">b</option><option selected value=\"2\">c</option><option>d</option></select>",
-  it should "write the value of a text area as its content" writing ($textarea [$ariaLabel "a", $value "\n<b>"] []) as
-    "<textarea aria-label=\"a\">\n\n&lt;b&gt;</textarea>",
-  it should "write shapes with the names of SVG" writing ($svg [$viewBox "0 0 9 9"] [$path [$d "M0 0", $strokeWidth 2, $strokeLinecap "round"] []]) as
-    "<svg viewBox=\"0 0 9 9\"><path d=\"M0 0\" stroke-linecap=\"round\" stroke-width=\"2\"></path></svg>",
-  it should "write trusted HTML as it is" writing ($div [] (trusted html "<b>a</b>")) as "<div><b>a</b></div>",
-  it should "write several parts without an element around them" writing (group of [text "a", $b [] "c", no html, ($i [] "d") when (false)]) as "a<b>c</b>",
-  it should "keep any text inside a part of an address" writing ($a [$href (url to ["", "evil.com", ["../a?b#", given] separated by " "])] "a") as
-    "<a href=\"/evil.com/..%2fa%3fb%23%20%3cb%3e%20%26%20%22c%22\">a</a>",
-  it should "read back the address that it writes" writing (read back [given, "é/%", "+"]) as "&lt;b&gt; &amp; &quot;c&quot;, é/%, +",
-  it should "write a component inside another one" writing ($div [] [(counter 2) as {PageEvent [$inner _]}, $button [$onclick (PageEvent [$pressed (nothing)])] "a"]) as
-    "<div><button type=\"button\">Count: 2</button><button type=\"button\">a</button></div>"
-]}.
+core {cases for U8String $given} (List of Case) {
+  [
+    it should "escape the texts and the attributes" writing ($p [$title given] given) as "<p title=\"&lt;b&gt; &amp; &quot;c&quot;\">&lt;b&gt; &amp; &quot;c&quot;</p>",
+    it should "write the names with a dash" writing ($div [$ariaLabel "a", $dataTestId "b"] []) as "<div aria-label=\"a\" data-test-id=\"b\"></div>",
+    it should "write the attributes that are on and leave out the others" writing ($input [$ariaLabel "a", $disabled (true), $required (false)] []) as "<input aria-label=\"a\" disabled>",
+    it should "write the states of screen readers as words" writing ($div [$ariaExpanded (false), $ariaBusy (true)] []) as "<div aria-busy=\"true\" aria-expanded=\"false\"></div>",
+    it should "leave out the optional values that are missing" writing ($a [$href (url "/a"), $title (length of given is even), $id "a"] "b") as "<a href=\"/a\" id=\"a\">b</a>",
+    it should "write the classes of which the condition holds" writing ($p [$class ["a", "b" when (false), "c" when (true)]] "d") as "<p class=\"a c\">d</p>",
+    it should "write styles" writing ($p [$style [$marginTop "4px", $varGap "2px"]] "a") as "<p style=\"margin-top:4px;--gap:2px\">a</p>",
+    it should "write buttons that do not send their form" writing ($button [] "a") as "<button type=\"button\">a</button>",
+    it should "select the choice of a list" writing ($select [$ariaLabel "a", $value "2"] [$option [$value "1"] "b", $option [$value "2"] "c", $option [] "d"]) as "<select aria-label=\"a\"><option value=\"1\">b</option><option selected value=\"2\">c</option><option>d</option></select>",
+    it should "write the value of a text area as its content" writing ($textarea [$ariaLabel "a", $value "\n<b>"] []) as "<textarea aria-label=\"a\">\n\n&lt;b&gt;</textarea>",
+    it should "write shapes with the names of SVG" writing ($svg [$viewBox "0 0 9 9"] [$path [$d "M0 0", $strokeWidth 2, $strokeLinecap "round"] []]) as "<svg viewBox=\"0 0 9 9\"><path d=\"M0 0\" stroke-linecap=\"round\" stroke-width=\"2\"></path></svg>",
+    it should "write trusted HTML as it is" writing ($div [] (trusted html "<b>a</b>")) as "<div><b>a</b></div>",
+    it should "write several parts without an element around them" writing (group of [text "a", $b [] "c", no html, ($i [] "d") when (false)]) as "a<b>c</b>",
+    it should "keep any text inside a part of an address" writing ($a [$href (url to ["", "evil.com", ["../a?b#", given] separated by " "])] "a") as "<a href=\"/evil.com/..%2fa%3fb%23%20%3cb%3e%20%26%20%22c%22\">a</a>",
+    it should "read back the address that it writes" writing (read back [given, "é/%", "+"]) as "&lt;b&gt; &amp; &quot;c&quot;, é/%, +",
+    it should "write a component inside another one" writing ($div [] [
+      (counter 2) as {PageEvent [$inner _]},
+      $button [$onclick (PageEvent [$pressed (nothing)])] "a"
+    ]) as "<div><button type=\"button\">Count: 2</button><button type=\"button\">a</button></div>"
+  ]
+}.
 
 core {problem in Case $case} (List of U8String) {
   ((case $written) equals (case $expected)) match [
     $true {[]},
-    $false {[["It should ", case $should, ", but it wrote\n  ", case $written, "\nand not\n  ", case $expected] separated by ""]}
+    $false {
+      [
+        [
+          "It should ",
+          case $should,
+          ", but it wrote\n  ",
+          case $written,
+          "\nand not\n  ",
+          case $expected
+        ] separated by ""
+      ]
+    }
   ]
 }.
+
 core {problems for U8String $given} (List of U8String) {flattened ((cases for given) map {problem in _})}.
+
 core {report of (List of U8String) $problems} TerminalText {
-  ((length of problems) equals 0) match [$true {TerminalText of "The parts write what they should."}, $false {TerminalText of (problems separated by "\n")}]
+  ((length of problems) equals 0) match [
+    $true {TerminalText of "The parts write what they should."},
+    $false {TerminalText of (problems separated by "\n")}
+  ]
 }.
+
 core {(List of U8String) $problems are none} Boolean {(length of problems) equals 0}.
 
 core {given text in (List of U8String) $arguments} (Validated of U8String) {
   (Validated of U8String) [$valid ((first of arguments) match [$none {"<b> & \"c\""}, $some {_}])]
 }.
+
 input {given text} (Validated of U8String) {program arguments; given text in _}.
 
 shell {main} Nothing {

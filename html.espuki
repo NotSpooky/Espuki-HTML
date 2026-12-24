@@ -7,7 +7,16 @@
 # A component is a core function that gives one of these objects. `Html of E` is a part of a page whose events have the
 # type E, such as `Html of TodoEvent`. A part that answers to no event is an `Html of Never`, which fits in every other
 # one. The compiler checks each element with the rules in `elements.espuki`.
-import "elements.espuki" only [ElementRule, {rule of element _}, {attribute _ of element _}, {needed attribute of element _}, {_ is of an event}, {hyphenated _}, {_ is there}].
+import "elements.espuki" only [
+  ElementRule,
+  {rule of element _},
+  {attribute _ of element _},
+  {needed attribute of element _},
+  {_ is of an event},
+  {hyphenated _},
+  {_ is there}
+].
+
 import "types".
 
 # What answers to an event: what it reads from the event, and the event of the program that it sends, if any.
@@ -19,18 +28,25 @@ core {parts sending Type $event} Type {Struct [$nodes (List of Node), $handlers 
 
 # What most elements take. The other types are for the elements that only some of them take.
 core {Html of Type $event} Type {parts sending event}.
+
 # `li`, for `ul`, `ol` and `menu`.
 core {Item of Type $event} Type {parts sending event}.
+
 # `dt` and `dd`, for `dl`.
 core {Term of Type $event} Type {parts sending event}.
+
 # `caption`, `thead`, `tbody` and `tfoot`, for `table`.
 core {TablePart of Type $event} Type {parts sending event}.
+
 # `tr`, for `thead`, `tbody` and `tfoot`.
 core {Row of Type $event} Type {parts sending event}.
+
 # `td` and `th`, for `tr`.
 core {Cell of Type $event} Type {parts sending event}.
+
 # `option` and `optgroup`, for `select` and `datalist`.
 core {Choice of Type $event} Type {parts sending event}.
+
 # The shapes of a drawing, for `svg` and for other shapes.
 core {Shape of Type $event} Type {parts sending event}.
 
@@ -55,13 +71,20 @@ core {all types in (List of (List of Type)) $lists} (List of Type) {flattened li
 core {types of Symbol $name in Type $examined} (List of Type) {
   (fields of examined) match [
     $none {[]},
-    $some {all types in (_ map {_ → member. ((member $name) equals name) match [$true {(List of Type) of [member $type]}, $false {(List of Type) of []}]})}
+    $some {
+      all types in (_ map {
+        _ → member.
+        ((member $name) equals name) match [$true {(List of Type) of [member $type]}, $false {(List of Type) of []}]
+      })
+    }
   ]
 }.
 
 # The event that a block of a handler gives, which is in its optional result.
 core {events of blocks (List of Type) $blocks} (List of Type) {
-  all types in (blocks map {(last of (type arguments of _)) match [$none {(List of Type) of []}, $some {type arguments of _}]})
+  all types in (blocks map {
+    (last of (type arguments of _)) match [$none {(List of Type) of []}, $some {type arguments of _}]
+  })
 }.
 
 # The type of the events that a handler sends, or nothing for any other type.
@@ -77,7 +100,10 @@ core {event of part Type $part} Type? {
 core {required Type $examined} Type {
   (last of (type arguments of examined)) match [
     $none {examined},
-    $some {_ → inner. (examined equals (Optional of inner)) match [$true {inner}, $false {examined}]}
+    $some {
+      _ → inner.
+      (examined equals (Optional of inner)) match [$true {inner}, $false {examined}]
+    }
   ]
 }.
 
@@ -111,7 +137,9 @@ core {event in attributes Type $given} Type {
   one event in ((attributes in given) map {
     _ → member.
     ((member $name) is of an event) match [
-      $true {(event of handler (required (member $type))) match [$none {required (member $type)}, $some {_}]},
+      $true {
+        (event of handler (required (member $type))) match [$none {required (member $type)}, $some {_}]
+      },
       $false {Never}
     ]
   })
@@ -187,11 +215,20 @@ core {U8String $kind takes values of Type $valueType} Boolean {
     [$key "flag", $value (valueType equals Boolean)],
     [$key "state", $value (written or (valueType equals Boolean))],
     [$key "number", $value ((numbers) contains valueType)],
-    [$key "whole", $value (((numbers) contains valueType) and (not (valueType equals Float64)))],
-    [$key "words", $value ((valueType equals U8String) or (valueType equals (List of U8String)))],
+    [
+      $key "whole",
+      $value (((numbers) contains valueType) and (not (valueType equals Float64)))
+    ],
+    [
+      $key "words",
+      $value ((valueType equals U8String) or (valueType equals (List of U8String)))
+    ],
     [$key "url", $value (valueType equals Url)],
     [$key "html", $value (valueType equals HtmlText)],
-    [$key "style", $value ((fields of valueType) match [$none {false}, $some {true}])],
+    [
+      $key "style",
+      $value ((fields of valueType) match [$none {false}, $some {true}])
+    ],
     [$key "choice", $value (valueType equals U8String)]
   ]; (_ at kind)!
 }.
@@ -206,7 +243,9 @@ core {text of (Type $valueType) $value for Symbol $rule} U8String? {
         $false {
           (valueType equals (List of U8String)) match [
             $true {(value keep {not (_ equals "")}) separated by " "},
-            $false {(([U8String, Url, HtmlText] followed by (numbers)) contains valueType) match [$true {U8String of value}, $false {style of value}]}
+            $false {
+              (([U8String, Url, HtmlText] followed by (numbers)) contains valueType) match [$true {U8String of value}, $false {style of value}]
+            }
           ]
         }
       ]
@@ -236,10 +275,17 @@ core {style of (Type $given) $properties} U8String {
 core {css name Symbol $name} U8String {
   hyphenated (U8String of name) → written.
   written split by "-" → parts.
-  ((parts at 0) equals "var") match [$true {"-" joined with (("" joined with "-") joined with ((parts without first 1) separated by "-"))}, $false {written}]
+  ((parts at 0) equals "var") match [
+    $true {
+      "-" joined with (("" joined with "-") joined with ((parts without first 1) separated by "-"))
+    },
+    $false {written}
+  ]
 }.
 
-core {U8String $value is a style} Boolean {not (((List of Char) of value) any {((List of Char) of ";{}\\\"'") contains _})}.
+core {U8String $value is a style} Boolean {
+  not (((List of Char) of value) any {((List of Char) of ";{}\\\"'") contains _})
+}.
 
 # An answer of an element to an event with a name, as `click`.
 core {Answer of Type $event} Type {Struct [$name U8String, $handler (Handler of event)]}.
@@ -266,7 +312,13 @@ core {Type $event always (event) $sent} (Handler of event) {
 
 # Whether the attributes have the one that an element needs.
 core {(List of TypeMember) $attributes have (U8String?) $needed} Boolean {
-  needed match [$none {true}, $some {_ → name. attributes any {(U8String of (_ $name)) equals name}}]
+  needed match [
+    $none {true},
+    $some {
+      _ → name.
+      attributes any {(U8String of (_ $name)) equals name}
+    }
+  ]
 }.
 
 # The attributes of an element as HTML writes them, without its key and its answers.
@@ -299,13 +351,17 @@ core {answers sending Type $event in (Type $given) $attributes} (List of (Answer
   all answers sending event in ((attributes in given) map {
     _ $name → name.
     (name is of an event) match [
-      $true {answer to (U8String of (((List of Char) of (U8String of name)) without first 2)) sending event with (attributes name)},
+      $true {
+        answer to (U8String of (((List of Char) of (U8String of name)) without first 2)) sending event with (attributes name)
+      },
       $false {(List of (Answer of event)) of []}
     ]
   })
 }.
 
-core {all answers sending Type $event in (List of (List of (Answer of event))) $lists} (List of (Answer of event)) {flattened lists}.
+core {
+  all answers sending Type $event in (List of (List of (Answer of event))) $lists
+} (List of (Answer of event)) {flattened lists}.
 
 # The key of an element, which its attributes have as a text or a number.
 core {key in (Type $given) $attributes} U8String? {
@@ -315,9 +371,7 @@ core {key in (Type $given) $attributes} U8String? {
   })
 }.
 
-core {first text in (List of (U8String?)) $texts} U8String? {
-  first of texts where {_ is there}; match [$none {nothing}, $some {_}]
-}.
+core {first text in (List of (U8String?)) $texts} U8String? {first of texts where {_ is there}; match [$none {nothing}, $some {_}]}.
 
 # The elements and the texts in the content of an element.
 core {nodes of (Type $inner) $content} (List of Node) {
@@ -326,7 +380,9 @@ core {nodes of (Type $inner) $content} (List of Node) {
     $false {
       (inner equals U8String) match [
         $true {[Node [$text content]]},
-        $false {(inner equals (part in inner)) match [$true {content $nodes}, $false {flattened (content map {_ $nodes})}]}
+        $false {
+          (inner equals (part in inner)) match [$true {content $nodes}, $false {flattened (content map {_ $nodes})}]
+        }
       ]
     }
   ]
@@ -336,7 +392,9 @@ core {nodes of (Type $inner) $content} (List of Node) {
 core {handlers sending Type $event of (Type $inner) $content} (List of (Handler of event)) {
   ((event in content inner) equals Never) match [
     $true {[]},
-    $false {(inner equals (part in inner)) match [$true {content $handlers}, $false {flattened (content map {_ $handlers})}]}
+    $false {
+      (inner equals (part in inner)) match [$true {content $handlers}, $false {flattened (content map {_ $handlers})}]
+    }
   ]
 }.
 
@@ -348,14 +406,11 @@ core {handlers sending Type $event of (Type $inner) $content} (List of (Handler 
 # takes the type of its rule in `elements.espuki`, or an optional value, which leaves it out when it is missing. An
 # attribute of an event, as `$onclick`, takes the event that the program gets, or a `Handler` (`with text _`).
 # `$key` tells an element from its siblings in a list whose items move.
-core {
-  Symbol $tag (Type $given) $attributes (Type $inner) $content
-} (part for ((rule of element tag) $gives) sending (event of element tag with given around inner)) {
+core {Symbol $tag (Type $given) $attributes (Type $inner) $content} (part for ((rule of element tag) $gives) sending (event of element tag with given around inner)) {
   event of element tag with given around inner → event.
   answers sending event in attributes → answers.
   (inner equals HtmlText) match [$true {(U8String?) [$some (U8String of content)]}, $false {nothing}] → (U8String?) html.
-  element (U8String of tag) with (texts of attributes for element tag) and key (key in attributes) answering
-    (answers map {Listener [$event (_ $name), $reads ((_ $handler) $reads)]}) around (nodes of content) or html html → element.
+  element (U8String of tag) with (texts of attributes for element tag) and key (key in attributes) answering (answers map {Listener [$event (_ $name), $reads ((_ $handler) $reads)]}) around (nodes of content) or html html → element.
   (part for ((rule of element tag) $gives) sending event) [
     $nodes [element],
     $handlers ((answers map {_ $handler}) followed by (handlers sending event of content))
@@ -369,38 +424,77 @@ core {text U8String $words} (Html of Never) {(Html of Never) [$nodes [Node [$tex
 core {no html} (Html of Never) {(Html of Never) [$nodes [], $handlers []]}.
 
 # Several parts as one, without an element around them.
-core {group of (List of (Type $part)) $parts} part {part [$nodes (flattened (parts map {_ $nodes})), $handlers (flattened (parts map {_ $handlers}))]}.
+core {group of (List of (Type $part)) $parts} part {
+  part [
+    $nodes (flattened (parts map {_ $nodes})),
+    $handlers (flattened (parts map {_ $handlers}))
+  ]
+}.
 
 # A part that is only there when a condition holds, or a text that is empty otherwise, as a word of `$class`:
 # `$class ["task", "done" when (task $done)]`.
 core {(Type $shown) $value when Boolean $condition} shown {
   condition match [
     $true {value},
-    $false {(shown equals U8String) match [$true {""}, $false {shown [$nodes [], $handlers []]}]}
+    $false {
+      (shown equals U8String) match [$true {""}, $false {shown [$nodes [], $handlers []]}]
+    }
   ]
 }.
 
 # Sends an event with the text of the field, as `$oninput (with text {TodoEvent [$typed _]})`.
 core {with text (Block [$input U8String, $result (Type $event)]) $give} (Handler of event) {
-  {_ match [$text {(event?) [$some (give of _)]}, $nothing {nothing}, $checked {nothing}, $key {nothing}, $pointer {nothing}]} → (Block [$input EventDetail, $result event?]) sends.
+  {
+    _ match [
+      $text {(event?) [$some (give of _)]},
+      $nothing {nothing},
+      $checked {nothing},
+      $key {nothing},
+      $pointer {nothing}
+    ]
+  } → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$text (nothing)]), $sends sends]
 }.
 
 # Sends an event with whether the box is checked.
 core {with checked (Block [$input Boolean, $result (Type $event)]) $give} (Handler of event) {
-  {_ match [$checked {(event?) [$some (give of _)]}, $nothing {nothing}, $text {nothing}, $key {nothing}, $pointer {nothing}]} → (Block [$input EventDetail, $result event?]) sends.
+  {
+    _ match [
+      $checked {(event?) [$some (give of _)]},
+      $nothing {nothing},
+      $text {nothing},
+      $key {nothing},
+      $pointer {nothing}
+    ]
+  } → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$checked (nothing)]), $sends sends]
 }.
 
 # Sends an event with the key, whichever it is.
 core {with key (Block [$input Key, $result (Type $event)]) $give} (Handler of event) {
-  {_ match [$key {(event?) [$some (give of _)]}, $nothing {nothing}, $text {nothing}, $checked {nothing}, $pointer {nothing}]} → (Block [$input EventDetail, $result event?]) sends.
+  {
+    _ match [
+      $key {(event?) [$some (give of _)]},
+      $nothing {nothing},
+      $text {nothing},
+      $checked {nothing},
+      $pointer {nothing}
+    ]
+  } → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$keys (nothing)]), $sends sends]
 }.
 
 # Sends an event with the place of the pointer.
 core {with pointer (Block [$input Pointer, $result (Type $event)]) $give} (Handler of event) {
-  {_ match [$pointer {(event?) [$some (give of _)]}, $nothing {nothing}, $text {nothing}, $checked {nothing}, $key {nothing}]} → (Block [$input EventDetail, $result event?]) sends.
+  {
+    _ match [
+      $pointer {(event?) [$some (give of _)]},
+      $nothing {nothing},
+      $text {nothing},
+      $checked {nothing},
+      $key {nothing}
+    ]
+  } → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$pointer (nothing)]), $sends sends]
 }.
 
@@ -420,7 +514,9 @@ core {
     $nodes (html $nodes),
     $handlers ((html $handlers) map {
       _ → handler.
-      {(handler $sends) of _; match [$none {(outer?) of (nothing)}, $some {(outer?) [$some (wrap of _)]}]} → (Block [$input EventDetail, $result outer?]) sends.
+      {
+        (handler $sends) of _; match [$none {(outer?) of (nothing)}, $some {(outer?) [$some (wrap of _)]}]
+      } → (Block [$input EventDetail, $result outer?]) sends.
       (Handler of outer) [$reads (handler $reads), $sends sends]
     })
   ]
@@ -514,21 +610,25 @@ Struct [$name U8String, $text U8String?] → AttributeText.
 core {listeners in Node $node} NaturalNumber {node match [$text {0}, $element {_ $handlers}]}.
 
 core {
-  element U8String $tag with (List of AttributeText) $attributes and key U8String? $key answering (List of Listener) $listeners
-  around (List of Node) $children or html U8String? $html
+  element U8String $tag with (List of AttributeText) $attributes and key U8String? $key answering (List of Listener) $listeners around (List of Node) $children or html U8String? $html
 } Node {
   attributes fold from ((Map [$key U8String, $value U8String]) of []) {
     _ → step.
-    (step $item) $text; match [$none {step $accumulated}, $some {(step $accumulated) with ((step $item) $name) as _}]
+    (step $item) $text; match [
+      $none {step $accumulated},
+      $some {(step $accumulated) with ((step $item) $name) as _}
+    ]
   } → written.
-  Node [$element (Element [
-    $tag tag,
-    $key key,
-    # Without a type, a browser sends the form around a button at each click.
-    $attributes ((tag equals "button") and (not ((written at "type") is there)); match [$true {written with "type" as "button"}, $false {written}]),
-    $listeners listeners,
-    $children children,
-    $html html,
-    $handlers (children fold from (length of listeners) {((_ $accumulated) plus (listeners in (_ $item)))!})
-  ])]
+  Node [
+    $element (Element [
+      $tag tag,
+      $key key,
+      # Without a type, a browser sends the form around a button at each click.
+      $attributes ((tag equals "button") and (not ((written at "type") is there)); match [$true {written with "type" as "button"}, $false {written}]),
+      $listeners listeners,
+      $children children,
+      $html html,
+      $handlers (children fold from (length of listeners) {((_ $accumulated) plus (listeners in (_ $item)))!})
+    ])
+  ]
 }.

@@ -1,11 +1,16 @@
 # The part of HTTP/1.1 that `server.espuki` needs: a request in each connection, and its answer.
 import "algorithms" only [{position of _ in _}].
+
 import "streams" only [{byte}, {byte list}, {text from _}, {utf8 bytes of _}].
 
 # A request: its method, its path without the part after `?`, that part, its headers with their names in lowercase, and
 # its body.
 Struct [
-  $method U8String, $path U8String, $query U8String, $headers (Map [$key U8String, $value U8String]), $body (byte list)
+  $method U8String,
+  $path U8String,
+  $query U8String,
+  $headers (Map [$key U8String, $value U8String]),
+  $body (byte list)
 ] → HttpRequest.
 
 # An answer. The browser never keeps it.
@@ -14,20 +19,36 @@ Struct [$status U8String, $headers (List of U8String), $body (byte list)] → Ht
 # How much of a request arrived: a part of it, all of it, or something that is not one.
 Sum [$partial Nothing, $complete HttpRequest, $refused HttpAnswer] → HttpReading.
 
-core {header limit} NaturalNumber {65_536}.
-core {body limit} NaturalNumber {1_048_576}.
+core {header limit} NaturalNumber {65536}.
 
-core {answer U8String $status with U8String $text as U8String $type and headers (List of U8String) $headers} HttpAnswer {
-  HttpAnswer [$status status, $headers ([["content-type: ", type, "; charset=utf-8"] separated by ""] followed by headers), $body (utf8 bytes of text)]
+core {body limit} NaturalNumber {1048576}.
+
+core {
+  answer U8String $status with U8String $text as U8String $type and headers (List of U8String) $headers
+} HttpAnswer {
+  HttpAnswer [
+    $status status,
+    $headers ([["content-type: ", type, "; charset=utf-8"] separated by ""] followed by headers),
+    $body (utf8 bytes of text)
+  ]
 }.
+
 core {refusal U8String $status because U8String $reason} HttpAnswer {answer status with reason as "text/plain" and headers []}.
+
 core {refused U8String $status because U8String $reason} HttpReading {HttpReading [$refused (refusal status because reason)]}.
 
 # The lines before the body of an answer, with the last empty one.
 core {start of answer U8String $status with (List of U8String) $headers} (byte list) {
   utf8 bytes of ((flattened [
-    ["HTTP/1.1 " joined with status], headers,
-    ["cache-control: no-store", "connection: close", "x-content-type-options: nosniff", "", ""]
+    ["HTTP/1.1 " joined with status],
+    headers,
+    [
+      "cache-control: no-store",
+      "connection: close",
+      "x-content-type-options: nosniff",
+      "",
+      ""
+    ]
   ]) separated by "\r\n")
 }.
 
@@ -70,7 +91,12 @@ core {header in U8String $line} Header? {
   line split by ":" → parts.
   (length of parts) greater than 1; match [
     $false {nothing},
-    $true {Header [$name (lowercase (parts at 0)), $value (trimmed ((parts without first 1) separated by ":"))]}
+    $true {
+      Header [
+        $name (lowercase (parts at 0)),
+        $value (trimmed ((parts without first 1) separated by ":"))
+      ]
+    }
   ]
 }.
 
@@ -90,7 +116,11 @@ core {request in U8String $start with body (byte list) $body} HttpReading {
       } → known.
       (words at 1) split by "?" → address.
       HttpRequest [
-        $method (words at 0), $path (address at 0), $query ((address without first 1) separated by "?"), $headers known, $body body
+        $method (words at 0),
+        $path (address at 0),
+        $query ((address without first 1) separated by "?"),
+        $headers known,
+        $body body
       ] → request.
       # The library takes the bodies with a length, which are the ones that browsers send.
       ((known at "content-length") match [$none {(NaturalNumber?) [$some 0]}, $some {NaturalNumber from _}]) match [
@@ -117,7 +147,9 @@ core {request in (byte list) $arrived} HttpReading {
   position of (utf8 bytes of "\r\n\r\n") in arrived; match [
     $none {
       ((length of arrived) greater than (header limit)) match [
-        $true {refused "431 Request Header Fields Too Large" because "The headers are too long."},
+        $true {
+          refused "431 Request Header Fields Too Large" because "The headers are too long."
+        },
         $false {HttpReading [$partial (nothing)]}
       ]
     },

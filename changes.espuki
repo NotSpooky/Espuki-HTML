@@ -4,6 +4,7 @@
 # A child keeps its element when the last version has one with the same tag and the same key. Children without a key
 # keep it by their place among the ones with their tag.
 import "html.espuki" only [AttributeText, Listener, Node].
+
 import "elements.espuki" only [{_ is there}].
 
 # A child of an element in the new version.
@@ -19,10 +20,18 @@ Sum [$text U8String, $element ElementChange] → NodeChange.
 
 # What is new in an element: the attributes with another value, or without one when they are gone, what it answers to, if
 # it is not the same, and its children, if they are not the same.
-Struct [$attributes (List of AttributeText), $listeners (List of Listener)?, $children (List of NewChild)?] → ElementChange.
+Struct [
+  $attributes (List of AttributeText),
+  $listeners (List of Listener)?,
+  $children (List of NewChild)?
+] → ElementChange.
 
 # The names of some nodes, how many of each kind there are so far, and the place of each name.
-Struct [$names (List of U8String), $counts (Map [$key U8String, $value NaturalNumber]), $places (Map [$key U8String, $value NaturalNumber])] → Naming.
+Struct [
+  $names (List of U8String),
+  $counts (Map [$key U8String, $value NaturalNumber]),
+  $places (Map [$key U8String, $value NaturalNumber])
+] → Naming.
 
 # The name of each node among its siblings, and the place of each name.
 core {naming of (List of Node) $nodes} Naming {
@@ -30,8 +39,14 @@ core {naming of (List of Node) $nodes} Naming {
     _ → step.
     step $accumulated → naming.
     (step $item) match [
-      $text {[$kind "", $key (nothing)] → (Struct [$kind U8String, $key U8String?]) named. named},
-      $element {[$kind (_ $tag), $key (_ $key)] → (Struct [$kind U8String, $key U8String?]) named. named}
+      $text {
+        [$kind "", $key (nothing)] → (Struct [$kind U8String, $key U8String?]) named.
+        named
+      },
+      $element {
+        [$kind (_ $tag), $key (_ $key)] → (Struct [$kind U8String, $key U8String?]) named.
+        named
+      }
     ] → named.
     ((naming $counts) at (named $kind)) match [$none {NaturalNumber of 0}, $some {_}] → count.
     (named $key) match [
@@ -73,11 +88,18 @@ core {child from Node $last at NaturalNumber $place to Node $next} NewChild {
                 $false {NewChild [$added next]},
                 $true {
                   ((before $listeners) equals (element $listeners)) match [$true {nothing}, $false {element $listeners}] → ((List of Listener)?) listeners.
-                  NewChild [$changed [$from place, $change (NodeChange [$element (ElementChange [
-                    $attributes (attributes from (before $attributes) to (element $attributes)),
-                    $listeners listeners,
-                    $children (changes from (before $children) to (element $children))
-                  ])])]]
+                  NewChild [
+                    $changed [
+                      $from place,
+                      $change (NodeChange [
+                        $element (ElementChange [
+                          $attributes (attributes from (before $attributes) to (element $attributes)),
+                          $listeners listeners,
+                          $children (changes from (before $children) to (element $children))
+                        ])
+                      ])
+                    ]
+                  ]
                 }
               ]
             }
@@ -104,7 +126,11 @@ core {(List of NewChild) $children and then NewChild $next} (List of NewChild) {
             $same {
               _ → before.
               (((before $from) plus (before $count))! equals (same $from)) match [
-                $true {(children without last 1) followed by [NewChild [$same [$from (before $from), $count ((before $count) plus (same $count))!]]]},
+                $true {
+                  (children without last 1) followed by [
+                    NewChild [$same [$from (before $from), $count ((before $count) plus (same $count))!]]
+                  ]
+                },
                 $false {children followed by [next]}
               ]
             }

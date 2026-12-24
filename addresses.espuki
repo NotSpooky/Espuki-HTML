@@ -1,6 +1,8 @@
 # Addresses inside a site, for programs that show something else at each one.
 import "encodings" only [{bytes from hexadecimal _}, {hexadecimal text of _}].
+
 import "html.espuki" only [Url, {url _}].
+
 import "streams" only [{byte}, {byte list}, {text from _}, {utf8 bytes of _}].
 
 # The parts of the path of an address and the values after its `?`: `/tasks/3?filter=open` has the parts "tasks" and "3".
@@ -14,7 +16,11 @@ core {bytes after percent sign in U8String $piece} (byte list)? {
     $some {
       _ → byte.
       ((length of byte) equals 1) match [
-        $true {((byte list)?) [$some (byte followed by (utf8 bytes of (U8String of (characters without first 2))))]},
+        $true {
+          ((byte list)?) [
+            $some (byte followed by (utf8 bytes of (U8String of (characters without first 2))))
+          ]
+        },
         $false {nothing}
       ]
     }
@@ -27,7 +33,9 @@ core {text of address part U8String $part} U8String? {
   (pieces without first 1) map {bytes after percent sign in _} → rest.
   (rest any {_ match [$none {true}, $some {false}]}) match [
     $true {nothing},
-    $false {text from (flattened ([utf8 bytes of (pieces at 0)] followed by (rest map {_!})))}
+    $false {
+      text from (flattened ([utf8 bytes of (pieces at 0)] followed by (rest map {_!})))
+    }
   ]
 }.
 
@@ -41,17 +49,22 @@ core {values in U8String $query} (Map [$key U8String, $value U8String])? {
   ((query split by "&") keep {not (_ equals "")}) map {
     (_ split by "+") separated by " " → pair.
     pair split by "=" → sides.
-    [text of address part (sides at 0), text of address part ((sides without first 1) separated by "=")]
+    [
+      text of address part (sides at 0),
+      text of address part ((sides without first 1) separated by "=")
+    ]
   } → pairs.
   (all of (flattened pairs)) match [
     $none {nothing},
     $some {
       _ → texts.
-      ((Map [$key U8String, $value U8String])?) [$some ((0 until ((length of texts) divided by 2)) fold from ((Map [$key U8String, $value U8String]) of []) {
-        _ → step.
-        ((step $item) times 2)! → place.
-        (step $accumulated) with (texts at place) as (texts at (place plus 1)!)
-      })]
+      ((Map [$key U8String, $value U8String])?) [
+        $some ((0 until ((length of texts) divided by 2)) fold from ((Map [$key U8String, $value U8String]) of []) {
+          _ → step.
+          ((step $item) times 2)! → place.
+          (step $accumulated) with (texts at place) as (texts at (place plus 1)!)
+        })
+      ]
     }
   ]
 }.
@@ -77,7 +90,9 @@ core {U8String $text as a part of an address} U8String {
     U8String of ((List of Char) of [character]) → letter.
     (plain contains character) match [
       $true {letter},
-      $false {((utf8 bytes of letter) map {"%" joined with (hexadecimal text of [_])}) separated by ""}
+      $false {
+        ((utf8 bytes of letter) map {"%" joined with (hexadecimal text of [_])}) separated by ""
+      }
     ]
   }; separated by ""
 }.

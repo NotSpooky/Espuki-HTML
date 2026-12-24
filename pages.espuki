@@ -5,23 +5,59 @@
 # no other version, so a slow browser gets the newest one and not every one between. An event says in which version it
 # happened, so the program looks for its answer in the page that the person saw.
 import "addresses.espuki" only [Address, {address in _}].
+
 import "changes.espuki" only [NewChild, {changes from _ to _}].
+
 import "elements.espuki" only [{_ is there}].
-import "html.espuki" only [EventDetail, Key, Listener, Node, Pointer, Reading, Url, {Html of _}, {no html}].
-import "json" only [Json, JsonText, {field _ of _}, {float of _}, {integer of _}, {items of _}, {json null}, {json of _}, {json value of _}, {natural number of _}, {text of _}, {truth of _}].
+
+import "html.espuki" only [
+  EventDetail,
+  Key,
+  Listener,
+  Node,
+  Pointer,
+  Reading,
+  Url,
+  {Html of _},
+  {no html}
+].
+
+import "json" only [
+  Json,
+  JsonText,
+  {field _ of _},
+  {float of _},
+  {integer of _},
+  {items of _},
+  {json null},
+  {json of _},
+  {json value of _},
+  {natural number of _},
+  {text of _},
+  {truth of _}
+].
 
 # --- What the browser says ---
 
 # An event of an element: its number, which grows by one for each event of a page, the version that the person saw, the
 # place of the element in each level from the top, and the name and the details of the event.
-Struct [$number NaturalNumber, $version NaturalNumber, $path (List of NaturalNumber), $name U8String, $detail EventDetail] → BrowserEvent.
+Struct [
+  $number NaturalNumber,
+  $version NaturalNumber,
+  $path (List of NaturalNumber),
+  $name U8String,
+  $detail EventDetail
+] → BrowserEvent.
 
 # The browser shows a version, something happened there, or the person went to an address of the site.
 Sum [$drawn NaturalNumber, $event BrowserEvent, $visited Address] → BrowserMessage.
 
 core {Json? $value as a natural number} NaturalNumber? {value match [$none {nothing}, $some {natural number of _}]}.
+
 core {Json? $value as a text} U8String? {value match [$none {nothing}, $some {text of _}]}.
+
 core {Json? $value as a truth} Boolean? {value match [$none {nothing}, $some {truth of _}]}.
+
 core {Json? $value as a number} Float64? {value match [$none {nothing}, $some {float of _}]}.
 
 core {Json $value as a key} Key? {
@@ -29,7 +65,15 @@ core {Json $value as a key} Key? {
   ["alt", "control", "meta", "shift"] map {(field _ of value) as a truth} → held.
   ((name is there) and (held all {_ is there})) match [
     $false {nothing},
-    $true {Key [$name name!, $alt (held at 0)!, $control (held at 1)!, $meta (held at 2)!, $shift (held at 3)!]}
+    $true {
+      Key [
+        $name name!,
+        $alt (held at 0)!,
+        $control (held at 1)!,
+        $meta (held at 2)!,
+        $shift (held at 3)!
+      ]
+    }
   ]
 }.
 
@@ -38,7 +82,15 @@ core {Json $value as a pointer} Pointer? {
   (field "button" of value) match [$none {nothing}, $some {integer of _}] → (Integer?) button.
   ((button is there) and (places all {_ is there})) match [
     $false {nothing},
-    $true {Pointer [$x (places at 0)!, $y (places at 1)!, $windowX (places at 2)!, $windowY (places at 3)!, $button button!]}
+    $true {
+      Pointer [
+        $x (places at 0)!,
+        $y (places at 1)!,
+        $windowX (places at 2)!,
+        $windowY (places at 3)!,
+        $button button!
+      ]
+    }
   ]
 }.
 
@@ -56,7 +108,9 @@ core {detail in Json $value} EventDetail {
         $none {
           key match [
             $some {EventDetail [$key _]},
-            $none {pointer match [$some {EventDetail [$pointer _]}, $none {EventDetail [$nothing (nothing)]}]}
+            $none {
+              pointer match [$some {EventDetail [$pointer _]}, $none {EventDetail [$nothing (nothing)]}]
+            }
           ]
         }
       ]
@@ -73,7 +127,15 @@ core {event in Json $value} BrowserEvent? {
   (((number is there) and (version is there)) and (name is there)) and ((length of steps) greater than 0) → complete.
   (complete and (steps all {_ is there})) match [
     $false {nothing},
-    $true {BrowserEvent [$number number!, $version version!, $path (steps map {_!}), $name name!, $detail (detail in value)]}
+    $true {
+      BrowserEvent [
+        $number number!,
+        $version version!,
+        $path (steps map {_!}),
+        $name name!,
+        $detail (detail in value)
+      ]
+    }
   ]
 }.
 
@@ -88,7 +150,11 @@ core {browser message in Json $value} (Validated of BrowserMessage) {
           ((field "visited" of value) as a text) match [$none {nothing}, $some {address in _}] → (Address?) visited.
           visited match [
             $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$visited _])]},
-            $none {(Validated of BrowserMessage) [$invalid (ValidationError [$message "The page sent something that is not a message of `client.js`."])]}
+            $none {
+              (Validated of BrowserMessage) [
+                $invalid (ValidationError [$message "The page sent something that is not a message of `client.js`."])
+              ]
+            }
           ]
         }
       ]
@@ -98,7 +164,10 @@ core {browser message in Json $value} (Validated of BrowserMessage) {
 
 # The message in a text that comes from the browser.
 core {browser message in U8String $text} (Validated of BrowserMessage) {
-  (json value of text) match [$invalid {(Validated of BrowserMessage) [$invalid _]}, $valid {browser message in _}]
+  (json value of text) match [
+    $invalid {(Validated of BrowserMessage) [$invalid _]},
+    $valid {browser message in _}
+  ]
 }.
 
 # --- The answers of a page ---
@@ -107,7 +176,9 @@ core {browser message in U8String $text} (Validated of BrowserMessage) {
 Struct [$place NaturalNumber, $reads Reading] → FoundListener.
 
 # The listener for an event of an element, which is at a path in some nodes. `before` counts the listeners before them.
-core {listener for U8String $name at (List of NaturalNumber) $path in (List of Node) $nodes after NaturalNumber $before} FoundListener? {
+core {
+  listener for U8String $name at (List of NaturalNumber) $path in (List of Node) $nodes after NaturalNumber $before
+} FoundListener? {
   (first of path) match [$none {NaturalNumber of 0}, $some {_}] → place.
   (((length of path) greater than 0) and (place less than (length of nodes))) match [
     $false {nothing},
@@ -122,7 +193,9 @@ core {listener for U8String $name at (List of NaturalNumber) $path in (List of N
           } → earlier.
           element $listeners → listeners.
           ((length of path) equals 1) match [
-            $false {listener for name at (path without first 1) in (element $children) after (earlier plus (length of listeners))!},
+            $false {
+              listener for name at (path without first 1) in (element $children) after (earlier plus (length of listeners))!
+            },
             $true {
               first of (listeners numbered) where {((_ $item) $event) equals name}; match [
                 $none {nothing},
@@ -143,7 +216,9 @@ core {EventDetail $detail suits Reading $reads} Boolean {
     $text {reads equals (Reading [$text (nothing)])},
     $checked {reads equals (Reading [$checked (nothing)])},
     $pointer {reads equals (Reading [$pointer (nothing)])},
-    $key {(reads equals (Reading [$keys (nothing)])) or (reads equals (Reading [$key (_ $name)]))}
+    $key {
+      (reads equals (Reading [$keys (nothing)])) or (reads equals (Reading [$key (_ $name)]))
+    }
   ]
 }.
 
@@ -171,7 +246,10 @@ core {member U8String $name as JsonText? $value} Member {Member [$name name, $va
 core {object with (List of Member) $members} JsonText {
   json of (members fold from ((Map [$key U8String, $value JsonText]) of []) {
     _ → step.
-    ((step $item) $value) match [$none {step $accumulated}, $some {(step $accumulated) with ((step $item) $name) as _}]
+    ((step $item) $value) match [
+      $none {step $accumulated},
+      $some {(step $accumulated) with ((step $item) $name) as _}
+    ]
   })
 }.
 
@@ -211,7 +289,9 @@ core {Node $node as json} JsonText {
 core {(List of NewChild) $children as json} JsonText {
   json of (children map {
     _ match [
-      $same {object with [member "same" as (json of [json of (_ $from), json of (_ $count)])]},
+      $same {
+        object with [member "same" as (json of [json of (_ $from), json of (_ $count)])]
+      },
       $added {object with [member "added" as (_ as json)]},
       $changed {
         _ → child.
@@ -224,7 +304,10 @@ core {(List of NewChild) $children as json} JsonText {
             (change $children) match [$none {nothing}, $some {_ as json}] → (JsonText?) inside.
             object with [
               member "from" as from,
-              member "attributes" as (object with ((change $attributes) map {_ → attribute. member (attribute $name) as ((attribute $text) match [$none {json null}, $some {json of _}])})),
+              member "attributes" as (object with ((change $attributes) map {
+                _ → attribute.
+                member (attribute $name) as ((attribute $text) match [$none {json null}, $some {json of _}])
+              })),
               member "listeners" as listeners,
               member "children" as inside
             ]
@@ -242,24 +325,43 @@ core {Version of Type $event} Type {Struct [$number NaturalNumber, $html (Html o
 
 # A page in a browser: the version that it shows, the one that it is drawing, if any, and the number of the last event
 # that it knows that the program has seen.
-core {Screen of Type $event} Type {Struct [$shown (Version of event), $drawing (Version of event)?, $answered NaturalNumber]}.
+core {Screen of Type $event} Type {
+  Struct [
+    $shown (Version of event),
+    $drawing (Version of event)?,
+    $answered NaturalNumber
+  ]
+}.
 
 # The page of a browser that shows nothing yet.
 core {empty screen for Type $event} (Screen of event) {
-  (Screen of event) [$shown ((Version of event) [$number 0, $html (no html)]), $drawing (nothing), $answered 0]
+  (Screen of event) [
+    $shown ((Version of event) [$number 0, $html (no html)]),
+    $drawing (nothing),
+    $answered 0
+  ]
 }.
 
 # The screen once the browser shows a version.
 core {(Screen of (Type $event)) $screen after drawing NaturalNumber $number} (Screen of event) {
   (screen $drawing) match [
     $none {screen},
-    $some {_ → drawing. ((drawing $number) equals number) match [$true {screen with [$shown drawing, $drawing (nothing)]}, $false {screen}]}
+    $some {
+      _ → drawing.
+      ((drawing $number) equals number) match [$true {screen with [$shown drawing, $drawing (nothing)]}, $false {screen}]
+    }
   ]
 }.
 
 # The page that a person saw when an event happened, if the program still knows it.
 core {page of (Screen of (Type $event)) $screen in version NaturalNumber $number} (Html of event) {
-  (screen $drawing) match [$none {screen $shown}, $some {_ → drawing. ((drawing $number) equals number) match [$true {drawing}, $false {screen $shown}]}] → version.
+  (screen $drawing) match [
+    $none {screen $shown},
+    $some {
+      _ → drawing.
+      ((drawing $number) equals number) match [$true {drawing}, $false {screen $shown}]
+    }
+  ] → version.
   ((version $number) equals number) match [$true {version $html}, $false {no html}]
 }.
 
@@ -268,7 +370,9 @@ core {Drawing of Type $event} Type {Struct [$screen (Screen of event), $message 
 
 # Draws a page after the program saw the events up to a number. The browser gets nothing while it draws another version,
 # or when it has everything.
-core {(Screen of (Type $event)) $screen showing (Html of event) $html after event NaturalNumber $answered} (Drawing of event) {
+core {
+  (Screen of (Type $event)) $screen showing (Html of event) $html after event NaturalNumber $answered
+} (Drawing of event) {
   screen $shown → shown.
   changes from ((shown $html) $nodes) to (html $nodes) → changes.
   ((changes is there) or (answered greater than (screen $answered))) and (not ((screen $drawing) is there)) → needed.
@@ -278,7 +382,11 @@ core {(Screen of (Type $event)) $screen showing (Html of event) $html after even
       ((shown $number) plus 1)! → number.
       changes match [$none {nothing}, $some {_ as json}] → (JsonText?) children.
       (Drawing of event) [
-        $screen ((Screen of event) [$shown shown, $drawing ((Version of event) [$number number, $html html]), $answered answered]),
+        $screen ((Screen of event) [
+          $shown shown,
+          $drawing ((Version of event) [$number number, $html html]),
+          $answered answered
+        ]),
         $message (object with [
           member "version" as (json of number),
           member "answered" as (json of answered),
@@ -299,15 +407,21 @@ core {News of Type $event} Type {Sum [$browser BrowserMessage, $program event, $
 core {Turn of Type $state and Type $event} Type {Struct [$state state, $event event, $page (Queue of (News of event))]}.
 
 core {program news (Type $event) $sent} (News of event) {(News of event) [$program sent]}.
+
 core {browser news for Type $event with BrowserMessage $message} (News of event) {(News of event) [$browser message]}.
+
 core {news of address Url $address for Type $event} (News of event) {(News of event) [$address address]}.
+
 core {message to go to Url $address} JsonText {object with [member "address" as (json of (U8String of address))]}.
+
 # The browser loads the address where it is, for which the page has nothing.
 core {message to load} JsonText {object with [member "missing" as (json of (true))]}.
+
 core {last news for Type $event} (News of event) {(News of event) [$closed (nothing)]}.
-core {turn of (Queue of (News of (Type $event))) $page in (Type $state) $before after (event) $happened} (Turn of state and event) {
-  (Turn of state and event) [$state before, $event happened, $page page]
-}.
+
+core {
+  turn of (Queue of (News of (Type $event))) $page in (Type $state) $before after (event) $happened
+} (Turn of state and event) {(Turn of state and event) [$state before, $event happened, $page page]}.
 
 # Gives a page an event of the program, such as the answer of another system that an async block waited for.
 shell {send (Type $event) $sent to (Queue of (News of event)) $page} Nothing {put (program news sent) in page}.
@@ -320,9 +434,7 @@ shell {go to Url $address in (Queue of (News of (Type $event))) $page} Nothing {
 # or nothing when the page has nothing there. `tell` takes the messages for
 # the browser.
 shell {
-  keep page (Screen of (Type $event)) $screen of (Type $stateType) $state seen until NaturalNumber $seen hearing (Queue of (News of event)) $news
-  showing (Block [$input stateType, $result (Html of event)]) $view visiting (Block [$input Address, $result event?]) $visit
-  changing (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change telling (ShellBlock [$input JsonText, $result Nothing]) $tell
+  keep page (Screen of (Type $event)) $screen of (Type $stateType) $state seen until NaturalNumber $seen hearing (Queue of (News of event)) $news showing (Block [$input stateType, $result (Html of event)]) $view visiting (Block [$input Address, $result event?]) $visit changing (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change telling (ShellBlock [$input JsonText, $result Nothing]) $tell
 } Nothing {
   screen showing (view of state) after event seen → drawing.
   drawing $screen → drawn.
@@ -342,7 +454,9 @@ shell {
         },
         $browser {
           _ match [
-            $drawn {keep page (drawn after drawing _) of state seen until seen hearing news showing view visiting visit changing change telling tell},
+            $drawn {
+              keep page (drawn after drawing _) of state seen until seen hearing news showing view visiting visit changing change telling tell
+            },
             $visited {
               (visit of _) match [
                 $none {
@@ -355,10 +469,7 @@ shell {
             },
             $event {
               _ → happened.
-              (answer of (page of drawn in version (happened $version)) to happened) match [
-                $none {state},
-                $some {change of (turn of news in state after _)}
-              ] → next.
+              (answer of (page of drawn in version (happened $version)) to happened) match [$none {state}, $some {change of (turn of news in state after _)}] → next.
               keep page drawn of next seen until (happened $number) hearing news showing view visiting visit changing change telling tell.
             }
           ]

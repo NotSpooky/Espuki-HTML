@@ -21,9 +21,7 @@ core {closing starts} (Map [$key U8String, $value (List of U8String)]) {
   ]
 }.
 
-core {U8String $tag can start inside U8String $open} Boolean {
-  ((closing starts) at open) match [$none {true}, $some {not (_ contains tag)}]
-}.
+core {U8String $tag can start inside U8String $open} Boolean {((closing starts) at open) match [$none {true}, $some {not (_ contains tag)}]}.
 
 # The open elements for the content of an element. Inside a cell of a table and some others, a browser starts again.
 core {open elements in U8String $tag after (List of U8String) $open} (List of U8String) {
@@ -39,11 +37,19 @@ core {escaped Char $character} (List of Char) {
     $false {
       (character equals "<") match [
         $true {(List of Char) of "&lt;"},
-        $false {(character equals ">") match [$true {(List of Char) of "&gt;"}, $false {(character equals "\"") match [$true {(List of Char) of "&quot;"}, $false {[character]}]}]}
+        $false {
+          (character equals ">") match [
+            $true {(List of Char) of "&gt;"},
+            $false {
+              (character equals "\"") match [$true {(List of Char) of "&quot;"}, $false {[character]}]
+            }
+          ]
+        }
       ]
     }
   ]
 }.
+
 core {escaped U8String $text} U8String {U8String of (flattened (((List of Char) of text) map {escaped _}))}.
 
 # Whether an element has no end in HTML.
@@ -65,12 +71,12 @@ core {Element $element is the choice U8String $chosen} Boolean {
 core {attributes of Element $element inside Surroundings $around} U8String {
   (["select", "textarea"] contains (element $tag)) match [$true {(element $attributes) without "value"}, $false {element $attributes}] → attributes.
   (around $chosen) match [$none {false}, $some {element is the choice _}] → selected.
-  selected match [$true {attributes with "selected" as ""}, $false {attributes}];
-  entries of _;
-  _ map {
+  selected match [$true {attributes with "selected" as ""}, $false {attributes}]; entries of _; _ map {
     _ → attribute.
-    ((attribute $value) equals "") match [$true {[" ", attribute $key]}, $false {[" ", attribute $key, "=\"", escaped (attribute $value), "\""]}];
-    _ separated by ""
+    ((attribute $value) equals "") match [
+      $true {[" ", attribute $key]},
+      $false {[" ", attribute $key, "=\"", escaped (attribute $value), "\""]}
+    ]; _ separated by ""
   }; separated by ""
 }.
 
@@ -90,7 +96,9 @@ core {element Element $element inside Surroundings $around} U8String {
       Surroundings [$open (open elements in tag after (around $open)), $chosen chosen] → inside.
       (tag equals "textarea") match [
         $true {escaped (((element $attributes) at "value") match [$none {""}, $some {_}])},
-        $false {(element $html) match [$some {_}, $none {nodes (element $children) inside inside}]}
+        $false {
+          (element $html) match [$some {_}, $none {nodes (element $children) inside inside}]
+        }
       ] → content.
       # A browser leaves out the first line break after these starts.
       (["pre", "textarea"] contains tag) match [$true {"\n"}, $false {""}] → break.
@@ -106,13 +114,24 @@ core {written (Html of (Type $event)) $html} HtmlText {
 
 # A whole page. The language of its text is the one that screen readers use.
 core {
-  page U8String $title in U8String $language showing (Html of (Type $event)) $body
-  (with styles (List of Url) $styles or []) (with scripts (List of Url) $scripts or [])
+  page U8String $title in U8String $language showing (Html of (Type $event)) $body (with styles (List of Url) $styles or []) (with scripts (List of Url) $scripts or [])
 } HtmlText {
-  styles map {["<link rel=\"stylesheet\" href=\"", escaped (U8String of _), "\">"] separated by ""} → links.
-  scripts map {["<script type=\"module\" src=\"", escaped (U8String of _), "\"></script>"] separated by ""} → programs.
+  styles map {
+    ["<link rel=\"stylesheet\" href=\"", escaped (U8String of _), "\">"] separated by ""
+  } → links.
+  scripts map {
+    ["<script type=\"module\" src=\"", escaped (U8String of _), "\"></script>"] separated by ""
+  } → programs.
   trusted html ([
-    "<!doctype html>\n<html lang=\"", escaped language, "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>",
-    escaped title, "</title>", links separated by "", programs separated by "", "</head><body>", U8String of (written body), "</body></html>\n"
+    "<!doctype html>\n<html lang=\"",
+    escaped language,
+    "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>",
+    escaped title,
+    "</title>",
+    links separated by "",
+    programs separated by "",
+    "</head><body>",
+    U8String of (written body),
+    "</body></html>\n"
   ] separated by "")
 }.

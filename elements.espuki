@@ -20,12 +20,15 @@ Struct [$gives U8String, $takes U8String, $text Boolean] → ElementRule.
 #   "choice": one of the texts in `$choices`.
 Struct [$kind U8String, $choices (List of U8String)] → AttributeRule.
 
-
 # The entries of a map whose keys are texts.
 core {entry of Type $valueType} Type {Struct [$key U8String, $value valueType]}.
 
-core {elements U8String $tags give U8String $gives and take U8String $takes (with text Boolean $text or false)} (List of (entry of ElementRule)) {
-  (tags split by " ") map {(entry of ElementRule) [$key _, $value (ElementRule [$gives gives, $takes takes, $text text])]}
+core {
+  elements U8String $tags give U8String $gives and take U8String $takes (with text Boolean $text or false)
+} (List of (entry of ElementRule)) {
+  (tags split by " ") map {
+    (entry of ElementRule) [$key _, $value (ElementRule [$gives gives, $takes takes, $text text])]
+  }
 }.
 
 # The rule of each element. The ones that are not here do not exist for the library: `script` and `style` hold code, and
@@ -55,10 +58,17 @@ core {element rules} (Map [$key U8String, $value ElementRule]) {
 
 # The rules of some attributes for some elements, whose keys are the element and the attribute, as in `img alt`. The
 # element is `html` for the attributes of every element and `shape` for the ones of every shape.
-core {attributes U8String $names of U8String $tags are U8String $kind (from (List of U8String) $choices or [])} (List of (entry of AttributeRule)) {
+core {
+  attributes U8String $names of U8String $tags are U8String $kind (from (List of U8String) $choices or [])
+} (List of (entry of AttributeRule)) {
   (tags split by " ") map {
     _ → tag.
-    (names split by " ") map {(entry of AttributeRule) [$key ([tag, _] separated by " "), $value (AttributeRule [$kind kind, $choices choices])]}
+    (names split by " ") map {
+      (entry of AttributeRule) [
+        $key ([tag, _] separated by " "),
+        $value (AttributeRule [$kind kind, $choices choices])
+      ]
+    }
   }; flattened _
 }.
 
@@ -108,8 +118,28 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "default" of "track" are "flag",
     attributes "type" of "button" are "choice" from ["button", "submit", "reset"],
     attributes "type" of "input" are "choice" from [
-      "button", "checkbox", "color", "date", "datetime-local", "email", "file", "hidden", "image", "month", "number", "password", "radio",
-      "range", "reset", "search", "submit", "tel", "text", "time", "url", "week"
+      "button",
+      "checkbox",
+      "color",
+      "date",
+      "datetime-local",
+      "email",
+      "file",
+      "hidden",
+      "image",
+      "month",
+      "number",
+      "password",
+      "radio",
+      "range",
+      "reset",
+      "search",
+      "submit",
+      "tel",
+      "text",
+      "time",
+      "url",
+      "week"
     ],
     attributes "name" of "button details fieldset form iframe input map object output select textarea" are "text",
     attributes "form" of "button fieldset input label meter object output progress select textarea" are "text",
@@ -174,14 +204,17 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
 # The attribute that an element must have, if there is one.
 core {needed attribute of element Symbol $tag} U8String? {
   # A link without an address does not work with the keyboard, and the others are for people who do not see them.
-  (Map [$key U8String, $value U8String]) of [[$key "a", $value "href"], [$key "area", $value "alt"], [$key "iframe", $value "title"], [$key "img", $value "alt"]];
-  _ at (U8String of tag)
+  (Map [$key U8String, $value U8String]) of [
+    [$key "a", $value "href"],
+    [$key "area", $value "alt"],
+    [$key "iframe", $value "title"],
+    [$key "img", $value "alt"]
+  ]; _ at (U8String of tag)
 }.
 
 # The events that an element can answer to, with the names that HTML gives to their attributes.
 core {event names} (List of U8String) {
-  "onabort onanimationend oncancel onchange onclick onclose oncontextmenu oncopy oncut ondblclick ondragend ondragenter ondragleave ondragover ondragstart ondrop onended onerror onfocusin onfocusout oninput oninvalid onkeydown onkeyup onload onpaste onpause onplay onpointercancel onpointerdown onpointerenter onpointerleave onpointermove onpointerup onreset onscroll onselect onsubmit ontimeupdate ontoggle ontransitionend onwheel"
-  split by " "
+  "onabort onanimationend oncancel onchange onclick onclose oncontextmenu oncopy oncut ondblclick ondragend ondragenter ondragleave ondragover ondragstart ondrop onended onerror onfocusin onfocusout oninput oninvalid onkeydown onkeyup onload onpaste onpause onplay onpointercancel onpointerdown onpointerenter onpointerleave onpointermove onpointerup onreset onscroll onselect onsubmit ontimeupdate ontoggle ontransitionend onwheel" split by " "
 }.
 
 # The name of an attribute in HTML: a `-` and a lowercase letter for each uppercase one, as `stroke-width` for
@@ -191,7 +224,9 @@ core {hyphenated U8String $name} U8String {
     _ → character.
     U8String of ((List of Char) of [character]) → letter.
     (character at least "A") and (character at most "Z"); match [
-      $true {"-" joined with (U8String of ((List of Char) of [(Char of ((NaturalNumber of character) plus 32)!)!]))},
+      $true {
+        "-" joined with (U8String of ((List of Char) of [(Char of ((NaturalNumber of character) plus 32)!)!]))
+      },
       $false {letter}
     ]
   }; separated by ""
@@ -209,8 +244,7 @@ core {(Type $valueType)? $optional is there} Boolean {optional match [$none {fal
 
 # The states and the properties for screen readers (WAI-ARIA 1.2).
 core {aria names} (List of U8String) {
-  "activedescendant atomic autocomplete braillelabel brailleroledescription busy checked colcount colindex colindextext colspan controls current describedby description details disabled dropeffect errormessage expanded flowto grabbed haspopup hidden invalid keyshortcuts label labelledby level live modal multiline multiselectable orientation owns placeholder posinset pressed readonly relevant required roledescription rowcount rowindex rowindextext rowspan selected setsize sort valuemax valuemin valuenow valuetext"
-  split by " "
+  "activedescendant atomic autocomplete braillelabel brailleroledescription busy checked colcount colindex colindextext colspan controls current describedby description details disabled dropeffect errormessage expanded flowto grabbed haspopup hidden invalid keyshortcuts label labelledby level live modal multiline multiselectable orientation owns placeholder posinset pressed readonly relevant required roledescription rowcount rowindex rowindextext rowspan selected setsize sort valuemax valuemin valuenow valuetext" split by " "
 }.
 
 # An attribute as HTML has it: its name and its rule.
@@ -224,7 +258,11 @@ core {rules by the start of U8String $name} (List of WrittenAttribute) {
     $true {
       parts at 0 → start.
       ((start equals "data") or ((start equals "aria") and ((aria names) contains (parts at 1)))) match [
-        $true {[WrittenAttribute [$name name, $rule (AttributeRule [$kind "state", $choices []])]]},
+        $true {
+          [
+            WrittenAttribute [$name name, $rule (AttributeRule [$kind "state", $choices []])]
+          ]
+        },
         $false {[]}
       ]
     }
