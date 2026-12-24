@@ -1,4 +1,5 @@
 # Checks the HTML that parts write as a text. It ends with an error when one differs from what it should be.
+import "../addresses.espuki" only [{address in _}, {url to _}].
 import "../html.espuki".
 import "../writing.espuki".
 
@@ -12,6 +13,10 @@ core {counter NaturalNumber $count} (Html of CounterEvent) {
 # A title for texts with an even length, which the text of this test does not have.
 core {length of U8String $text is even} U8String? {
   ((remainder of (length of text) divided by 2) equals 0) match [$true {(U8String?) [$some text]}, $false {nothing}]
+}.
+
+core {read back (List of U8String) $parts} (Html of Never) {
+  (address in (U8String of (url to parts))) match [$none {text "none"}, $some {text ((_ $parts) separated by ", ")}]
 }.
 
 # A case: what it checks, what the library writes and what it should write.
@@ -42,6 +47,9 @@ core {cases for U8String $given} (List of Case) {[
     "<svg viewBox=\"0 0 9 9\"><path d=\"M0 0\" stroke-linecap=\"round\" stroke-width=\"2\"></path></svg>",
   it should "write trusted HTML as it is" writing ($div [] (trusted html "<b>a</b>")) as "<div><b>a</b></div>",
   it should "write several parts without an element around them" writing (group of [text "a", $b [] "c", no html, ($i [] "d") when (false)]) as "a<b>c</b>",
+  it should "keep any text inside a part of an address" writing ($a [$href (url to ["", "evil.com", ["../a?b#", given] separated by " "])] "a") as
+    "<a href=\"/evil.com/..%2fa%3fb%23%20%3cb%3e%20%26%20%22c%22\">a</a>",
+  it should "read back the address that it writes" writing (read back [given, "é/%", "+"]) as "&lt;b&gt; &amp; &quot;c&quot;, é/%, +",
   it should "write a component inside another one" writing ($div [] [(counter 2) as {PageEvent [$inner _]}, $button [$onclick (PageEvent [$pressed (nothing)])] "a"]) as
     "<div><button type=\"button\">Count: 2</button><button type=\"button\">a</button></div>"
 ]}.

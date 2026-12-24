@@ -88,7 +88,12 @@ Two types keep unsafe texts out of a page:
 - `HtmlText` is HTML that goes into the page as it is. Only `trusted html _` makes one from a text, so a search for these
   words finds every place to review. Every other text is escaped.
 
-An attribute with a few possible words, such as `$type "submit"`, is an assertion on the text. LITERALS
+For any text, `tests/proofs/safety.espuki` proves that it cannot open a tag or end an attribute, and that `url from _`
+refuses it after `javascript:`.
+
+An attribute with a few possible words, such as `$type "submit"`, has an assertion. A wrong word is a compile error when
+every value of the element is constant. When another value of the element comes while the program runs, the assertion
+stops the program there.
 
 ## Events and fields
 
