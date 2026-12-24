@@ -437,61 +437,28 @@ core {(Type $shown) $value when Boolean $condition} shown {
   ]
 }.
 
-# Sends an event with the text of the field, as `$oninput (with text {TodoEvent [$typed _]})`.
-core {with text (Block [$input U8String, $result (Type $event)]) $give} (Handler of event) {
+# Sends the event that a block gives for a detail of a type, which only one kind of detail has.
+core {(Block [$input (Type $read), $result (Type $event)]) $give for Reading $reads} (Handler of event) {
   {
-    _ match [
-      $text {(event?) [$some (give of _)]},
-      $nothing {nothing},
-      $checked {nothing},
-      $key {nothing},
-      $pointer {nothing}
-    ]
+    _ match {
+      _ → detail.
+      ((detail $type) equals read) match [$true {(event?) [$some (give of (detail $value))]}, $false {(event?) of (nothing)}]
+    }
   } → (Block [$input EventDetail, $result event?]) sends.
-  (Handler of event) [$reads (Reading [$text (nothing)]), $sends sends]
+  (Handler of event) [$reads reads, $sends sends]
 }.
+
+# Sends an event with the text of the field, as `$oninput (with text {TodoEvent [$typed _]})`.
+core {with text (Block [$input U8String, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$text (nothing)])}.
 
 # Sends an event with whether the box is checked.
-core {with checked (Block [$input Boolean, $result (Type $event)]) $give} (Handler of event) {
-  {
-    _ match [
-      $checked {(event?) [$some (give of _)]},
-      $nothing {nothing},
-      $text {nothing},
-      $key {nothing},
-      $pointer {nothing}
-    ]
-  } → (Block [$input EventDetail, $result event?]) sends.
-  (Handler of event) [$reads (Reading [$checked (nothing)]), $sends sends]
-}.
+core {with checked (Block [$input Boolean, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$checked (nothing)])}.
 
 # Sends an event with the key, whichever it is.
-core {with key (Block [$input Key, $result (Type $event)]) $give} (Handler of event) {
-  {
-    _ match [
-      $key {(event?) [$some (give of _)]},
-      $nothing {nothing},
-      $text {nothing},
-      $checked {nothing},
-      $pointer {nothing}
-    ]
-  } → (Block [$input EventDetail, $result event?]) sends.
-  (Handler of event) [$reads (Reading [$keys (nothing)]), $sends sends]
-}.
+core {with key (Block [$input Key, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$keys (nothing)])}.
 
 # Sends an event with the place of the pointer.
-core {with pointer (Block [$input Pointer, $result (Type $event)]) $give} (Handler of event) {
-  {
-    _ match [
-      $pointer {(event?) [$some (give of _)]},
-      $nothing {nothing},
-      $text {nothing},
-      $checked {nothing},
-      $key {nothing}
-    ]
-  } → (Block [$input EventDetail, $result event?]) sends.
-  (Handler of event) [$reads (Reading [$pointer (nothing)]), $sends sends]
-}.
+core {with pointer (Block [$input Pointer, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$pointer (nothing)])}.
 
 # Sends an event only for the key with a name, as `$onkeydown ((TodoEvent [$added (nothing)]) on key "Enter")`. The
 # browser does nothing else with that key.
