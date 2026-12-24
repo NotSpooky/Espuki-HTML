@@ -1,0 +1,254 @@
+# The rules of the elements and the attributes of HTML and SVG, which `html.espuki` applies while a program is compiled.
+#
+# An element and an attribute have the names that HTML gives them. A name with a `-` is in camelCase in the code:
+# `$ariaLabel` is `aria-label` and `$strokeWidth` is `stroke-width`.
+
+# What an element is: the place where it can be, the place that it is for other elements ("nothing" when it takes
+# none), and whether it can have a text.
+Struct [$gives U8String, $takes U8String, $text Boolean] → ElementRule.
+
+# What the value of an attribute can be, and the texts that it accepts when they are only some:
+#   "text": a text or a number.
+#   "flag": a Boolean, for an attribute that is there or not.
+#   "state": a Boolean that is written as `true` or `false`, a text or a number.
+#   "number": a number.
+#   "words": one text with words, or a list of them.
+#   "url": a `Url`.
+#   "html": an `HtmlText`.
+#   "style": CSS properties with their values.
+#   "choice": one of the texts in `$choices`.
+Struct [$kind U8String, $choices (List of U8String)] → AttributeRule.
+
+
+# The entries of a map whose keys are texts.
+core {entry of Type $valueType} Type {Struct [$key U8String, $value valueType]}.
+
+core {elements U8String $tags give U8String $gives and take U8String $takes (with text Boolean $text or false)} (List of (entry of ElementRule)) {
+  (tags split by " ") map {(entry of ElementRule) [$key _, $value (ElementRule [$gives gives, $takes takes, $text text])]}
+}.
+
+# The rule of each element. The ones that are not here do not exist for the library: `script` and `style` hold code, and
+# `head`, `title`, `meta` and `link` come from `page _`.
+core {element rules} (Map [$key U8String, $value ElementRule]) {
+  (Map [$key U8String, $value ElementRule]) of (flattened [
+    elements "a abbr address article aside audio b bdi bdo blockquote button canvas cite code data del details dfn dialog div em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup i ins kbd label legend main map mark meter nav object output p picture pre progress q rp rt ruby s samp search section small span strong sub summary sup time u var video" give "html" and take "html" with text (true),
+    elements "area br embed hr iframe img input source textarea track wbr" give "html" and take "nothing",
+    elements "ul ol menu" give "html" and take "item",
+    elements "li" give "item" and take "html" with text (true),
+    elements "dl" give "html" and take "term",
+    elements "dt dd" give "term" and take "html" with text (true),
+    elements "table" give "html" and take "tablePart",
+    elements "caption" give "tablePart" and take "html" with text (true),
+    elements "thead tbody tfoot" give "tablePart" and take "row",
+    elements "tr" give "row" and take "cell",
+    elements "td th" give "cell" and take "html" with text (true),
+    elements "select datalist" give "html" and take "choice",
+    elements "optgroup" give "choice" and take "choice",
+    elements "option" give "choice" and take "nothing" with text (true),
+    elements "svg" give "html" and take "shape",
+    elements "circle clipPath defs ellipse g image line linearGradient marker mask path pattern polygon polyline radialGradient rect stop symbol use" give "shape" and take "shape",
+    elements "desc text textPath tspan" give "shape" and take "shape" with text (true),
+    elements "foreignObject" give "shape" and take "html"
+  ])
+}.
+
+# The rules of some attributes for some elements, whose keys are the element and the attribute, as in `img alt`. The
+# element is `html` for the attributes of every element and `shape` for the ones of every shape.
+core {attributes U8String $names of U8String $tags are U8String $kind (from (List of U8String) $choices or [])} (List of (entry of AttributeRule)) {
+  (tags split by " ") map {
+    _ → tag.
+    (names split by " ") map {(entry of AttributeRule) [$key ([tag, _] separated by " "), $value (AttributeRule [$kind kind, $choices choices])]}
+  }; flattened _
+}.
+
+core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
+  (Map [$key U8String, $value AttributeRule]) of (flattened [
+    attributes "id title lang slot part nonce accesskey popover" of "html shape" are "text",
+    attributes "role" of "html shape" are "text",
+    attributes "class" of "html shape" are "words",
+    attributes "style" of "html shape" are "style",
+    attributes "tabindex" of "html shape" are "number",
+    attributes "hidden inert autofocus" of "html shape" are "flag",
+    attributes "draggable spellcheck contenteditable" of "html shape" are "state",
+    attributes "dir" of "html shape" are "choice" from ["ltr", "rtl", "auto"],
+    attributes "translate" of "html shape" are "choice" from ["yes", "no"],
+    attributes "enterkeyhint" of "html" are "choice" from ["enter", "done", "go", "next", "previous", "search", "send"],
+    attributes "inputmode" of "html" are "choice" from ["none", "text", "decimal", "numeric", "tel", "search", "email", "url"],
+    attributes "href" of "a area" are "url",
+    attributes "download hreflang target" of "a area" are "text",
+    attributes "rel" of "a area" are "words",
+    attributes "src" of "audio embed iframe img input source track video" are "url",
+    attributes "poster" of "video" are "url",
+    attributes "data" of "object" are "url",
+    attributes "cite" of "blockquote del ins q" are "url",
+    attributes "action" of "form" are "url",
+    attributes "formaction" of "button input" are "url",
+    attributes "alt" of "area img input" are "text",
+    attributes "srcset sizes" of "img source" are "text",
+    attributes "loading" of "iframe img" are "choice" from ["eager", "lazy"],
+    attributes "decoding" of "img" are "choice" from ["sync", "async", "auto"],
+    attributes "fetchpriority" of "img" are "choice" from ["high", "low", "auto"],
+    attributes "referrerpolicy" of "a area iframe img" are "text",
+    attributes "crossorigin" of "audio img video" are "choice" from ["anonymous", "use-credentials"],
+    attributes "width height" of "canvas embed iframe img input object source video" are "number",
+    attributes "usemap" of "img object" are "text",
+    attributes "coords shape" of "area" are "text",
+    attributes "ismap" of "img" are "flag",
+    attributes "srcdoc" of "iframe" are "html",
+    attributes "allow" of "iframe" are "text",
+    attributes "sandbox" of "iframe" are "words",
+    attributes "allowfullscreen" of "iframe" are "flag",
+    attributes "autoplay controls loop muted playsinline" of "audio video" are "flag",
+    attributes "preload" of "audio video" are "choice" from ["none", "metadata", "auto"],
+    attributes "media" of "source" are "text",
+    attributes "type" of "a embed object source" are "text",
+    attributes "label srclang" of "track" are "text",
+    attributes "kind" of "track" are "choice" from ["subtitles", "captions", "descriptions", "chapters", "metadata"],
+    attributes "default" of "track" are "flag",
+    attributes "type" of "button" are "choice" from ["button", "submit", "reset"],
+    attributes "type" of "input" are "choice" from [
+      "button", "checkbox", "color", "date", "datetime-local", "email", "file", "hidden", "image", "month", "number", "password", "radio",
+      "range", "reset", "search", "submit", "tel", "text", "time", "url", "week"
+    ],
+    attributes "name" of "button details fieldset form iframe input map object output select textarea" are "text",
+    attributes "form" of "button fieldset input label meter object output progress select textarea" are "text",
+    attributes "for" of "label output" are "text",
+    attributes "value" of "button data input li meter option progress select textarea" are "text",
+    attributes "placeholder" of "input textarea" are "text",
+    attributes "minlength maxlength" of "input textarea" are "number",
+    attributes "size" of "input select" are "number",
+    attributes "min max" of "input meter progress" are "text",
+    attributes "low high optimum" of "meter" are "number",
+    attributes "step pattern list accept" of "input" are "text",
+    attributes "autocomplete" of "form input select textarea" are "text",
+    attributes "autocorrect" of "input textarea" are "choice" from ["on", "off"],
+    attributes "autocapitalize" of "input textarea" are "choice" from ["none", "sentences", "words", "characters"],
+    attributes "capture" of "input" are "choice" from ["user", "environment"],
+    attributes "checked" of "input" are "flag",
+    attributes "disabled" of "button fieldset input optgroup option select textarea" are "flag",
+    attributes "readonly" of "input textarea" are "flag",
+    attributes "required" of "input select textarea" are "flag",
+    attributes "multiple" of "input select" are "flag",
+    attributes "selected" of "option" are "flag",
+    attributes "label" of "optgroup option" are "text",
+    attributes "rows cols" of "textarea" are "number",
+    attributes "wrap" of "textarea" are "choice" from ["soft", "hard"],
+    attributes "novalidate" of "form" are "flag",
+    attributes "formnovalidate" of "button input" are "flag",
+    attributes "method" of "form" are "choice" from ["get", "post", "dialog"],
+    attributes "formmethod" of "button input" are "choice" from ["get", "post", "dialog"],
+    attributes "enctype" of "form" are "choice" from ["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"],
+    attributes "popovertarget" of "button input" are "text",
+    attributes "popovertargetaction" of "button input" are "choice" from ["hide", "show", "toggle"],
+    attributes "open" of "details dialog" are "flag",
+    attributes "colspan rowspan" of "td th" are "number",
+    attributes "headers" of "td th" are "text",
+    attributes "scope" of "th" are "choice" from ["row", "col", "rowgroup", "colgroup"],
+    attributes "abbr" of "th" are "text",
+    attributes "start" of "ol" are "number",
+    attributes "reversed" of "ol" are "flag",
+    attributes "type" of "ol" are "choice" from ["1", "a", "A", "i", "I"],
+    attributes "datetime" of "del ins time" are "text",
+    attributes "viewBox preserveAspectRatio width height" of "svg" are "text",
+    attributes "href" of "image textPath use" are "url",
+    attributes "x y x1 y1 x2 y2 cx cy r rx ry dx dy fx fy width height d points pathLength transform transform-origin viewBox preserveAspectRatio" of "shape" are "text",
+    attributes "fill fill-opacity stroke stroke-width stroke-opacity stroke-dasharray stroke-dashoffset stroke-miterlimit opacity color" of "shape svg" are "text",
+    attributes "fill-rule clip-rule" of "shape svg" are "choice" from ["nonzero", "evenodd"],
+    attributes "stroke-linecap" of "shape svg" are "choice" from ["butt", "round", "square"],
+    attributes "stroke-linejoin" of "shape svg" are "choice" from ["miter", "round", "bevel"],
+    attributes "vector-effect shape-rendering paint-order pointer-events visibility clip-path mask marker-start marker-mid marker-end" of "shape svg" are "text",
+    attributes "font-family font-size font-weight font-style letter-spacing text-anchor dominant-baseline text-decoration" of "shape svg" are "text",
+    attributes "rotate textLength lengthAdjust startOffset" of "shape" are "text",
+    attributes "offset stop-color stop-opacity" of "stop" are "text",
+    attributes "gradientUnits gradientTransform spreadMethod" of "linearGradient radialGradient" are "text",
+    attributes "patternUnits patternContentUnits patternTransform" of "pattern" are "text",
+    attributes "maskUnits maskContentUnits" of "mask" are "text",
+    attributes "clipPathUnits" of "clipPath" are "text",
+    attributes "markerWidth markerHeight markerUnits orient refX refY" of "marker symbol" are "text"
+  ])
+}.
+
+# The attribute that an element must have, if there is one.
+core {needed attribute of element Symbol $tag} U8String? {
+  # A link without an address does not work with the keyboard, and the others are for people who do not see them.
+  (Map [$key U8String, $value U8String]) of [[$key "a", $value "href"], [$key "area", $value "alt"], [$key "iframe", $value "title"], [$key "img", $value "alt"]];
+  _ at (U8String of tag)
+}.
+
+# The events that an element can answer to, with the names that HTML gives to their attributes.
+core {event names} (List of U8String) {
+  "onabort onanimationend oncancel onchange onclick onclose oncontextmenu oncopy oncut ondblclick ondragend ondragenter ondragleave ondragover ondragstart ondrop onended onerror onfocusin onfocusout oninput oninvalid onkeydown onkeyup onload onpaste onpause onplay onpointercancel onpointerdown onpointerenter onpointerleave onpointermove onpointerup onreset onscroll onselect onsubmit ontimeupdate ontoggle ontransitionend onwheel"
+  split by " "
+}.
+
+# The name of an attribute in HTML: a `-` and a lowercase letter for each uppercase one, as `stroke-width` for
+# `strokeWidth`.
+core {hyphenated U8String $name} U8String {
+  ((List of Char) of name) map {
+    _ → character.
+    U8String of ((List of Char) of [character]) → letter.
+    (character at least "A") and (character at most "Z"); match [
+      $true {"-" joined with (U8String of ((List of Char) of [(Char of ((NaturalNumber of character) plus 32)!)!]))},
+      $false {letter}
+    ]
+  }; separated by ""
+}.
+
+# The rule of an element that a program writes.
+core {rule of element Symbol $tag} ElementRule {
+  (element rules) at (U8String of tag) → found.
+  assert (found is there) because "HTML has no element with this name, or the library leaves it out.".
+  found!
+}.
+
+# Whether an optional value is there.
+core {(Type $valueType)? $optional is there} Boolean {optional match [$none {false}, $some {true}]}.
+
+# The states and the properties for screen readers (WAI-ARIA 1.2).
+core {aria names} (List of U8String) {
+  "activedescendant atomic autocomplete braillelabel brailleroledescription busy checked colcount colindex colindextext colspan controls current describedby description details disabled dropeffect errormessage expanded flowto grabbed haspopup hidden invalid keyshortcuts label labelledby level live modal multiline multiselectable orientation owns placeholder posinset pressed readonly relevant required roledescription rowcount rowindex rowindextext rowspan selected setsize sort valuemax valuemin valuenow valuetext"
+  split by " "
+}.
+
+# An attribute as HTML has it: its name and its rule.
+Struct [$name U8String, $rule AttributeRule] → WrittenAttribute.
+
+# The rule for a name that starts with `aria-` or `data-`, or none for another one.
+core {rules by the start of U8String $name} (List of WrittenAttribute) {
+  name split by "-" → parts.
+  (length of parts) greater than 1; match [
+    $false {[]},
+    $true {
+      parts at 0 → start.
+      ((start equals "data") or ((start equals "aria") and ((aria names) contains (parts at 1)))) match [
+        $true {[WrittenAttribute [$name name, $rule (AttributeRule [$kind "state", $choices []])]]},
+        $false {[]}
+      ]
+    }
+  ]
+}.
+
+# The rule for a name in a group of the rules, which is an element or `html` or `shape`, or none.
+core {rules for U8String $name in U8String $group} (List of WrittenAttribute) {
+  ((attribute rules) at ([group, name] separated by " ")) match [$none {[]}, $some {[WrittenAttribute [$name name, $rule _]]}]
+}.
+
+# The attribute that a program writes with a name for an element. It is an error when the element does not have it.
+core {attribute Symbol $name of element Symbol $tag} WrittenAttribute {
+  U8String of tag → element.
+  (((rule of element tag) $gives) equals "shape") match [$true {"shape"}, $false {"html"}] → group.
+  U8String of name → written.
+  hyphenated written → hyphened.
+  flattened [
+    rules for written in element,
+    rules for hyphened in element,
+    rules for written in group,
+    rules for hyphened in group,
+    rules by the start of hyphened
+  ] → found.
+  assert ((length of found) greater than 0) because "The element has no attribute with this name.".
+  found at 0
+}.
+
+# Whether a name is the one of an attribute that answers to an event, as `onclick`.
+core {Symbol $name is of an event} Boolean {(event names) contains (U8String of name)}.

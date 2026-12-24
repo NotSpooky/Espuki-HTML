@@ -1,0 +1,107 @@
+# How HTML writes the parts of a page: for a page that a server sends, a file or an email.
+import "html.espuki" only [Element, HtmlText, Node, Url, {Html of _}, {trusted html _}].
+
+# What the writer knows about the elements around some nodes.
+Struct [
+  # The open elements that the start of some other one would close.
+  $open (List of U8String),
+  # The value of the list of choices around them, whose choice is the selected one.
+  $chosen U8String?
+] → Surroundings.
+
+# The elements that a browser closes when another one starts inside them, with the ones that do it.
+core {closing starts} (Map [$key U8String, $value (List of U8String)]) {
+  "h1 h2 h3 h4 h5 h6" split by " " → headings.
+  "address article aside blockquote details dialog div dl fieldset figcaption figure footer form header hgroup hr main menu nav ol p pre search section table ul" split by " " → blocks.
+  (Map [$key U8String, $value (List of U8String)]) of [
+    [$key "a", $value ["a"]],
+    [$key "button", $value ["button"]],
+    [$key "form", $value ["form"]],
+    [$key "p", $value (blocks followed by headings)]
+  ]
+}.
+
+core {U8String $tag can start inside U8String $open} Boolean {
+  ((closing starts) at open) match [$none {true}, $some {not (_ contains tag)}]
+}.
+
+# The open elements for the content of an element. Inside a cell of a table and some others, a browser starts again.
+core {open elements in U8String $tag after (List of U8String) $open} (List of U8String) {
+  (["button", "caption", "foreignObject", "object", "td", "th"] contains tag) match [$true {[]}, $false {open}] → before.
+  ((closing starts) at tag) match [$none {before}, $some {before followed by [tag]}]
+}.
+
+core {escaped U8String $text} U8String {
+  ((text split by "&") separated by "&amp;") split by "<"; separated by "&lt;"; split by ">"; separated by "&gt;"; split by "\""; separated by "&quot;"
+}.
+
+# Whether an element has no end in HTML.
+core {U8String $tag has no end} Boolean {
+  ["area", "br", "embed", "hr", "img", "input", "source", "track", "wbr"] contains tag
+}.
+
+# Whether an element is the choice with a value in a list. A choice without the attribute `value` has its text.
+core {Element $element is the choice U8String $chosen} Boolean {
+  (element $attributes) at "value" → value.
+  (value match [
+    $some {_},
+    $none {((element $children) map {_ match [$text {_}, $element {""}]}) separated by ""}
+  ]) equals chosen → same.
+  ((element $tag) equals "option") and same
+}.
+
+# The attributes of an element. The value of a text area is its content, and the one of a list of choices selects one.
+core {attributes of Element $element inside Surroundings $around} U8String {
+  (["select", "textarea"] contains (element $tag)) match [$true {(element $attributes) without "value"}, $false {element $attributes}] → attributes.
+  (around $chosen) match [$none {false}, $some {element is the choice _}] → selected.
+  selected match [$true {attributes with "selected" as ""}, $false {attributes}];
+  entries of _;
+  _ map {
+    _ → attribute.
+    ((attribute $value) equals "") match [$true {[" ", attribute $key]}, $false {[" ", attribute $key, "=\"", escaped (attribute $value), "\""]}];
+    _ separated by ""
+  }; separated by ""
+}.
+
+# Nodes as HTML.
+core {nodes (List of Node) $nodes inside Surroundings $around} U8String {
+  nodes map {_ match [$text {escaped _}, $element {element _ inside around}]}; separated by ""
+}.
+
+core {element Element $element inside Surroundings $around} U8String {
+  element $tag → tag.
+  assert ((around $open) all {tag can start inside _}) because "A browser would end the element around this one before it starts, so the page would have another structure. A `p` only has words, and a link, a button or a form has none like itself.".
+  ["<", tag, attributes of element inside around, ">"] separated by "" → start.
+  (tag has no end) match [
+    $true {start},
+    $false {
+      (tag equals "select") match [$true {(element $attributes) at "value"}, $false {around $chosen}] → chosen.
+      Surroundings [$open (open elements in tag after (around $open)), $chosen chosen] → inside.
+      (tag equals "textarea") match [
+        $true {escaped (((element $attributes) at "value") match [$none {""}, $some {_}])},
+        $false {(element $html) match [$some {_}, $none {nodes (element $children) inside inside}]}
+      ] → content.
+      # A browser leaves out the first line break after these starts.
+      (["pre", "textarea"] contains tag) match [$true {"\n"}, $false {""}] → break.
+      [start, break, content, "</", tag, ">"] separated by ""
+    }
+  ]
+}.
+
+# A part of a page as HTML writes it.
+core {written (Html of (Type $event)) $html} HtmlText {
+  trusted html (nodes (html $nodes) inside (Surroundings [$open [], $chosen (nothing)]))
+}.
+
+# A whole page. The language of its text is the one that screen readers use.
+core {
+  page U8String $title in U8String $language showing (Html of (Type $event)) $body
+  (with styles (List of Url) $styles or []) (with scripts (List of Url) $scripts or [])
+} HtmlText {
+  styles map {["<link rel=\"stylesheet\" href=\"", escaped (U8String of _), "\">"] separated by ""} → links.
+  scripts map {["<script type=\"module\" src=\"", escaped (U8String of _), "\"></script>"] separated by ""} → programs.
+  trusted html ([
+    "<!doctype html>\n<html lang=\"", escaped language, "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>",
+    escaped title, "</title>", links separated by "", programs separated by "", "</head><body>", U8String of (written body), "</body></html>\n"
+  ] separated by "")
+}.
