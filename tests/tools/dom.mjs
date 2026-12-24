@@ -2,6 +2,8 @@
 // browser for moves of nodes, for the way of an event and for fields: what a person types changes the `value` of a field
 // and not its attribute.
 
+import assert from 'node:assert/strict';
+
 class Node {
   parentNode = null;
 
@@ -63,7 +65,21 @@ class Element extends Node {
 
   hasAttribute(name) { return this.attributes.has(name); }
 
-  addEventListener(name, hear) { this.#heard.push([name, hear]); }
+  getAttribute(name) { return this.attributes.get(name) ?? null; }
+
+  get href() { return new URL(this.getAttribute('href'), globalThis.location.href).href; }
+
+  get target() { return this.getAttribute('target') ?? ''; }
+
+  // Only the selectors that `client.js` has.
+  closest(selector) {
+    assert.equal(selector, 'a[href]');
+    return this.localName === 'a' && this.hasAttribute('href') ? this : this.parentNode?.closest?.(selector) ?? null;
+  }
+
+  querySelector(name) { return find(this, (node) => node !== this && node.localName === name); }
+
+  addEventListener(name, hear, { capture = false } = {}) { this.#heard.push([name, hear, capture]); }
 
   showModal() { this.open = true; }
 
@@ -73,15 +89,16 @@ class Element extends Node {
 
   getBoundingClientRect() { return { left: 10, top: 20 }; }
 
-  hear(event) { for (const [name, hear] of this.#heard) if (name === event.type) hear(event); }
+  hear(event, isGoingDown) { for (const [name, hear, capture] of this.#heard) if (name === event.type && capture === isGoingDown) hear(event); }
 
-  // An event that happens here, as a browser gives it to the elements around it that hear it on its way down.
+  // An event that happens here, as a browser gives it to the elements around it on its way down and then up.
   dispatch(type, details = {}) {
-    const event = { type, target: this, bubbles: true, prevented: false, ...details };
-    event.preventDefault = () => { event.prevented = true; };
+    const event = { type, target: this, bubbles: true, defaultPrevented: false, button: 0, ...details };
+    event.preventDefault = () => { event.defaultPrevented = true; };
     const around = [];
     for (let node = this; node; node = node.parentNode) around.unshift(node);
-    for (const node of around) node.hear?.(event);
+    for (const node of around) node.hear?.(event, true);
+    for (const node of around.reverse()) node.hear?.(event, false);
     return event;
   }
 }
@@ -91,6 +108,8 @@ export function openDocument() {
   const body = new Element('body', html);
   globalThis.document = {
     documentElement: new Element('html', html),
+    title: 'Tasks',
+    getElementById: (id) => find(body, (node) => node.getAttribute?.('id') === id),
     body,
     activeElement: body,
     createElement: (name) => new Element(name, html),

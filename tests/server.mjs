@@ -69,8 +69,22 @@ globalThis.EventSource = class {
 };
 globalThis.fetch = (path, { method, body }) => ask(path, { method, body, headers: { ...known, origin } });
 
-// A tab with the page.
-function openTab() {
+// The address and the history of a tab. Only one tab at a time uses them.
+let entries = [];
+let goBack = null;
+globalThis.addEventListener = (name, hear) => { assert.equal(name, 'popstate'); goBack = hear; };
+globalThis.scrollTo = () => {};
+const outside = [];
+globalThis.location = Object.assign(new URL(origin), {
+  assign: (address) => outside.push(address),
+  reload: () => outside.push(globalThis.location.href),
+});
+globalThis.history = { pushState(state, title, href) { entries.push(href); globalThis.location.href = href; } };
+
+// A tab with the page at an address, as the server gives it.
+function openTab(path = '/') {
+  entries = [origin + path];
+  globalThis.location.href = origin + path;
   const root = openDocument();
   connect(root);
   const all = (name) => {
@@ -80,7 +94,8 @@ function openTab() {
   };
   return {
     all,
-    press(text) { all('button').find((button) => button.textContent === text).dispatch('click'); },
+    press(text) { return all('button').concat(all('a')).find((node) => node.textContent === text).dispatch('click'); },
+    back() { entries.pop(); globalThis.location.href = entries.at(-1); goBack(); },
     type(field, text) { field.value = text; field.dispatch('input'); },
     async until(isTrue, what) {
       for (let turn = 0; turn < 400; turn += 1) {
@@ -117,7 +132,7 @@ const tests = {
     const styles = await ask('/tasks.css', { headers: known });
     assert.equal(styles.headers['content-type'], 'text/css; charset=utf-8');
     assert.match(styles.text, /^:root/);
-    for (const path of ['/../server.espuki', '/../files/tasks.css', '/%2e%2e/files/tasks.css', '//etc/passwd', '/.hidden.css', '/none.css', '/tasks', '/']) {
+    for (const path of ['/../server.espuki', '/../files/tasks.css', '/%2e%2e/files/tasks.css', '//etc/passwd', '/.hidden.css', '/none.css', '/tasks', '/done/1', '/']) {
       assert.equal((await ask(path, { headers: known })).status, path === '/' ? 200 : 404, path);
     }
   },
@@ -159,9 +174,28 @@ const tests = {
     tab.press('To do');
     await tab.until(() => titles(tab).length === 1, 'the tasks to do');
     tab.press('Remove the ones done');
-    tab.press('All');
-    await tab.until(() => tab.all('button').find((button) => button.textContent === 'All').attributes.get('aria-pressed') === 'true', 'every task');
+    await tab.until(() => globalThis.location.pathname === '/', 'the address of all the tasks, where the program goes');
     assert.deepEqual(titles(tab), ['Show it in a browser']);
+  },
+
+  async 'should show the part of an address and follow links without loading the page'() {
+    const document = await ask('/done?from=a%20b', { headers: known });
+    assert.match(document.text, /<div id="espuki-page">/);
+    assert.equal((await ask('/changes?at=%2F%25zz', { headers: known })).status, 400);
+    const tab = openTab('/done');
+    await tab.until(() => titles(tab).length > 0, 'the first tasks');
+    assert.deepEqual(titles(tab), ['Write the first component']);
+    assert.equal(tab.press('To do').defaultPrevented, true);
+    await tab.until(() => titles(tab)[0] === 'Show it in a browser', 'the tasks to do');
+    assert.equal(globalThis.location.pathname, '/open');
+    assert.equal(globalThis.document.title, 'What to do - Tasks');
+    tab.back();
+    await tab.until(() => titles(tab)[0] === 'Write the first component', 'the tasks done');
+    assert.equal(tab.all('a').find((link) => link.hasAttribute('aria-current')).textContent, 'Done');
+    assert.equal(tab.all('a')[0].dispatch('click', { ctrlKey: true }).defaultPrevented, false);
+    globalThis.history.pushState(null, '', `${origin}/none`);
+    goBack();
+    await tab.until(() => outside.includes(`${origin}/none`), 'the browser loads an address that the page does not have');
   },
 
   async 'should give each tab a state of its own and go on when one closes'() {

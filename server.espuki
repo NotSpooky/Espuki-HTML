@@ -5,13 +5,15 @@
 # It prints the address to open. Each tab has a state of its own, which ends with the tab. The program only listens at
 # 127.0.0.1, and the address has a key, so other computers and other pages of the browser cannot use it. It is not a
 # server for the internet.
+import "addresses.espuki" only [Address, {address in _}, {values in _}].
 import "client.espuki".
 import "encodings" only [{hexadecimal text of _}].
+import "elements.espuki" only [{_ is there}].
 import "html.espuki".
 import "json" only [JsonText].
 import "pages.espuki" only [
   BrowserMessage, {News of _}, {Turn of _ and _}, {browser message in _}, {browser news for _ with _}, {empty screen for _}, {last news for _},
-  {keep page _ of _ seen until _ hearing _ showing _ changing _ telling _}
+  {keep page _ of _ seen until _ hearing _ showing _ visiting _ changing _ telling _}, {turn of _ in _ after _}
 ].
 import "requests.espuki" only [
   HttpAnswer, HttpReading, HttpRequest, {answer _ with _ as _ and headers _}, {bytes of _}, {cookie _ of _}, {refusal _ because _}, {request in _},
@@ -35,8 +37,8 @@ core {
 # What a request asks for.
 Sum [
   $answer HttpAnswer,
-  # The changes of a new page, from now on.
-  $changes Nothing,
+  # The changes of a new page from now on, which starts at an address.
+  $changes Address,
   # What the browser says about a page.
   $said (Struct [$session U8String, $messages (List of BrowserMessage)]),
   $file (Struct [$path FilePath, $type U8String])
@@ -98,18 +100,40 @@ core {U8String $part is a file name} Boolean {
 
 core {nothing here} Route {Route [$answer (refusal "404 Not Found" because "There is nothing at this address.")]}.
 
-# The file of a folder for the path of a request, such as `/images/logo.png`.
-core {file at U8String $path in FilePath $folder} Route {
-  (path split by "/") without first 1 → parts.
-  (file types) at ((path split by ".") at ((length of (path split by ".")) minus 1)!); match [
-    $none {nothing here},
+# The type of the file that a path names, such as `/images/logo.png`, or none when it does not name one.
+core {file type of U8String $path} U8String? {(file types) at ((path split by ".") at ((length of (path split by ".")) minus 1)!)}.
+
+# What there is at a path that is not one of the server: a file of the folder, or the page when it has something there.
+core {place of HttpRequest $request in Site $site visiting (Block [$input Address, $result (Type $event)?]) $visit} Route {
+  request $path → path.
+  (file type of path) match [
+    $none {
+      (address in ([path, request $query] separated by "?")) match [$none {nothing}, $some {visit of _}] → (event?) shown.
+      (shown is there) match [$true {Route [$answer (document of site)]}, $false {nothing here}]
+    },
     $some {
       _ → type.
-      (parts all {_ is a file name}) match [
-        $true {Route [$file [$path (FilePath of ((U8String of folder) joined with path)), $type type]]},
-        $false {nothing here}
+      (site $files) match [
+        $none {nothing here},
+        $some {
+          _ → folder.
+          (((path split by "/") without first 1) all {_ is a file name}) match [
+            $true {Route [$file [$path (FilePath of ((U8String of folder) joined with path)), $type type]]},
+            $false {nothing here}
+          ]
+        }
       ]
     }
+  ]
+}.
+
+# The changes for a page at the address in a request, as `/changes?at=%2Fdone`.
+core {changes for HttpRequest $request} Route {
+  (values in (request $query)) match [$none {nothing}, $some {_ at "at"}] → (U8String?) written.
+  written match [$none {nothing}, $some {address in _}] → (Address?) address.
+  address match [
+    $none {Route [$answer (refusal "400 Bad Request" because "There is no address in the request for changes.")]},
+    $some {Route [$changes _]}
   ]
 }.
 
@@ -123,23 +147,20 @@ core {messages for U8String $session in (byte list) $body} Route {
 }.
 
 # What a request with the key asks for.
-core {route of known HttpRequest $request in Site $site} Route {
-  request $path → path.
-  [request $method, path] separated by " " → asked.
-  (Map [$key U8String, $value Route]) of [
-    [$key "GET /", $value (Route [$answer (document of site)])],
-    [$key "GET /changes", $value (Route [$changes (nothing)])],
-    [$key "GET /client.js", $value (Route [$answer (answer "200 OK" with (client script) as "text/javascript" and headers [])])]
-  ]; _ at asked; match [
-    $some {_},
-    $none {
-      asked split by "POST /events/" → parts.
-      ((length of parts) equals 2) match [
+core {route of known HttpRequest $request in Site $site visiting (Block [$input Address, $result (Type $event)?]) $visit} Route {
+  ((request $method) equals "GET") match [
+    $true {
+      (Map [$key U8String, $value Route]) of [
+        [$key "/", $value (Route [$answer (document of site)])],
+        [$key "/changes", $value (changes for request)],
+        [$key "/client.js", $value (Route [$answer (answer "200 OK" with (client script) as "text/javascript" and headers [])])]
+      ]; (_ at (request $path)) match [$some {_}, $none {place of request in site visiting visit}]
+    },
+    $false {
+      (request $path) split by "/events/" → parts.
+      (((request $method) equals "POST") and (((length of parts) equals 2) and ((parts at 0) equals ""))) match [
         $true {messages for (parts at 1) in (request $body)},
-        $false {
-          ((request $method) equals "GET") match [$true {site $files}, $false {nothing}] → (FilePath?) folder.
-          folder match [$none {nothing here}, $some {file at path in _}]
-        }
+        $false {nothing here}
       ]
     }
   ]
@@ -153,7 +174,7 @@ core {HttpRequest $request is sent by Site $site} Boolean {
 
 # What a request asks for. A browser gets the key as a cookie from the address with the key, and then the address without
 # it, so the key does not stay in the history.
-core {route of HttpRequest $request in Site $site} Route {
+core {route of HttpRequest $request in Site $site visiting (Block [$input Address, $result (Type $event)?]) $visit} Route {
   ((request $path) equals "/") and ((request $query) equals ("key=" joined with (site $key))) → enters.
   ((cookie (cookie of site) of request) equals ((U8String?) [$some (site $key)])) and (request is sent by site) → known.
   enters match [
@@ -164,7 +185,7 @@ core {route of HttpRequest $request in Site $site} Route {
     },
     $false {
       known match [
-        $true {route of known request in site},
+        $true {route of known request in site visiting visit},
         $false {Route [$answer (refusal "403 Forbidden" because "Open the address that the program printed, which has its key.")]}
       ]
     }
@@ -318,8 +339,9 @@ shell {send file FilePath $path as U8String $type to SystemStream $connection} N
 
 # Shows a new page in a connection until the browser closes it.
 shell {
-  show page in SystemStream $connection from (Type $stateType) $start telling (Queue of (PagesNews of (Type $event))) $news
-  showing (Block [$input stateType, $result (Html of event)]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change
+  show page in SystemStream $connection at Address $address from (Type $stateType) $start telling (Queue of (PagesNews of (Type $event))) $news
+  showing (Block [$input stateType, $result (Html of event)]) $view visiting (Block [$input Address, $result event?]) $visit
+  answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change
 } Nothing {
   new secret; match [
     $invalid {throw (message of _)},
@@ -332,17 +354,22 @@ shell {
         put (closed session for event) in news.
       }.
       send (session start session) to browser connection.
-      keep page (empty screen for event) of start seen until 0 hearing page showing view changing change telling {
+      (visit of address) match [$none {start}, $some {change of (turn of page in start after _)}] → first.
+      keep page (empty screen for event) of first seen until 0 hearing page showing view visiting visit changing change telling {
         send (event with _) to browser connection
       }.
     }
   ]
 }.
 
+# A connection for a new page, with the address where it starts.
+Struct [$connection SystemStream, $address Address] → NewPage.
+core {new page in SystemStream $connection at Address $address} NewPage {NewPage [$connection connection, $address address]}.
+
 # Answers the request of a connection. `show` shows a new page in a connection.
 shell {
-  answer SystemStream $connection in Site $site telling (Queue of (PagesNews of (Type $event))) $news
-  showing (ShellBlock [$input SystemStream, $result Nothing]) $show
+  answer SystemStream $connection in Site $site telling (Queue of (PagesNews of (Type $event))) $news visiting (Block [$input Address, $result event?]) $visit
+  showing (ShellBlock [$input NewPage, $result Nothing]) $show
 } Nothing {
   ((Validated of HttpReading or SystemError) result of (async {next request of connection after []}) within (request time) milliseconds) match [
     $late {send (bytes of (late request)) to browser connection},
@@ -354,9 +381,9 @@ shell {
             $partial {nothing},
             $refused {send (bytes of _) to browser connection},
             $complete {
-              (route of _ in site) match [
+              (route of _ in site visiting visit) match [
                 $answer {send (bytes of _) to browser connection},
-                $changes {show of connection},
+                $changes {show of (new page in connection at _)},
                 $file {send file (_ $path) as (_ $type) to connection},
                 $said {
                   put (said (_ $messages) in (_ $session) for event) in news.
@@ -374,7 +401,7 @@ shell {
 # Answers every connection that arrives, each one in an async block.
 shell {
   answer connections of SystemListener $listener in Site $site telling (Queue of (PagesNews of (Type $event))) $news
-  showing (ShellBlock [$input SystemStream, $result Nothing]) $show
+  visiting (Block [$input Address, $result event?]) $visit showing (ShellBlock [$input NewPage, $result Nothing]) $show
 } Nothing {
   next connection of listener; match [
     $failed {throw (message of _)},
@@ -382,10 +409,10 @@ shell {
       _ → connection.
       async {
         try {
-          try {answer connection in site telling news showing show} catch {print (line because (_ $message))}
+          try {answer connection in site telling news visiting visit showing show} catch {print (line because (_ $message))}
         } finally {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
       }.
-      answer connections of listener in site telling news showing show.
+      answer connections of listener in site telling news visiting visit showing show.
     }
   ]
 }.
@@ -393,10 +420,15 @@ shell {
 # Shows pages in the browsers of this computer until the program ends. `view` gives the page of a state, and `change` gives
 # the state after an event, and can have effects. The page can also use the style sheets of `styles` and the files of a
 # folder. The system chooses the port when it is 0.
+#
+# With `visiting`, the page has something at more addresses than `/`. The block gives the event for an address, or nothing
+# when there is nothing there: for the one where the page opens, and for the ones of the links to this site and of the
+# history of the browser, which do not load the page again. `go to _ in _` goes to another address. The title of the tab
+# is the first `h1` of the page and `title`.
 shell {
   serve U8String $title at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view
   answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change
-  (with styles (List of Url) $styles or []) (with files in FilePath? $folder or nothing) (in U8String $language or "en")
+  (visiting (Block [$input Address, $result event?]) $visit or {nothing}) (with styles (List of Url) $styles or []) (with files in FilePath? $folder or nothing) (in U8String $language or "en")
 } Nothing {
   new secret; match [
     $invalid {throw (message of _)},
@@ -413,8 +445,9 @@ shell {
               queue (PagesNews of event) → news.
               async {hear news for (no pages for event)}.
               print (address of site).
-              answer connections of listener in site telling news showing {
-                show page in _ from start telling news showing view answering change
+              answer connections of listener in site telling news visiting visit showing {
+                _ → opened.
+                show page in (opened $connection) at (opened $address) from start telling news showing view visiting visit answering change
               }.
             }
           ]

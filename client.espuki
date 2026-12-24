@@ -193,10 +193,17 @@ export function openPage(root, send) {
 // Connects a page with the program that serves it (`server.espuki`). When the connection ends, the element of the whole
 // document has the attribute `data-disconnected` until the program answers again, with a new page.
 export function connect(root) {
+  const { document, history, location } = globalThis;
+  const siteTitle = document.title;
+  const here = () => location.pathname + location.search;
+  let source = null;
   let page = null;
   let session = '';
   let messages = [];
   let sending = false;
+  let shown = here();
+  // The address whose page the person has not seen yet: a new one shows its start.
+  let opening = null;
 
   // One request at a time, so that the messages arrive in their order.
   async function deliver() {
@@ -213,16 +220,84 @@ export function connect(root) {
     deliver();
   }
 
-  const source = new EventSource('/changes');
-  source.addEventListener('session', ({ data }) => {
-    session = data;
-    messages = [];
-    root.replaceChildren();
-    page = openPage(root, (message) => { messages.push(message); deliver(); });
-    document.documentElement.removeAttribute('data-disconnected');
-  });
-  source.addEventListener('message', ({ data }) => page.receive(JSON.parse(data)));
-  source.addEventListener('error', () => document.documentElement.setAttribute('data-disconnected', ''));
+  function send(message) {
+    messages.push(message);
+    deliver();
+  }
+
+  // Tells the program the address when it is another one. A change of what follows `#` is of the browser only.
+  function visit() {
+    if (here() === shown) return;
+    shown = here();
+    send({ visited: shown });
+  }
+
+  // Goes to an address: inside the page when it is one of the site, or as any link otherwise.
+  function goTo(address) {
+    const url = new URL(address, location.href);
+    if (url.origin !== location.origin) {
+      location.assign(url.href);
+    } else if (url.href !== location.href) {
+      history.pushState(null, '', url.href);
+      opening = url;
+      visit();
+    }
+  }
+
+  function followLink(event) {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.('a[href]');
+    if (!link || link.target || link.hasAttribute('download')) return;
+    const url = new URL(link.href, location.href);
+    // The browser opens files, other sites and other places of this page.
+    if (url.origin !== location.origin || /\\.[^/]*$/.test(url.pathname) || (url.pathname + url.search === here() && url.hash)) return;
+    event.preventDefault();
+    goTo(url.href);
+  }
+
+  function receive(message) {
+    if (message.address !== undefined) {
+      goTo(message.address);
+      return;
+    }
+    if (message.missing) {
+      // The server says what it has there.
+      location.reload();
+      return;
+    }
+    page.receive(message);
+    const heading = root.querySelector('h1')?.textContent;
+    document.title = heading && heading !== siteTitle ? `${heading} - ${siteTitle}` : siteTitle;
+    if (opening !== null && message.children !== undefined) {
+      const place = opening.hash && document.getElementById(decodeURIComponent(opening.hash.slice(1)));
+      if (place) place.scrollIntoView();
+      else globalThis.scrollTo(0, 0);
+      opening = null;
+    }
+  }
+
+  // The browser would open the same address again after an interruption, and the person can be at another one.
+  function open() {
+    shown = here();
+    source = new EventSource(`/changes?at=${encodeURIComponent(shown)}`);
+    source.addEventListener('session', ({ data }) => {
+      session = data;
+      messages = [];
+      root.replaceChildren();
+      page = openPage(root, send);
+      document.documentElement.removeAttribute('data-disconnected');
+    });
+    source.addEventListener('message', ({ data }) => receive(JSON.parse(data)));
+    source.addEventListener('error', () => {
+      document.documentElement.setAttribute('data-disconnected', '');
+      source.close();
+      setTimeout(open, 1000);
+    });
+  }
+
+  root.addEventListener('click', followLink);
+  globalThis.addEventListener('popstate', visit);
+  open();
 }
 
 const page = globalThis.document?.getElementById('espuki-page');

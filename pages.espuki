@@ -4,9 +4,10 @@
 # The program sends the changes of a version, and the browser says when it has drawn them. Until then the program sends
 # no other version, so a slow browser gets the newest one and not every one between. An event says in which version it
 # happened, so the program looks for its answer in the page that the person saw.
+import "addresses.espuki" only [Address, {address in _}].
 import "changes.espuki" only [NewChild, {changes from _ to _}].
 import "elements.espuki" only [{_ is there}].
-import "html.espuki" only [EventDetail, Key, Listener, Node, Pointer, Reading, {Html of _}, {no html}].
+import "html.espuki" only [EventDetail, Key, Listener, Node, Pointer, Reading, Url, {Html of _}, {no html}].
 import "json" only [Json, JsonText, {field _ of _}, {float of _}, {integer of _}, {items of _}, {json null}, {json of _}, {json value of _}, {natural number of _}, {text of _}, {truth of _}].
 
 # --- What the browser says ---
@@ -15,8 +16,8 @@ import "json" only [Json, JsonText, {field _ of _}, {float of _}, {integer of _}
 # place of the element in each level from the top, and the name and the details of the event.
 Struct [$number NaturalNumber, $version NaturalNumber, $path (List of NaturalNumber), $name U8String, $detail EventDetail] → BrowserEvent.
 
-# The browser shows a version, or something happened there.
-Sum [$drawn NaturalNumber, $event BrowserEvent] → BrowserMessage.
+# The browser shows a version, something happened there, or the person went to an address of the site.
+Sum [$drawn NaturalNumber, $event BrowserEvent, $visited Address] → BrowserMessage.
 
 core {Json? $value as a natural number} NaturalNumber? {value match [$none {nothing}, $some {natural number of _}]}.
 core {Json? $value as a text} U8String? {value match [$none {nothing}, $some {text of _}]}.
@@ -88,7 +89,10 @@ core {browser message in U8String $text} (Validated of BrowserMessage) {
         $none {
           (event in value) match [
             $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$event _])]},
-            $none {refused}
+            $none {
+              ((field "visited" of value) as a text) match [$none {nothing}, $some {address in _}] → (Address?) visited.
+              visited match [$none {refused}, $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$visited _])]}]
+            }
           ]
         }
       ]
@@ -287,7 +291,7 @@ core {(Screen of (Type $event)) $screen showing (Html of event) $html after even
 # --- The life of a page ---
 
 # What a page hears: the browser, the program itself with an event of its own, or that nobody sees the page any more.
-core {News of Type $event} Type {Sum [$browser BrowserMessage, $program event, $closed Nothing]}.
+core {News of Type $event} Type {Sum [$browser BrowserMessage, $program event, $address Url, $closed Nothing]}.
 
 # What a program has to do for an event: the state before it, the event, and the page, which can hear more events later
 # (`send _ to _`).
@@ -295,6 +299,10 @@ core {Turn of Type $state and Type $event} Type {Struct [$state state, $event ev
 
 core {program news (Type $event) $sent} (News of event) {(News of event) [$program sent]}.
 core {browser news for Type $event with BrowserMessage $message} (News of event) {(News of event) [$browser message]}.
+core {news of address Url $address for Type $event} (News of event) {(News of event) [$address address]}.
+core {message to go to Url $address} JsonText {object with [member "address" as (json of (U8String of address))]}.
+# The browser loads the address where it is, for which the page has nothing.
+core {message to load} JsonText {object with [member "missing" as (json of (true))]}.
 core {last news for Type $event} (News of event) {(News of event) [$closed (nothing)]}.
 core {turn of (Queue of (News of (Type $event))) $page in (Type $state) $before after (event) $happened} (Turn of state and event) {
   (Turn of state and event) [$state before, $event happened, $page page]
@@ -303,12 +311,17 @@ core {turn of (Queue of (News of (Type $event))) $page in (Type $state) $before 
 # Gives a page an event of the program, such as the answer of another system that an async block waited for.
 shell {send (Type $event) $sent to (Queue of (News of event)) $page} Nothing {put (program news sent) in page}.
 
+# Shows another address in the browser of a page, which can be one of this site or not.
+shell {go to Url $address in (Queue of (News of (Type $event))) $page} Nothing {put (news of address address for event) in page}.
+
 # Draws a page each time that its state changes, until its last news. `change` gives the next state for
-# each event, and can have effects. `tell` takes the messages for the browser.
+# each event, and can have effects. `visit` gives the event for an address of the site,
+# or nothing when the page has nothing there. `tell` takes the messages for
+# the browser.
 shell {
   keep page (Screen of (Type $event)) $screen of (Type $stateType) $state seen until NaturalNumber $seen hearing (Queue of (News of event)) $news
-  showing (Block [$input stateType, $result (Html of event)]) $view changing (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change
-  telling (ShellBlock [$input JsonText, $result Nothing]) $tell
+  showing (Block [$input stateType, $result (Html of event)]) $view visiting (Block [$input Address, $result event?]) $visit
+  changing (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change telling (ShellBlock [$input JsonText, $result Nothing]) $tell
 } Nothing {
   screen showing (view of state) after event seen → drawing.
   drawing $screen → drawn.
@@ -318,20 +331,34 @@ shell {
     $some {
       _ match [
         $closed {nothing},
+        $address {
+          tell of (message to go to _).
+          keep page drawn of state seen until seen hearing news showing view visiting visit changing change telling tell.
+        },
         $program {
           change of (turn of news in state after _) → next.
-          keep page drawn of next seen until seen hearing news showing view changing change telling tell.
+          keep page drawn of next seen until seen hearing news showing view visiting visit changing change telling tell.
         },
         $browser {
           _ match [
-            $drawn {keep page (drawn after drawing _) of state seen until seen hearing news showing view changing change telling tell},
+            $drawn {keep page (drawn after drawing _) of state seen until seen hearing news showing view visiting visit changing change telling tell},
+            $visited {
+              (visit of _) match [
+                $none {
+                  tell of (message to load).
+                  state
+                },
+                $some {change of (turn of news in state after _)}
+              ] → next.
+              keep page drawn of next seen until seen hearing news showing view visiting visit changing change telling tell.
+            },
             $event {
               _ → happened.
               (answer of (page of drawn in version (happened $version)) to happened) match [
                 $none {state},
                 $some {change of (turn of news in state after _)}
               ] → next.
-              keep page drawn of next seen until (happened $number) hearing news showing view changing change telling tell.
+              keep page drawn of next seen until (happened $number) hearing news showing view visiting visit changing change telling tell.
             }
           ]
         }

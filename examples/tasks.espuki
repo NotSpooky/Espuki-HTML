@@ -1,5 +1,6 @@
 # A list of tasks in a browser of this computer. Run it with `espuki run examples/tasks.espuki` and open the address that
 # it prints. Each tab has its own list, which ends with the tab.
+import "../addresses.espuki".
 import "../html.espuki".
 import "../server.espuki".
 
@@ -36,8 +37,15 @@ core {name of Filter $filter} U8String {filter match [$all {"All"}, $open {"To d
 core {Filter $filter lets Task $task pass} Boolean {filter match [$all {true}, $open {not (task $done)}, $done {task $done}]}.
 core {every filter} (List of Filter) {[Filter [$all (nothing)], Filter [$open (nothing)], Filter [$done (nothing)]]}.
 
-core {filter button Filter $filter with Filter $chosen} (Html of TaskEvent) {
-  $button [$ariaPressed (filter equals chosen), $onclick (TaskEvent [$showed filter])] (name of filter)
+# Each filter has an address, so a person can go back, reload the page and keep a link.
+core {address of Filter $filter} Url {filter match [$all {url to []}, $open {url to ["open"]}, $done {url to ["done"]}]}.
+core {event at Address $address} TaskEvent? {
+  first of (every filter) where {(address of _) equals (url to (address $parts))}; match [$none {nothing}, $some {(TaskEvent?) [$some (TaskEvent [$showed _])]}]
+}.
+
+core {filter link Filter $filter with Filter $chosen} (Html of Never) {
+  (filter equals chosen) match [$true {(U8String?) [$some "page"]}, $false {nothing}] → (U8String?) current.
+  $a [$href (address of filter), $ariaCurrent current] (name of filter)
 }.
 
 # The new title of a task, if the person is changing it.
@@ -72,9 +80,9 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
   tasks keep {(state $filter) lets _ pass} → visible.
   length of (tasks keep {not (_ $done)}) → remaining.
   $main [] [
-    $h1 [] "Tasks",
+    $h1 [] "What to do",
     (title field (state $new) labelled "What is there to do?" accepted by "Add") as {TaskEvent [$new _]},
-    $nav [$ariaLabel "Which tasks to show"] ((every filter) map {filter button _ with (state $filter)}),
+    $nav [$ariaLabel "Which tasks to show"] ((every filter) map {filter link _ with (state $filter)}),
     ((length of visible) equals 0) match [
       $true {$p [$class "empty"] "There are no tasks here."},
       $false {$ul [] (visible map {task row _ with (state $editing)})}
@@ -150,5 +158,5 @@ core {first tasks} Tasks {
 
 shell {main} Nothing {
   serve "Tasks" at 4300 from (first tasks) showing {tasks page _} answering {(_ $state) after (_ $event)}
-    with styles [url "/tasks.css"] with files in (FilePath of "examples/files")
+    visiting {event at _} with styles [url "/tasks.css"] with files in (FilePath of "examples/files")
 }.

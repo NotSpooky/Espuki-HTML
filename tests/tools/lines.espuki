@@ -1,7 +1,7 @@
 # Keeps the page of a list of tasks with a browser that talks through the standard input and output, one message in each
 # line. `tests/client.mjs` is that browser.
 import "../../html.espuki".
-import "../../pages.espuki" only [BrowserMessage, {News of _}, {browser message in _}, {browser news for _ with _}, {empty screen for _}, {last news for _}, {keep page _ of _ seen until _ hearing _ showing _ changing _ telling _}, {send _ to _}].
+import "../../pages.espuki" only [BrowserMessage, {News of _}, {browser message in _}, {browser news for _ with _}, {empty screen for _}, {last news for _}, {keep page _ of _ seen until _ hearing _ showing _ visiting _ changing _ telling _}, {send _ to _}].
 import "json" only [JsonText].
 
 Struct [$id NaturalNumber, $title U8String, $done Boolean] → Task.
@@ -98,7 +98,7 @@ shell {hear browser for (Queue of (News of TaskEvent)) $news} Nothing {
 shell {main} Nothing {
   queue (News of TaskEvent) → news.
   async {hear browser for news}.
-  keep page (empty screen for TaskEvent) of (first tasks) seen until 0 hearing news showing {tasks page _} changing {
+  keep page (empty screen for TaskEvent) of (first tasks) seen until 0 hearing news showing {tasks page _} visiting {nothing} changing {
     _ → turn.
     (asks for more (turn $event)) match [
       $true {

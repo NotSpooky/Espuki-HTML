@@ -1,0 +1,88 @@
+# Addresses inside a site, for programs that show something else at each one.
+import "encodings" only [{bytes from hexadecimal _}, {hexadecimal text of _}].
+import "html.espuki" only [Url, {url _}].
+import "streams" only [{byte}, {byte list}, {text from _}, {utf8 bytes of _}].
+
+# The parts of the path of an address and the values after its `?`: `/tasks/3?filter=open` has the parts "tasks" and "3".
+Struct [$parts (List of U8String), $query (Map [$key U8String, $value U8String])] → Address.
+
+# The bytes of what follows a `%` in an address: two digits of base 16 and then other characters.
+core {bytes after percent sign in U8String $piece} (byte list)? {
+  (List of Char) of piece → characters.
+  (bytes from hexadecimal (U8String of (first 2 of characters))) match [
+    $none {nothing},
+    $some {
+      _ → byte.
+      ((length of byte) equals 1) match [
+        $true {((byte list)?) [$some (byte followed by (utf8 bytes of (U8String of (characters without first 2))))]},
+        $false {nothing}
+      ]
+    }
+  ]
+}.
+
+# The text that a part of an address writes, or none when it is not one.
+core {text of address part U8String $part} U8String? {
+  part split by "%" → pieces.
+  (pieces without first 1) map {bytes after percent sign in _} → rest.
+  (rest any {_ match [$none {true}, $some {false}]}) match [
+    $true {nothing},
+    $false {text from (flattened ([utf8 bytes of (pieces at 0)] followed by (rest map {_!})))}
+  ]
+}.
+
+core {all of (List of (U8String?)) $texts} (List of U8String)? {
+  (texts any {_ match [$none {true}, $some {false}]}) match [$true {nothing}, $false {((List of U8String)?) [$some (texts map {_!})]}]
+}.
+
+# The values that a form or an address writes as `name=value&other=value`, or none when a part is not the one of an
+# address. The last value of a name counts.
+core {values in U8String $query} (Map [$key U8String, $value U8String])? {
+  ((query split by "&") keep {not (_ equals "")}) map {
+    (_ split by "+") separated by " " → pair.
+    pair split by "=" → sides.
+    [text of address part (sides at 0), text of address part ((sides without first 1) separated by "=")]
+  } → pairs.
+  (all of (flattened pairs)) match [
+    $none {nothing},
+    $some {
+      _ → texts.
+      ((Map [$key U8String, $value U8String])?) [$some ((0 until ((length of texts) divided by 2)) fold from ((Map [$key U8String, $value U8String]) of []) {
+        _ → step.
+        ((step $item) times 2)! → place.
+        (step $accumulated) with (texts at place) as (texts at (place plus 1)!)
+      })]
+    }
+  ]
+}.
+
+# The address in a text such as `/tasks/3?filter=open`, or none when it is not one.
+core {address in U8String $written} Address? {
+  written split by "?" → sides.
+  all of (((sides at 0) split by "/") keep {not (_ equals "")}; map {text of address part _}) → parts.
+  values in ((sides without first 1) separated by "?") → query.
+  parts match [
+    $none {nothing},
+    $some {
+      _ → texts.
+      query match [$none {nothing}, $some {(Address?) [$some (Address [$parts texts, $query _])]}]
+    }
+  ]
+}.
+
+core {U8String $text as a part of an address} U8String {
+  (List of Char) of "-._~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" → plain.
+  ((List of Char) of text) map {
+    _ → character.
+    U8String of ((List of Char) of [character]) → letter.
+    (plain contains character) match [
+      $true {letter},
+      $false {((utf8 bytes of letter) map {"%" joined with (hexadecimal text of [_])}) separated by ""}
+    ]
+  }; separated by ""
+}.
+
+# The address of this site with some parts, which can be any texts: `url to ["tasks", U8String of (task $id)]`.
+core {url to (List of U8String) $parts} Url {
+  url ("/" joined with (((parts keep {not (_ equals "")}) map {_ as a part of an address}) separated by "/"))
+}.

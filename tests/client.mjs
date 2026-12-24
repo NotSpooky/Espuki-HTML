@@ -116,7 +116,7 @@ const tests = {
     const page = open();
     await page.settled();
     page.type('Paint');
-    assert.equal(page.named('form').dispatch('submit').prevented, true);
+    assert.equal(page.named('form').dispatch('submit').defaultPrevented, true);
     await page.settled();
     assert.equal(page.named('h1').textContent, 'Tasks: 3');
     assert.equal(page.named('span', 2).textContent, 'Paint');
