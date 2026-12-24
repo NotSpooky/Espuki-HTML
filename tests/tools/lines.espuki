@@ -70,7 +70,23 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
     $button [$id "later", $onclick (TaskEvent [$asked nothing])] "Add one later",
     ($svg [$viewBox "0 0 10 10"] [$circle [$cx 5, $cy 5, $r 4, $strokeWidth "2"] []]) when (state $picture),
     (widget (url "list.js") showing tasks sending Chosen as {TaskEvent [$toggled (_ $id)]}) when (state $picture),
-    (widget (url "none.js") showing (state $draft)) when ((state $draft) equals "broken")
+    (widget (url "none.js") showing (state $draft)) when ((state $draft) equals "broken"),
+    (frame of tasks before []) when ((state $draft) equals "frame"),
+    (frame of tasks before ["fail"]) when ((state $draft) equals "fail")
+  ]
+}.
+
+# Each task in a part of a widget, the last one first. The name "other" has no part.
+core {frame of (List of Task) $tasks before (List of U8String) $more} (Html of TaskEvent) {
+  widget (url "frame.js") showing (((reversed tasks) map {part name _}) followed by (["other"] followed by more)) holding (tasks map {[$name (part name _), $part (task card _)]})
+}.
+
+core {part name Task $task} U8String {"task " joined with (U8String of (task $id))}.
+
+core {task card Task $task} (Html of TaskEvent) {
+  $p [] [
+    $button [$onclick (TaskEvent [$toggled (task $id)])] [text "Card ", text (task $title), (text " done") when (task $done)],
+    (widget (url "list.js") showing (task $title)) when (task $done)
   ]
 }.
 

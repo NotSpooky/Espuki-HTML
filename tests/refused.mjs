@@ -67,6 +67,7 @@ const widgets = [
   ['a widget with a text as the address of its module', 'widget "/a.js" showing 1', /Url/, 'widget (url "/a.js") showing 1'],
   ['a widget that sends what JSON does not have', 'widget (url "/a.js") showing 1 sending (Block [$input U8String, $result U8String]) as {_ → sent. Pressed [$chosen 1]}', /can be read from JSON/, 'widget (url "/a.js") showing 1 sending NaturalNumber as {Pressed [$chosen _]}', 'Pressed'],
   ['a widget that shows what JSON does not have', 'widget (url "/a.js") showing {"a"}', /./, 'widget (url "/a.js") showing ["a"]'],
+  ['a widget that holds a part with events of another type', 'widget (url "/a.js") showing 1 holding [[$name "a", $part ($button [$onclick 1] "b")]]', /./, 'widget (url "/a.js") showing 1 holding [[$name "a", $part ($button [$onclick (Pressed [$saved nothing])] "b")]]', 'Pressed'],
   ['a widget that sends a value of another type', 'widget (url "/a.js") showing 1 sending U8String as {Pressed [$chosen _]}', /./, 'widget (url "/a.js") showing 1 sending U8String as {Pressed [$chosen (length of _)]}', 'Pressed'],
 ];
 

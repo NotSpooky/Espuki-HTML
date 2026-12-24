@@ -36,7 +36,7 @@ and draws a chart with JavaScript. Run them from this folder too.
 A file that only uses some names can say so: `import "html.espuki" only [{_ _ _}, {Html of _}].` has the elements, whose
 function is `{_ _ _}`, and the type of the parts.
 
-The library needs the `espuki` compiler of the commit e74167a or a newer one.
+The library needs the `espuki` compiler of the commit 9de5de2 or a newer one.
 
 If you know Svelte, read [the guide for Svelte](docs/from-svelte.md).
 

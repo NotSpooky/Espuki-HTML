@@ -56,6 +56,40 @@ npx esbuild map.js --bundle --format=esm --minify --outfile=files/map.js
 The page only runs scripts of the site. If a package wants to load one from another site, copy it to the folder too. It
 can still use images, styles and data of other sites with `https:`.
 
+## Parts of the page inside a widget
+
+A widget can hold parts that the program draws, such as a form inside a map. Each part has a name, and the module only
+decides where it goes:
+
+```espuki
+Sum [$typed U8String] → SearchEvent.
+
+core {map with search U8String $wanted} (Html of SearchEvent) {
+  widget (url "/map.js") showing wanted holding [
+    [$name "search", $part ($input [$value wanted, $ariaLabel "Search", $oninput (with text {SearchEvent [$typed _]})] [])]
+  ]
+}.
+```
+
+`sending … as {…}` goes before `holding` in a widget that also sends values. The module gets a fourth argument, which puts
+the part with a name inside an element of the module, before another one or at the end:
+
+```js
+export default function (element, wanted, send, place) {
+  const corner = document.createElement('div');
+  element.append(corner);
+  place('search', corner);
+  return { update(next) { place('search', corner); } };
+}
+```
+
+- The program goes on changing the parts and answering to their events, also the ones of other widgets inside them.
+- `place` gives `false` when there is no part with that name. It can move a part again at any time, and a part that has not
+  been placed is not in the page.
+- `update` also runs when a part arrives or goes away. The page takes away the elements of a part that goes.
+- When the module fails, its parts show one after another, so what a person can do there stays.
+- Inside an element with `contenteditable`, give the element around a part `contenteditable="false"`.
+
 ## The values
 
 | Espuki | JavaScript |

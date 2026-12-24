@@ -223,6 +223,52 @@ const tests = {
     await page.end();
   },
 
+  async 'should let a widget place parts of the page, which the program goes on changing'() {
+    const { calls } = await import('./files/list.js');
+    calls.length = 0;
+    const page = open();
+    await page.settled();
+    page.type('frame');
+    await page.until(() => page.named('article')?.childNodes.length === 3, 'the module places the parts');
+    const boxes = () => (page.named('article')?.childNodes ?? []).map((box) => [box.getAttribute('data-has-part'), box.textContent]);
+    assert.deepEqual(boxes(), [['true', 'Card Read'], ['true', 'Card Write <b> done'], ['false', '']]);
+    // The widget inside a part opens once the part has a place.
+    await page.until(() => calls.length === 1, 'the widget inside a part draws');
+    assert.deepEqual(calls[0], ['draw', 'Write <b>']);
+
+    const [read] = page.named('article').childNodes;
+    const card = read.childNodes[0];
+    find(card, (node) => { if (node.localName === 'button') node.dispatch('click'); return false; });
+    await page.until(() => boxes()[0][1] === 'Card Read done', 'the program answers to an event inside a part');
+    assert.equal(page.named('article').childNodes[0].childNodes[0], card);
+    await page.until(() => calls.length === 2, 'the widget of the changed part draws');
+
+    page.named('form').dispatch('submit');
+    await page.until(() => page.named('article') === undefined, 'the widget goes away with its parts');
+    assert.deepEqual(calls.slice(2).sort(), [['remove'], ['remove']]);
+    page.type('frame');
+    await page.until(() => boxes().length === 4, 'the new part arrives');
+    assert.deepEqual(boxes()[0], ['true', 'Card frame']);
+    // A part that arrives or goes while the widget is there.
+    page.named('button', 1).dispatch('click');
+    await page.until(() => boxes().length === 3, 'a part goes away');
+    await page.end();
+  },
+
+  async 'should show the parts of a widget whose module fails'() {
+    const { error } = console;
+    console.error = () => {};
+    const page = open();
+    await page.settled();
+    page.type('fail');
+    await page.until(() => page.named('espuki-widget')?.hasAttribute('data-failed'), 'the module fails');
+    console.error = error;
+    assert.equal(page.named('espuki-widget').textContent, 'Card Write <b> doneCard Read');
+    find(page.named('espuki-widget').childNodes[1], (node) => { if (node.localName === 'button') node.dispatch('click'); return false; });
+    await page.until(() => page.named('espuki-widget').textContent === 'Card Write <b> doneCard Read done', 'the program answers');
+    await page.end();
+  },
+
   async 'should say what is wrong with a widget and go on'() {
     const problems = [];
     const { error, warn } = console;

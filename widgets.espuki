@@ -4,6 +4,11 @@
 #
 # The module gets a value of the program and can send values back. Their types say how they go to JSON and come back, so
 # the program never sees a value of another type. `docs/packages.md` says what a module exports, and `client.js` runs it.
+#
+# A widget can hold parts of the page, each one with a name. The module only decides where they go, and the program goes on
+# changing them and answering to their events:
+#
+#   widget (url "/map.js") showing places sending Point as {PageEvent [$chose _]} holding [[$name "search", $part (search box)]]
 import "html.espuki" only [
   AttributeText,
   EventDetail,
@@ -18,18 +23,31 @@ import "html.espuki" only [
 
 import "values.espuki" only [{json from _}, {value of _ in _}].
 
-# The element where a module draws. No element of `elements.espuki` has its tag.
+# The element where a module draws, and the parts that it places. No element of `elements.espuki` has these tags.
 core {
-  widget node of Url $module with U8String $value answering (List of Listener) $listeners
+  widget node of Url $module with U8String $value answering (List of Listener) $listeners around (List of Node) $parts
 } Node {
   element "espuki-widget" with [
     AttributeText [$name "module", $text (U8String of module)],
     AttributeText [$name "value", $text value]
-  ] and key nothing answering listeners around [] or html nothing
+  ] and key nothing answering listeners around parts or html nothing
+}.
+
+# The parts of the page that a widget holds, each one with another name.
+core {
+  nodes of (List of (Struct [$name U8String, $part (Html of (Type $event))])) $held
+} (List of Node) {
+  held map {
+    element "espuki-part" with [AttributeText [$name "name", $text (_ $name)]] and key (_ $name) answering [] around ((_ $part) $nodes) or html nothing
+  }
 }.
 
 core {
-  widget Url $module showing (Type $given) $shown sending Type $sent as (Block [$input sent, $result (Type $event)]) $give
+  handlers of (List of (Struct [$name U8String, $part (Html of (Type $event))])) $held
+} (List of (Handler of event)) {flattened (held map {(_ $part) $handlers})}.
+
+core {
+  widget Url $module showing (Type $given) $shown sending Type $sent as (Block [$input sent, $result (Type $event)]) $give holding (List of (Struct [$name U8String, $part (Html of event)])) $held
 } (Html of event) {
   {
     _ match [
@@ -40,15 +58,29 @@ core {
   Reading [$value nothing] → reads.
   (Html of event) [
     $nodes [
-      widget node of module with ((json from shown) $text) answering [Listener [$event "message", $reads reads]]
+      widget node of module with ((json from shown) $text) answering [Listener [$event "message", $reads reads]] around (nodes of held)
     ],
-    $handlers [(Handler of event) [$reads reads, $sends sends]]
+    $handlers ([(Handler of event) [$reads reads, $sends sends]] followed by (handlers of held))
+  ]
+}.
+
+core {
+  widget Url $module showing (Type $given) $shown sending Type $sent as (Block [$input sent, $result (Type $event)]) $give
+} (Html of event) {
+  widget module showing shown sending sent as give holding ((List of (Struct [$name U8String, $part (Html of event)])) of [])
+}.
+
+core {
+  widget Url $module showing (Type $given) $shown holding (List of (Struct [$name U8String, $part (Html of (Type $event))])) $held
+} (Html of event) {
+  (Html of event) [
+    $nodes [
+      widget node of module with ((json from shown) $text) answering [] around (nodes of held)
+    ],
+    $handlers (handlers of held)
   ]
 }.
 
 core {widget Url $module showing (Type $given) $shown} (Html of Never) {
-  (Html of Never) [
-    $nodes [widget node of module with ((json from shown) $text) answering []],
-    $handlers []
-  ]
+  widget module showing shown holding ((List of (Struct [$name U8String, $part (Html of Never)])) of [])
 }.

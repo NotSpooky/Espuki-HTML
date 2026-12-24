@@ -17,8 +17,9 @@ const MESSAGES_SIZE = 200_000;
 const REQUEST_SIZE = 1_048_576;
 
 // The elements that a JavaScript module draws (`widgets.espuki`). Their attributes are the address of the module and the
-// value that it shows, as JSON.
+// value that it shows, as JSON. Their children are the parts of the page that the module places, each one with a name.
 const WIDGET = 'espuki-widget';
+const PART = 'espuki-part';
 
 // Keeps the content of `root` as the program says. `send` takes each message for the program, and `receive` gets the ones
 // that come from it. `upload` sends a file to the program: it gives what the program needs to know about it, and says
@@ -54,10 +55,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     const inDrawing = parent.namespaceURI === SVG && parent.localName !== 'foreignObject';
     const node = tag === 'svg' || inDrawing ? document.createElementNS(SVG, tag) : document.createElement(tag);
     known.set(node, { parent, children: [], listeners: {}, fields: {} });
-    if (tag === WIDGET) {
-      node.style.display = 'block';
-      widgets.set(node, {});
-    }
+    if (tag === WIDGET || tag === PART) node.style.display = 'block';
+    if (tag === WIDGET) widgets.set(node, {});
     listen(node, listeners);
     for (const [name, value] of Object.entries(attributes)) setAttribute(node, name, value);
     if (html !== undefined) node.innerHTML = html;
@@ -118,17 +117,28 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     known.get(parent).children = children;
     const kept = new Set(children);
     for (const node of last) if (!kept.has(node)) node.remove();
+    // The module of a widget decides where its parts are.
+    if (parent.localName === WIDGET) return;
     let place = last.find((node) => kept.has(node)) ?? null;
     for (const node of children) {
-      if (node === place) {
-        place = node.nextSibling;
-      } else if (node.isConnected && parent.moveBefore) {
-        // It keeps the focus and what a frame shows.
-        parent.moveBefore(node, place);
-      } else {
-        parent.insertBefore(node, place);
-      }
+      if (node === place) place = node.nextSibling;
+      else put(node, parent, place);
     }
+  }
+
+  function put(node, parent, place) {
+    // It keeps the focus and what a frame shows.
+    if (node.isConnected && parent.isConnected && parent.moveBefore) parent.moveBefore(node, place);
+    else parent.insertBefore(node, place);
+  }
+
+  // Whether an element is in the page of the program. A part that its module has not placed yet is, and has no place in
+  // the document.
+  function isKept(node) {
+    for (let at = node; at !== root; at = known.get(at).parent) {
+      if (!known.get(known.get(at).parent).children.includes(at)) return false;
+    }
+    return true;
   }
 
   // Gives the fields the values that the program wants, once it has seen everything that the person did.
@@ -226,41 +236,61 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     }
   }
 
+  // What a widget shows: its value, and the names of its parts.
+  const shownBy = (node) => JSON.stringify([node.getAttribute('value'), known.get(node).children.map((part) => part.getAttribute('name'))]);
+
   // Opens the module of a widget in its element, and gives it the values that arrived until it was ready.
   async function openWidget(node, widget) {
+    // Puts the part with a name inside an element of the module, before another one or at the end. It says whether the
+    // widget has that part.
+    const placePart = (name, parent, next = null) => {
+      const part = widgets.get(node) === widget && known.get(node).children.find((child) => child.getAttribute('name') === name);
+      if (!part) return false;
+      if (part.parentNode !== parent || part.nextSibling !== next) {
+        put(part, parent, next);
+        settleWidgets();
+      }
+      return true;
+    };
+    const send = (value) => {
+      if (widgets.get(node) === widget) tell({ path: pathOf(node), name: 'message', value: value ?? null });
+    };
     try {
       const { default: draw } = await import(new URL(widget.module, document.baseURI));
       if (widgets.get(node) !== widget) return;
-      widget.shown = node.getAttribute('value');
-      const send = (value) => {
-        if (widgets.get(node) === widget) tell({ path: pathOf(node), name: 'message', value: value ?? null });
-      };
-      widget.parts = await draw(node, JSON.parse(widget.shown), send) ?? {};
+      widget.shown = shownBy(node);
+      widget.parts = await draw(node, JSON.parse(node.getAttribute('value')), send, placePart) ?? {};
       if (widgets.get(node) === widget) updateWidget(node, widget);
       else widget.parts.remove?.();
+      settleWidgets();
     } catch (problem) {
       failWidget(node, widget, problem);
     }
   }
 
-  // A widget that fails stays as it is, with the attribute `data-failed`, and the rest of the page goes on.
+  // A widget that fails stays as it is, with the attribute `data-failed`, and the rest of the page goes on, also the parts
+  // that it had to place.
   function failWidget(node, widget, problem) {
     node.setAttribute('data-failed', '');
     console.error(`The widget ${widget.module} failed.`, problem);
+    if (widgets.get(node) !== widget) return;
+    for (const part of known.get(node).children) if (!part.isConnected) node.insertBefore(part, null);
   }
 
   function updateWidget(node, widget) {
-    const value = node.getAttribute('value');
-    if (widget.shown === value) return;
-    widget.shown = value;
-    widget.parts.update?.(JSON.parse(value));
+    const shown = shownBy(node);
+    if (widget.shown === shown) return;
+    widget.shown = shown;
+    widget.parts.update?.(JSON.parse(node.getAttribute('value')));
   }
 
-  // Opens, updates and removes the widgets after a change of the page.
+  // Updates, removes and opens the widgets after a change of the page. One inside a part of another widget opens when the
+  // part has a place in the document, which the other widget can give it in its update.
   function settleWidgets() {
     for (const [node, widget] of widgets) {
       const module = node.getAttribute('module');
-      const goes = !node.isConnected || (widget.module !== undefined && widget.module !== module);
+      const isThere = node.isConnected || isKept(node);
+      const goes = !isThere || (widget.module !== undefined && widget.module !== module);
       try {
         if (goes) {
           widgets.delete(node);
@@ -271,14 +301,16 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       } catch (problem) {
         failWidget(node, widget, problem);
       }
-      if (goes && node.isConnected) {
+      if (goes && isThere) {
         node.replaceChildren();
         node.removeAttribute('data-failed');
         widgets.set(node, {});
-      } else if (!goes && widget.module === undefined) {
-        widget.module = module;
-        openWidget(node, widget);
       }
+    }
+    for (const [node, widget] of widgets) {
+      if (widget.module !== undefined || !node.isConnected) continue;
+      widget.module = node.getAttribute('module');
+      openWidget(node, widget);
     }
   }
 
@@ -320,6 +352,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     close() {
       open.abort();
       root.replaceChildren();
+      known.get(root).children = [];
       settleWidgets();
     },
   };
