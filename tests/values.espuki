@@ -1,0 +1,81 @@
+# Checks that values are the same after the way to JSON and back, and that JSON of another form gives nothing.
+import "../elements.espuki" only [{_ is there}].
+
+import "../values.espuki".
+
+import "json" only [{json value of _}].
+
+Struct [$x Float64, $y Integer] → Point.
+
+Sum [$round NaturalNumber, $plain Nothing] → Form.
+
+Struct [
+  $name U8String,
+  $points (List of Point),
+  $note U8String?,
+  $visible Boolean
+] → Place.
+
+core {read Type $wanted from U8String $written} wanted? {
+  (json value of written) match [$invalid {nothing}, $valid {value of wanted in _}]
+}.
+
+core {place named U8String $name} Place {
+  Place [$name name, $points [Point [$x 1.5, $y -2], Point [$x 0.0, $y 7]], $note (nothing), $visible (true)]
+}.
+
+# What each check says, and whether it holds.
+Struct [$should U8String, $holds Boolean] → Case.
+
+core {cases for U8String $name} (List of Case) {
+  place named name → place.
+  [
+    Case [
+      $should "read back what it writes",
+      $holds ((read Place from ((json from place) $text)) equals ((Place?) [$some place]))
+    ],
+    Case [
+      $should "write a variant without a value as its name and another one as an object",
+      $holds (((json from [Form [$round (length of name)], Form [$plain (nothing)]]) $text) equals (["[{\"round\":", U8String of (length of name), "},\"plain\"]"] separated by ""))
+    ],
+    Case [
+      $should "let only an optional field be missing",
+      $holds ((read Place from "{\"name\":\"a\",\"points\":[],\"visible\":true}") is there)
+    ],
+    Case [
+      $should "give nothing when a field is missing",
+      $holds (not ((read Place from "{\"name\":\"a\",\"points\":[]}") is there))
+    ],
+    Case [
+      $should "give nothing when a value deep inside has another type",
+      $holds (not ((read Place from "{\"name\":\"a\",\"points\":[{\"x\":1,\"y\":\"2\"}],\"visible\":true}") is there))
+    ]
+  ]
+}.
+
+core {names in (List of U8String) $arguments} (Validated of U8String) {
+  (Validated of U8String) [$valid ((first of arguments) match [$none {"é \"<&\n"}, $some {_}])]
+}.
+
+input {given name} (Validated of U8String) {program arguments; names in _}.
+
+core {failures for U8String $name} U8String {
+  ((cases for name) keep {not (_ $holds)}) map {"It should " joined with (_ $should)}; separated by "\n"
+}.
+
+core {report of U8String $failures} TerminalText {
+  (failures equals "") match [$true {TerminalText of "Values go to JSON and back."}, $false {TerminalText of failures}]
+}.
+
+core {U8String $failures are none} Boolean {failures equals ""}.
+
+shell {main} Nothing {
+  given name; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      failures for _ → failures.
+      print (report of failures).
+      (failures are none) match [$true {nothing}, $false {throw "Some values are wrong."}].
+    }
+  ]
+}.

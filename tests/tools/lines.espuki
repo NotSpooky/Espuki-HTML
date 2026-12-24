@@ -15,9 +15,14 @@ import "../../pages.espuki" only [
   {send _ to _}
 ].
 
+import "../../widgets.espuki".
+
 import "json" only [JsonText].
 
 Struct [$id NaturalNumber, $title U8String, $done Boolean] → Task.
+
+# What the module of the list of tasks sends.
+Struct [$id NaturalNumber, $note U8String?] → Chosen.
 
 Struct [$tasks (List of Task), $draft U8String, $next NaturalNumber, $picture Boolean] → Tasks.
 
@@ -58,7 +63,9 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
     ],
     ((length of tasks) equals 0) match [$true {$p [] "Nothing to do."}, $false {$ul [] (tasks map {task row _})}],
     $button [$id "later", $onclick (TaskEvent [$asked (nothing)])] "Add one later",
-    ($svg [$viewBox "0 0 10 10"] [$circle [$cx 5, $cy 5, $r 4, $strokeWidth "2"] []]) when (state $picture)
+    ($svg [$viewBox "0 0 10 10"] [$circle [$cx 5, $cy 5, $r 4, $strokeWidth "2"] []]) when (state $picture),
+    (widget (url "list.js") showing tasks sending Chosen as {TaskEvent [$toggled (_ $id)]}) when (state $picture),
+    (widget (url "none.js") showing (state $draft)) when ((state $draft) equals "broken")
   ]
 }.
 

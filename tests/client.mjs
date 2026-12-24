@@ -26,7 +26,7 @@ function open() {
     given.push(message);
     child.stdin.write(`${JSON.stringify(message)}\n`);
   });
-  const receive = (message) => { answered = message.answered; page.receive(message); };
+  const receive = (message) => { answered = message.answered ?? answered; page.receive(message); };
   createInterface({ input: child.stdout }).on('line', (line) => {
     if (held) arrived.push(JSON.parse(line));
     else receive(JSON.parse(line));
@@ -52,6 +52,7 @@ function open() {
     hold: () => { held = true; },
     free: () => { held = false; for (const message of arrived.splice(0)) receive(message); },
     type(text) { const field = named('input'); field.focus(); field.value = text; return field.dispatch('input'); },
+    escape: () => named('input').dispatch('keydown', { key: 'Escape', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false }),
     async end() { child.stdin.end(); assert.equal(await status, 0); },
   };
 }
@@ -139,7 +140,7 @@ const tests = {
   async 'should draw the shapes of a drawing in its namespace'() {
     const page = open();
     await page.settled();
-    page.named('input').dispatch('keydown', { key: 'Escape', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false });
+    page.escape();
     await page.settled();
     assert.equal(page.named('circle').namespaceURI, 'http://www.w3.org/2000/svg');
     assert.equal(page.named('circle').attributes.get('stroke-width'), '2');
@@ -184,7 +185,7 @@ const tests = {
         page.type(['a', 'b c', '<i>', 'á', ''][random(5)]);
         page.named('form').dispatch('submit');
       } else if (choice < 5) {
-        page.named('input').dispatch('keydown', { key: 'Escape', altKey: false, ctrlKey: false, metaKey: false, shiftKey: false });
+        page.escape();
       } else {
         buttons[random(buttons.length)].dispatch('click');
       }
@@ -197,6 +198,49 @@ const tests = {
     const titles = [];
     find(page.root, (node) => { if (node.localName === 'span') titles.push(node.textContent); return false; });
     assert.equal(page.named('h1').textContent, `Tasks: ${titles.length}`, `seed ${seed}`);
+    await page.end();
+  },
+
+  async 'should give a widget the values of the program and take the ones that it sends'() {
+    const { calls } = await import('./files/list.js');
+    calls.length = 0;
+    const page = open();
+    await page.settled();
+    page.escape();
+    await page.until(() => calls.length === 1, 'the module draws');
+    assert.deepEqual(calls[0], ['draw', [{ id: 0, title: 'Write <b>', done: true }, { id: 1, title: 'Read', done: false }]]);
+    const { send } = page.named('espuki-widget');
+    send({ id: 1 });
+    await page.until(() => calls.length === 2, 'the module gets the next value');
+    assert.equal(calls[1][0], 'update');
+    assert.equal(calls[1][1][1].done, true);
+    page.escape();
+    await page.until(() => calls.length === 3, 'the module goes away');
+    assert.deepEqual(calls[2], ['remove']);
+    send({ id: 1 });
+    await page.settled();
+    assert.equal(page.named('input', 2).checked, true);
+    await page.end();
+  },
+
+  async 'should say what is wrong with a widget and go on'() {
+    const problems = [];
+    const { error, warn } = console;
+    console.error = (problem) => problems.push(problem);
+    console.warn = (problem) => problems.push(problem);
+    const page = open();
+    await page.settled();
+    page.type('broken');
+    await page.until(() => page.named('espuki-widget')?.hasAttribute('data-failed'), 'the widget without a module fails');
+    page.escape();
+    await page.until(() => page.named('espuki-widget')?.send, 'the other widget');
+    page.named('espuki-widget').send({ id: '1' });
+    await page.until(() => problems.length === 2, 'the browser says that the value is wrong');
+    Object.assign(console, { error, warn });
+    assert.match(problems[0], /The widget none\.js failed/);
+    assert.match(problems[1], /no answer to the event message/);
+    await page.settled();
+    assert.equal(page.named('input', 2).checked, false);
     await page.end();
   },
 };

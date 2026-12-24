@@ -62,6 +62,14 @@ const partlyKnown = [
   ['a wrong style beside a value of the running program', '$p [$style [$color "red; top: 0", $width name]] "a"', /CSS property/, '$p [$style [$color "red", $width name]] "a"'],
 ];
 
+// Mistakes in the parts that a JavaScript module draws.
+const widgets = [
+  ['a widget with a text as the address of its module', 'widget "/a.js" showing 1', /Url/, 'widget (url "/a.js") showing 1'],
+  ['a widget that sends what JSON does not have', 'widget (url "/a.js") showing 1 sending (Block [$input U8String, $result U8String]) as {_ → sent. Pressed [$chosen 1]}', /can be read from JSON/, 'widget (url "/a.js") showing 1 sending NaturalNumber as {Pressed [$chosen _]}', 'Pressed'],
+  ['a widget that shows what JSON does not have', 'widget (url "/a.js") showing {"a"}', /./, 'widget (url "/a.js") showing ["a"]'],
+  ['a widget that sends a value of another type', 'widget (url "/a.js") showing 1 sending U8String as {Pressed [$chosen _]}', /./, 'widget (url "/a.js") showing 1 sending U8String as {Pressed [$chosen (length of _)]}', 'Pressed'],
+];
+
 const program = (html, event) => `import ${JSON.stringify(join(library, 'html.espuki'))}.
 import ${JSON.stringify(join(library, 'writing.espuki'))} only [{written _}].
 Sum [$saved Nothing, $chosen NaturalNumber] → Pressed.
@@ -74,6 +82,8 @@ shell {main} Nothing {
   print (TerminalText of (unused of (Pressed [$saved (nothing)]))).
 }.
 `;
+
+const widgetProgram = (html, event) => `import ${JSON.stringify(join(library, 'widgets.espuki'))}.\n${program(html, event)}`;
 
 // The first argument of the program is the name.
 const partlyKnownProgram = (html) => `import ${JSON.stringify(join(library, 'html.espuki'))} only [{_ _ _}, {Html of _}].
@@ -110,7 +120,7 @@ async function test([name, wrong, expected, right, event, write]) {
   failed += problems.length;
 }
 
-const waiting = [...mistakes, ...nestings, ...partlyKnown.map((mistake) => [...mistake, 'Never', partlyKnownProgram])];
+const waiting = [...mistakes, ...nestings, ...partlyKnown.map((mistake) => [...mistake, 'Never', partlyKnownProgram]), ...widgets.map(([name, wrong, expected, right, event = 'Never']) => [name, wrong, expected, right, event, widgetProgram])];
 await Promise.all(Array.from({ length: Math.min(8, availableParallelism()) }, async () => {
   while (waiting.length > 0) await test(waiting.shift());
 }));

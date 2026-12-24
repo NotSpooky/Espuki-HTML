@@ -10,6 +10,10 @@ const REPEATED = new Set(['pointermove', 'scroll', 'timeupdate', 'wheel']);
 // The events whose usual effect in the browser goes away when the program answers to them.
 const REPLACED = new Set(['contextmenu', 'dragover', 'drop', 'submit']);
 
+// The elements that a JavaScript module draws (`widgets.espuki`). Their attributes are the address of the module and the
+// value that it shows, as JSON.
+const WIDGET = 'espuki-widget';
+
 // Keeps the content of `root` as the program says. `send` takes each message for the program, and `receive` gets the ones
 // that come from it.
 export function openPage(root, send) {
@@ -19,6 +23,9 @@ export function openPage(root, send) {
   const heard = new Set();
   // The fields that the person or the program changed since they last had the values that the program wants.
   const unsettled = new Set();
+  // The widget of each element that has one: its module, the value that it shows and what the module gave.
+  const widgets = new Map();
+  const open = new AbortController();
   let version = 0;
   let sent = 0;
   let answered = 0;
@@ -38,6 +45,10 @@ export function openPage(root, send) {
     const inDrawing = parent.namespaceURI === SVG && parent.localName !== 'foreignObject';
     const node = tag === 'svg' || inDrawing ? document.createElementNS(SVG, tag) : document.createElement(tag);
     known.set(node, { parent, children: [], listeners: {}, fields: {} });
+    if (tag === WIDGET) {
+      node.style.display = 'block';
+      widgets.set(node, {});
+    }
     listen(node, listeners);
     for (const [name, value] of Object.entries(attributes)) setAttribute(node, name, value);
     if (html !== undefined) node.innerHTML = html;
@@ -67,7 +78,7 @@ export function openPage(root, send) {
   function listen(node, listeners) {
     known.get(node).listeners = listeners;
     for (const name of Object.keys(listeners)) {
-      if (!heard.has(name)) root.addEventListener(name, hear, { capture: true, passive: false });
+      if (!heard.has(name)) root.addEventListener(name, hear, { capture: true, passive: false, signal: open.signal });
       heard.add(name);
     }
   }
@@ -163,11 +174,71 @@ export function openPage(root, send) {
     }
   }
 
-  root.addEventListener('compositionstart', () => { composing = true; });
-  root.addEventListener('compositionend', () => { composing = false; settle(); });
+  // Opens the module of a widget in its element, and gives it the values that arrived until it was ready.
+  async function openWidget(node, widget) {
+    try {
+      const { default: draw } = await import(new URL(widget.module, document.baseURI));
+      if (widgets.get(node) !== widget) return;
+      widget.shown = node.getAttribute('value');
+      const send = (value) => {
+        if (widgets.get(node) === widget) tell({ path: pathOf(node), name: 'message', value: value ?? null });
+      };
+      widget.parts = await draw(node, JSON.parse(widget.shown), send) ?? {};
+      if (widgets.get(node) === widget) updateWidget(node, widget);
+      else widget.parts.remove?.();
+    } catch (problem) {
+      failWidget(node, widget, problem);
+    }
+  }
+
+  // A widget that fails stays as it is, with the attribute `data-failed`, and the rest of the page goes on.
+  function failWidget(node, widget, problem) {
+    node.setAttribute('data-failed', '');
+    console.error(`The widget ${widget.module} failed.`, problem);
+  }
+
+  function updateWidget(node, widget) {
+    const value = node.getAttribute('value');
+    if (widget.shown === value) return;
+    widget.shown = value;
+    widget.parts.update?.(JSON.parse(value));
+  }
+
+  // Opens, updates and removes the widgets after a change of the page.
+  function settleWidgets() {
+    for (const [node, widget] of widgets) {
+      const module = node.getAttribute('module');
+      const goes = !node.isConnected || (widget.module !== undefined && widget.module !== module);
+      try {
+        if (goes) {
+          widgets.delete(node);
+          widget.parts?.remove?.();
+        } else if (widget.parts) {
+          updateWidget(node, widget);
+        }
+      } catch (problem) {
+        failWidget(node, widget, problem);
+      }
+      if (goes && node.isConnected) {
+        node.replaceChildren();
+        node.removeAttribute('data-failed');
+        widgets.set(node, {});
+      } else if (!goes && widget.module === undefined) {
+        widget.module = module;
+        openWidget(node, widget);
+      }
+    }
+  }
+
+  root.addEventListener('compositionstart', () => { composing = true; }, open);
+  root.addEventListener('compositionend', () => { composing = false; settle(); }, open);
 
   return {
     receive(message) {
+      if (message.unanswered !== undefined) {
+        console.warn(`The program has no answer to the event ${message.unanswered}: the page changed before, or a widget sent a value of another type.`);
+        return;
+      }
       if (message.children !== undefined) {
         const focused = document.activeElement;
         moving = true;
@@ -185,6 +256,14 @@ export function openPage(root, send) {
       settle();
       send({ drawn: version });
       if (waiting !== null && answered === sent) tell(waiting);
+      settleWidgets();
+    },
+
+    // Leaves `root` empty, for another page.
+    close() {
+      open.abort();
+      root.replaceChildren();
+      settleWidgets();
     },
   };
 }
@@ -282,7 +361,7 @@ export function connect(root) {
     source.addEventListener('session', ({ data }) => {
       session = data;
       messages = [];
-      root.replaceChildren();
+      page?.close();
       page = openPage(root, send);
       document.documentElement.removeAttribute('data-disconnected');
     });

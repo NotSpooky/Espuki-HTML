@@ -109,7 +109,12 @@ core {detail in Json $value} EventDetail {
           key match [
             $some {EventDetail [$key _]},
             $none {
-              pointer match [$some {EventDetail [$pointer _]}, $none {EventDetail [$nothing (nothing)]}]
+              pointer match [
+                $some {EventDetail [$pointer _]},
+                $none {
+                  (field "value" of value) match [$some {EventDetail [$value _]}, $none {EventDetail [$nothing (nothing)]}]
+                }
+              ]
             }
           ]
         }
@@ -216,6 +221,7 @@ core {EventDetail $detail suits Reading $reads} Boolean {
     $text {reads equals (Reading [$text (nothing)])},
     $checked {reads equals (Reading [$checked (nothing)])},
     $pointer {reads equals (Reading [$pointer (nothing)])},
+    $value {reads equals (Reading [$value (nothing)])},
     $key {
       (reads equals (Reading [$keys (nothing)])) or (reads equals (Reading [$key (_ $name)]))
     }
@@ -262,6 +268,7 @@ core {Reading $reads as json} JsonText {
     $checked {json of "checked"},
     $keys {json of "keys"},
     $pointer {json of "pointer"},
+    $value {json of "value"},
     $key {object with [member "key" as (json of _)]}
   ]
 }.
@@ -414,6 +421,9 @@ core {news of address Url $address for Type $event} (News of event) {(News of ev
 
 core {message to go to Url $address} JsonText {object with [member "address" as (json of (U8String of address))]}.
 
+# The program has no answer to an event, which the browser says to the people who develop the page.
+core {message without an answer to BrowserEvent $happened} JsonText {object with [member "unanswered" as (json of (happened $name))]}.
+
 # The browser loads the address where it is, for which the page has nothing.
 core {message to load} JsonText {object with [member "missing" as (json of (true))]}.
 
@@ -469,7 +479,13 @@ shell {
             },
             $event {
               _ → happened.
-              (answer of (page of drawn in version (happened $version)) to happened) match [$none {state}, $some {change of (turn of news in state after _)}] → next.
+              (answer of (page of drawn in version (happened $version)) to happened) match [
+                $none {
+                  tell of (message without an answer to happened).
+                  state
+                },
+                $some {change of (turn of news in state after _)}
+              ] → next.
               keep page drawn of next seen until (happened $number) hearing news showing view visiting visit changing change telling tell.
             }
           ]

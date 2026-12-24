@@ -79,7 +79,11 @@ class Element extends Node {
 
   querySelector(name) { return find(this, (node) => node !== this && node.localName === name); }
 
-  addEventListener(name, hear, { capture = false } = {}) { this.#heard.push([name, hear, capture]); }
+  addEventListener(name, hear, { capture = false, signal } = {}) {
+    const listener = [name, hear, capture];
+    this.#heard.push(listener);
+    signal?.addEventListener('abort', () => { this.#heard.splice(this.#heard.indexOf(listener), 1); });
+  }
 
   showModal() { this.open = true; }
 
@@ -109,6 +113,7 @@ export function openDocument() {
   globalThis.document = {
     documentElement: new Element('html', html),
     title: 'Tasks',
+    baseURI: new URL('../files/', import.meta.url).href,
     getElementById: (id) => find(body, (node) => node.getAttribute?.('id') === id),
     body,
     activeElement: body,

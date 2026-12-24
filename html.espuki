@@ -17,6 +17,8 @@ import "elements.espuki" only [
   {_ is there}
 ].
 
+import "json" only [Json].
+
 import "types".
 
 # What answers to an event: what it reads from the event, and the event of the program that it sends, if any.
@@ -502,7 +504,9 @@ Sum [
   # Only that the key has this name. The browser does nothing else with the key.
   $key U8String,
   # Where the pointer is.
-  $pointer Nothing
+  $pointer Nothing,
+  # What the module of a widget sends.
+  $value Nothing
 ] → Reading.
 
 # A key of the keyboard: its name, as `Enter` or `a`, and the ones that were down with it.
@@ -512,7 +516,7 @@ Struct [$name U8String, $alt Boolean, $control Boolean, $meta Boolean, $shift Bo
 Struct [$x Float64, $y Float64, $windowX Float64, $windowY Float64, $button Integer] → Pointer.
 
 # What a browser says about an event.
-Sum [$nothing Nothing, $text U8String, $checked Boolean, $key Key, $pointer Pointer] → EventDetail.
+Sum [$nothing Nothing, $text U8String, $checked Boolean, $key Key, $pointer Pointer, $value Json] → EventDetail.
 
 # An event that an element answers to, as `click`.
 Struct [$event U8String, $reads Reading] → Listener.
