@@ -31,9 +31,20 @@ core {open elements in U8String $tag after (List of U8String) $open} (List of U8
   ((closing starts) at tag) match [$none {before}, $some {before followed by [tag]}]
 }.
 
-core {escaped U8String $text} U8String {
-  ((text split by "&") separated by "&amp;") split by "<"; separated by "&lt;"; split by ">"; separated by "&gt;"; split by "\""; separated by "&quot;"
+# A character as HTML writes it in a text or in an attribute. `tests/proofs/safety.espuki` has the proof that no text can
+# open a tag or end an attribute.
+core {escaped Char $character} (List of Char) {
+  (character equals "&") match [
+    $true {(List of Char) of "&amp;"},
+    $false {
+      (character equals "<") match [
+        $true {(List of Char) of "&lt;"},
+        $false {(character equals ">") match [$true {(List of Char) of "&gt;"}, $false {(character equals "\"") match [$true {(List of Char) of "&quot;"}, $false {[character]}]}]}
+      ]
+    }
+  ]
 }.
+core {escaped U8String $text} U8String {U8String of (flattened (((List of Char) of text) map {escaped _}))}.
 
 # Whether an element has no end in HTML.
 core {U8String $tag has no end} Boolean {

@@ -1,0 +1,21 @@
+# What no value can break, proved for all of them: `espuki prove tests/proofs/safety.espuki`.
+import "proofs".
+import "../../html.espuki" only [{url from _}].
+import "../../writing.espuki" only [{escaped _}].
+
+core {(List of Char) $written stays inside its place} Boolean {
+  not ((written contains "<") or ((written contains ">") or (written contains "\"")))
+}.
+
+core {no characters open a tag or end an attribute in (List of Char) $text} Property {
+  always ((flattened (text map {escaped _})) stays inside its place)
+}.
+core {no text opens a tag or ends an attribute in U8String $text} Property {
+  given (no characters open a tag or end an attribute in ((List of Char) of text)) then {
+    always (((List of Char) of (escaped text)) stays inside its place)
+  }
+}.
+
+core {no address runs code in U8String $text} Property {
+  (url from ("javascript:" joined with text)) match [$none {always (true)}, $some {always (false)}]
+}.

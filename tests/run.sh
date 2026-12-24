@@ -29,6 +29,7 @@ start files check_files
 start embed node tests/tools/embed.mjs --check
 start refused node tests/refused.mjs "$espuki"
 start docs node tests/docs.mjs "$espuki"
+start proofs "$espuki" prove tests/proofs/safety.espuki
 start writing "$espuki" run tests/writing.espuki
 start client with_program client lines
 start versions with_program versions versions
@@ -36,7 +37,7 @@ start server with_program server site
 wait
 
 failed=0
-for name in files embed docs refused writing client versions server; do
+for name in files embed docs refused proofs writing client versions server; do
   cat "$results/$name.output"
   if [ "$(cat "$results/$name.status")" != 0 ]; then
     echo "The check $name failed."
