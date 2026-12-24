@@ -35,10 +35,11 @@ start values "$espuki" run tests/values.espuki
 start client with_program client lines
 start versions with_program versions versions
 start server with_program server site
+start internet with_program internet internet
 wait
 
 failed=0
-for name in files embed docs refused proofs writing values client versions server; do
+for name in files embed docs refused proofs writing values client versions server internet; do
   cat "$results/$name.output"
   if [ "$(cat "$results/$name.status")" != 0 ]; then
     echo "The check $name failed."

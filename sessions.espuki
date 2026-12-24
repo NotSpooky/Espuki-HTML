@@ -1,0 +1,333 @@
+# The pages that browsers have open. A page goes on when its connection ends, so a person who loses the network, or whose
+# computer sleeps, comes back to it (`@contract page-messages`): the browser says the version that it shows, and gets the
+# message that it lost, if any. The server forgets a page when nobody comes back.
+#
+# One block of the program knows every page and hears what the connections say (`hear _ for _`), and each page has
+# another one that writes to its browser (`tell browser from _`), so a slow browser only holds up its own page.
+import "files.espuki" only [Uploads, {_ with file _}].
+
+import "json" only [JsonText].
+
+import "pages.espuki" only [
+  BrowserMessage,
+  {News of _},
+  {browser news for _ with _},
+  {last news for _},
+  {news of a browser back with version _ for _}
+].
+
+import "requests.espuki" only [{start of answer _ with _}].
+
+import "streams".
+
+import "time".
+
+# How many pages the server keeps at the same time.
+core {page limit} NaturalNumber {10000}.
+
+# How many files the server keeps for a page.
+core {file limit} NaturalNumber {1000}.
+
+# What goes to the browser of a page: a new connection, a message, something to find out whether the browser is still
+# there, or the end.
+Sum [$connected SystemStream, $message JsonText, $beat Nothing, $ended Nothing] → Telling.
+
+# A page: what it hears, what goes to its browser, the last connection, how many there were, and the files that
+# arrived, with the bytes of all of them.
+core {OpenPage of Type $event} Type {
+  Struct [
+    $news (Queue of (News of event)),
+    $outbox (Queue of Telling),
+    $connection SystemStream,
+    $visits NaturalNumber,
+    $files (List of U8String),
+    $bytes NaturalNumber
+  ]
+}.
+
+# The pages, with the names that `name of page _ for _` gives.
+core {Pages of Type $event} Type {Map [$key U8String, $value (OpenPage of event)]}.
+
+core {no pages for Type $event} (Pages of event) {(Pages of event) of []}.
+
+# The name of a page: the text that its browser has for it, and its visitor, so nobody else can use the page.
+core {name of page U8String $session for U8String $visitor} U8String {[session, visitor] separated by "/"}.
+
+# A browser that comes for a page: the number of its connection, or what to do without the page.
+Sum [
+  $back (Struct [$number NaturalNumber, $outbox (Queue of Telling)]),
+  $unknown Nothing,
+  $full Nothing
+] → Visit.
+
+# A file that a browser wants to send to a page.
+Struct [$page U8String, $file U8String, $size NaturalNumber, $uploads Uploads] → Upload.
+
+# What the server hears about its pages.
+core {PagesNews of Type $event} Type {
+  Sum [
+    $opened (Struct [$name U8String, $page (OpenPage of event)]),
+    # A browser comes for a page, which it had with a version.
+    $visited (Struct [
+      $name U8String,
+      $version NaturalNumber,
+      $connection SystemStream,
+      $visit (Deferred of Visit)
+    ]),
+    # Nobody came back after a connection of a page.
+    $left (Struct [$name U8String, $number NaturalNumber]),
+    $ended U8String,
+    $said (Struct [$name U8String, $messages (List of BrowserMessage)]),
+    # The answer is whether the page can have the file.
+    $sending (Struct [$upload Upload, $taken (Deferred of Boolean)]),
+    # The file did not arrive.
+    $cut Upload
+  ]
+}.
+
+core {
+  new page hearing (Queue of (News of (Type $event))) $news and telling (Queue of Telling) $outbox through SystemStream $connection
+} (OpenPage of event) {
+  (OpenPage of event) [
+    $news news,
+    $outbox outbox,
+    $connection connection,
+    $visits 1,
+    $files [],
+    $bytes 0
+  ]
+}.
+
+core {opened (OpenPage of (Type $event)) $page as U8String $name} (PagesNews of event) {(PagesNews of event) [$opened [$name name, $page page]]}.
+
+core {
+  visited U8String $name with version NaturalNumber $version through SystemStream $connection answering (Deferred of Visit) $visit for Type $event
+} (PagesNews of event) {
+  (PagesNews of event) [$visited [$name name, $version version, $connection connection, $visit visit]]
+}.
+
+core {left U8String $name after connection NaturalNumber $number for Type $event} (PagesNews of event) {(PagesNews of event) [$left [$name name, $number number]]}.
+
+core {ended U8String $name for Type $event} (PagesNews of event) {(PagesNews of event) [$ended name]}.
+
+core {said (List of BrowserMessage) $messages in U8String $name for Type $event} (PagesNews of event) {(PagesNews of event) [$said [$name name, $messages messages]]}.
+
+core {sending Upload $upload answering (Deferred of Boolean) $taken for Type $event} (PagesNews of event) {(PagesNews of event) [$sending [$upload upload, $taken taken]]}.
+
+core {cut Upload $upload for Type $event} (PagesNews of event) {(PagesNews of event) [$cut upload]}.
+
+core {telling JsonText $message} Telling {Telling [$message message]}.
+
+core {connected SystemStream $connection} Telling {Telling [$connected connection]}.
+
+core {beat} Telling {Telling [$beat (nothing)]}.
+
+core {end of page} Telling {Telling [$ended (nothing)]}.
+
+core {
+  (Pages of (Type $event)) $open and U8String $name showing (OpenPage of event) $page
+} (Pages of event) {open with name as page}.
+
+core {(Pages of (Type $event)) $open except U8String $name} (Pages of event) {open without name}.
+
+# The page once its browser is back through another connection.
+core {(OpenPage of (Type $event)) $page visited through SystemStream $connection} (OpenPage of event) {page with [$connection connection, $visits ((page $visits) plus 1)!]}.
+
+core {visit of (OpenPage of (Type $event)) $page} Visit {Visit [$back [$number (page $visits), $outbox (page $outbox)]]}.
+
+# What to do for a browser whose page is not there.
+core {visit without a page beside (Pages of (Type $event)) $open} Visit {
+  ((length of open) less than (page limit)) match [$true {Visit [$unknown (nothing)]}, $false {Visit [$full (nothing)]}]
+}.
+
+core {
+  (OpenPage of (Type $event)) $page had its last connection NaturalNumber $number
+} Boolean {(page $visits) equals number}.
+
+core {(OpenPage of (Type $event)) $page can take Upload $upload} Boolean {
+  ((length of (page $files)) less than (file limit)) and ((upload $size) at most (((upload $uploads) $limit) minus (page $bytes))!)
+}.
+
+core {(OpenPage of (Type $event)) $page with Upload $upload} (OpenPage of event) {
+  page with [
+    $files ((page $files) followed by [upload $file]),
+    $bytes ((page $bytes) plus (upload $size))!
+  ]
+}.
+
+core {(OpenPage of (Type $event)) $page without Upload $upload} (OpenPage of event) {
+  ((page $files) contains (upload $file)) match [
+    $false {page},
+    $true {
+      page with [
+        $files ((page $files) keep {not (_ equals (upload $file))}),
+        $bytes ((page $bytes) minus (upload $size))!
+      ]
+    }
+  ]
+}.
+
+core {path of Upload $upload} FilePath {((upload $uploads) $folder) with file (upload $file)}.
+
+core {rest of (List of (Type $item)) $items} (List of item) {items without first 1}.
+
+core {warning U8String $problem} TerminalText {TerminalText of problem}.
+
+core {system warning SystemError $problem} TerminalText {TerminalText of (message of problem)}.
+
+shell {
+  pass (List of BrowserMessage) $messages on to (Queue of (News of (Type $event))) $page
+} Nothing {
+  first of messages; match [
+    $none {nothing},
+    $some {
+      put (browser news for event with _) in page.
+      pass (rest of messages) on to page.
+    }
+  ]
+}.
+
+# Deletes the files of a page. The ones that the program keeps are also at another place.
+shell {delete (List of U8String) $files in FilePath $folder} Nothing {
+  first of files; match [
+    $none {nothing},
+    $some {
+      (delete file (folder with file _)) match [$failed {print (system warning _)}, $succeeded {nothing}].
+      delete (rest of files) in folder.
+    }
+  ]
+}.
+
+shell {delete the files of (OpenPage of (Type $event)) $page in Uploads? $uploads} Nothing {uploads match [$none {nothing}, $some {delete (page $files) in (_ $folder)}]}.
+
+# Knows the pages, and gives each one what its browser says.
+shell {
+  hear (Queue of (PagesNews of (Type $event))) $news for (Pages of event) $open with files in Uploads? $uploads
+} Nothing {
+  (take from news) match [
+    $none {nothing},
+    $some {
+      _ match [
+        $opened {hear news for (open and (_ $name) showing (_ $page)) with files in uploads},
+        $visited {
+          _ → visited.
+          (open at (visited $name)) match [
+            $none {
+              complete (visited $visit) with (visit without a page beside open).
+              hear news for open with files in uploads.
+            },
+            $some {
+              _ → before.
+              # The browser left this connection, and a write that waits there ends.
+              (close (before $connection)) match [$failed {nothing}, $succeeded {nothing}].
+              before visited through (visited $connection) → page.
+              put (connected (visited $connection)) in (page $outbox).
+              put (news of a browser back with version (visited $version) for event) in (page $news).
+              complete (visited $visit) with (visit of page).
+              hear news for (open and (visited $name) showing page) with files in uploads.
+            }
+          ]
+        },
+        $left {
+          _ → left.
+          (open at (left $name)) match [
+            $none {nothing},
+            $some {
+              _ → page.
+              (page had its last connection (left $number)) match [$true {put (last news for event) in (page $news)}, $false {nothing}].
+            }
+          ].
+          hear news for open with files in uploads.
+        },
+        $ended {
+          _ → name.
+          (open at name) match [$none {nothing}, $some {delete the files of _ in uploads}].
+          hear news for (open except name) with files in uploads.
+        },
+        $said {
+          _ → said.
+          (open at (said $name)) match [$none {nothing}, $some {pass (said $messages) on to (_ $news)}].
+          hear news for open with files in uploads.
+        },
+        $sending {
+          _ → sending.
+          sending $upload → upload.
+          (open at (upload $page)) match [$none {false}, $some {_ can take upload}] → taken.
+          complete (sending $taken) with taken.
+          (open at (upload $page)) match [
+            $none {open},
+            $some {
+              _ → page.
+              taken match [$true {open and (upload $page) showing (page with upload)}, $false {open}]
+            }
+          ] → next.
+          hear news for next with files in uploads.
+        },
+        $cut {
+          _ → upload.
+          (open at (upload $page)) match [
+            $none {open},
+            $some {
+              _ → page.
+              open and (upload $page) showing (page without upload)
+            }
+          ] → next.
+          (delete file (path of upload)) match [$failed {print (system warning _)}, $succeeded {nothing}].
+          hear news for next with files in uploads.
+        }
+      ]
+    }
+  ]
+}.
+
+# The time that a browser has to take a message before the server closes its connection.
+core {writing time} NaturalNumber {30000}.
+
+# Sends bytes to a browser. When they do not arrive, the browser comes back through another connection.
+shell {send (byte list) $content to browser SystemStream $connection} Nothing {
+  ((outcome of Nothing) result of (async {write content to connection}) within (writing time) milliseconds) match [
+    $late {(close connection) match [$failed {nothing}, $succeeded {nothing}]},
+    $finished {
+      _ match [
+        $succeeded {nothing},
+        $failed {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
+      ]
+    }
+  ]
+}.
+
+core {session start U8String $session} (byte list) {
+  (start of answer "200 OK" with ["content-type: text/event-stream; charset=utf-8", "x-accel-buffering: no"]) followed by (utf8 bytes of (["event: session\ndata: ", session, "\n\n"] separated by ""))
+}.
+
+core {event with JsonText $message} (byte list) {utf8 bytes of (["data: ", message $text, "\n\n"] separated by "")}.
+
+# A comment, which a browser skips.
+core {comment} (byte list) {utf8 bytes of ":\n\n"}.
+
+# Writes to the browser of a page through its last connection, until the page ends.
+shell {
+  tell browser from (Queue of Telling) $outbox as U8String $session through SystemStream $connection
+} Nothing {
+  (take from outbox) match [
+    $none {nothing},
+    $some {
+      _ match [
+        $connected {
+          _ → next.
+          send (session start session) to browser next.
+          tell browser from outbox as session through next.
+        },
+        $message {
+          send (event with _) to browser connection.
+          tell browser from outbox as session through connection.
+        },
+        $beat {
+          send (comment) to browser connection.
+          tell browser from outbox as session through connection.
+        },
+        $ended {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
+      ]
+    }
+  ]
+}.

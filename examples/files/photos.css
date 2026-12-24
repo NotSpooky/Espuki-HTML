@@ -1,0 +1,9 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+body { margin: 2rem auto; max-width: 48rem; padding: 0 1rem; }
+html[data-disconnected] body { opacity: 0.6; }
+.place { border: 2px dashed; border-radius: 0.5rem; display: grid; gap: 0.5rem; padding: 1.5rem; }
+.place[data-uploading], [data-uploading] { background: linear-gradient(to right, #8886 calc(var(--uploaded) * 100%), transparent 0); }
+.photos { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); list-style: none; padding: 0; }
+.photos img { border-radius: 0.5rem; height: 10rem; object-fit: cover; width: 100%; }
+.photos .chosen img { outline: 4px solid Highlight; }
+espuki-widget { height: 5rem; margin: 1rem 0; }

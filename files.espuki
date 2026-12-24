@@ -1,0 +1,122 @@
+# The files that a person sends from a page. `with files _` of `html.espuki` gives them to the program:
+#
+#   $input [$type "file", $multiple (true), $accept "image/*", $ariaLabel "Photos", $onchange (with files {PageEvent [$chose _]})] []
+#
+# The browser sends each file to the server (`with uploads _` of `serve _`) and then the event, so every file of an event
+# is complete. The server deletes the files of a page when nobody sees the page any more, and `keep _ at _` keeps one.
+import "elements.espuki" only [{_ is there}].
+
+import "json" only [Json, {field _ of _}, {text of _}].
+
+import "streams" only [{outcome of _}, {refusal _ of _}, {written}].
+
+# A file that arrived: the name and the type that the browser says, its bytes, and where it is until the page ends.
+# The name and the type come from outside, so a program never uses the name as a path, or the type as the truth.
+Struct [$name U8String, $type U8String, $size NaturalNumber, $path FilePath] → UploadedFile.
+
+# Why a file did not arrive: the files of the page are too large, or the connection or the server failed.
+Sum [$large Nothing, $failed Nothing] → UploadProblem.
+
+# A file that a person chose.
+Sum [
+  $arrived UploadedFile,
+  $refused (Struct [$name U8String, $problem UploadProblem])
+] → ChosenFile.
+
+# Where the server puts the files that arrive, and how many bytes it takes from each page.
+Struct [$limit NaturalNumber, $folder FilePath] → Uploads.
+
+# The place for `with uploads _` of `serve _`.
+core {at most NaturalNumber $limit bytes in FilePath $folder} Uploads {Uploads [$limit limit, $folder folder]}.
+
+# The files of a list that arrived.
+core {arrived files in (List of ChosenFile) $files} (List of UploadedFile) {
+  flattened (files map {_ match [$arrived {[_]}, $refused {(List of UploadedFile) of []}]})
+}.
+
+# The name of a file in the folder of the server, which also says how many bytes it has.
+core {name for a file of NaturalNumber $size bytes with U8String $secret} U8String {[secret, U8String of size] separated by "-"}.
+
+core {FilePath $folder with file U8String $name} FilePath {FilePath of ([U8String of folder, name] separated by "/")}.
+
+# The bytes of a file with a name that the server gave, or nothing for any other text, such as the path of another file.
+core {size in file name U8String $name} NaturalNumber? {
+  name split by "-" → parts.
+  (List of Char) of (parts at 0) → secret.
+  (List of Char) of "0123456789abcdef" → digits.
+  (((length of parts) equals 2) and (((length of secret) equals 32) and (secret all {digits contains _}))) match [
+    $true {
+      # One size has only one name.
+      (NaturalNumber from (parts at 1)) match [
+        $none {nothing},
+        $some {
+          _ → size.
+          ((U8String of size) equals (parts at 1)) match [$true {(NaturalNumber?) [$some size]}, $false {nothing}]
+        }
+      ]
+    },
+    $false {nothing}
+  ]
+}.
+
+core {Json $value has text U8String $name} U8String? {(field name of value) match [$none {nothing}, $some {text of _}]}.
+
+# The file in a value that comes from the browser: one that arrived in the folder, or why it did not arrive.
+core {chosen file in Json $value from FilePath $folder} ChosenFile? {
+  (value has text "name") match [
+    $none {nothing},
+    $some {
+      _ → name.
+      (value has text "refused") match [
+        $some {
+          _ → problem.
+          ((problem equals "large") or (problem equals "failed")) match [
+            $false {nothing},
+            $true {
+              (problem equals "large") match [
+                $true {UploadProblem [$large (nothing)]},
+                $false {UploadProblem [$failed (nothing)]}
+              ] → known.
+              (ChosenFile?) [$some (ChosenFile [$refused [$name name, $problem known]])]
+            }
+          ]
+        },
+        $none {
+          (value has text "id") match [$none {""}, $some {_}] → id.
+          value has text "type" → type.
+          size in file name id → size.
+          ((type is there) and (size is there)) match [
+            $false {nothing},
+            $true {
+              (ChosenFile?) [
+                $some (ChosenFile [
+                  $arrived (UploadedFile [$name name, $type type!, $size size!, $path (folder with file id)])
+                ])
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# Keeps a file that arrived at a place of the program after its page ends. It never replaces another file: then, and
+# when the place is on another disk or its folder is not there, the result says what the system refused.
+shell {keep UploadedFile $file at FilePath $place} (outcome of Nothing) {
+  link file (file $path) as place; match [$failed {refusal _ of Nothing}, $succeeded {written}]
+}.
+
+# Makes a folder, with the ones around it, if it is not there.
+input {made folder FilePath $folder} (Validated of FilePath) {
+  run (FilePath of "mkdir") with arguments (arguments to make folder) and input ""; folder made by _
+}.
+
+core {arguments to make FilePath $folder} (List of U8String) {["-p", "--", U8String of folder]}.
+
+core {FilePath $folder made by ProgramResult $done} (Validated of FilePath) {
+  ((done $status) equals ((NaturalNumber?) [$some 0])) match [
+    $true {(Validated of FilePath) [$valid folder]},
+    $false {(Validated of FilePath) [$invalid (ValidationError [$message (done $errors)])]}
+  ]
+}.

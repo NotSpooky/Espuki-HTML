@@ -10,19 +10,26 @@ const REPEATED = new Set(['pointermove', 'scroll', 'timeupdate', 'wheel']);
 // The events whose usual effect in the browser goes away when the program answers to them.
 const REPLACED = new Set(['contextmenu', 'dragover', 'drop', 'submit']);
 
+// How many characters of messages go in a request, unless one alone has more, and how many bytes the program takes.
+const MESSAGES_SIZE = 200_000;
+const REQUEST_SIZE = 1_048_576;
+
 // The elements that a JavaScript module draws (`widgets.espuki`). Their attributes are the address of the module and the
 // value that it shows, as JSON.
 const WIDGET = 'espuki-widget';
 
 // Keeps the content of `root` as the program says. `send` takes each message for the program, and `receive` gets the ones
-// that come from it.
-export function openPage(root, send) {
+// that come from it. `upload` sends a file to the program: it gives what the program needs to know about it, and says
+// which part of the file has arrived, from 0 to 1.
+export function openPage(root, send, upload = async () => ({ refused: 'failed' })) {
   const { document } = globalThis;
   // What the page knows about each node: its parent, its children, what it answers to and the values of its fields.
   const known = new WeakMap([[root, { children: [], listeners: {}, fields: {} }]]);
   const heard = new Set();
   // The fields that the person or the program changed since they last had the values that the program wants.
   const unsettled = new Set();
+  // How many groups of files each element is sending.
+  const uploading = new WeakMap();
   // The widget of each element that has one: its module, the value that it shows and what the module gave.
   const widgets = new Map();
   const open = new AbortController();
@@ -75,10 +82,18 @@ export function openPage(root, send) {
     }
   }
 
+  function allowDrop(event) {
+    for (let node = event.target; node && node !== root; node = node.parentNode) {
+      if (known.get(node)?.listeners?.drop !== undefined) event.preventDefault();
+    }
+  }
+
   function listen(node, listeners) {
     known.get(node).listeners = listeners;
     for (const name of Object.keys(listeners)) {
       if (!heard.has(name)) root.addEventListener(name, hear, { capture: true, passive: false, signal: open.signal });
+      // Without an answer to this one, the browser refuses a drop.
+      if (name === 'drop' && !heard.has(name)) root.addEventListener('dragover', allowDrop, open);
       heard.add(name);
     }
   }
@@ -145,6 +160,7 @@ export function openPage(root, send) {
       return { pointer: { x: event.clientX - box.left, y: event.clientY - box.top, windowX: event.clientX, windowY: event.clientY, button: event.button } };
     }
     if (reads === 'nothing') return {};
+    if (reads === 'files') return { files: [...(event.dataTransfer ?? event.clipboardData ?? target).files ?? []] };
     return { key: { name: event.key, alt: event.altKey, control: event.ctrlKey, meta: event.metaKey, shift: event.shiftKey } };
   }
 
@@ -158,6 +174,34 @@ export function openPage(root, send) {
     send({ number: sent, version, ...happened });
   }
 
+  // Sends some files and then tells the program about them. Meanwhile the element has the attribute `data-uploading`, and
+  // its CSS variable `--uploaded` goes from 0 to 1.
+  async function tellFiles(node, name, files) {
+    const parts = files.map(() => 0);
+    const total = files.reduce((sum, { size }) => sum + size, 0) || 1;
+    const show = () => {
+      const arrived = files.reduce((sum, { size }, place) => sum + size * parts[place], 0);
+      node.style.setProperty('--uploaded', String(arrived / total));
+    };
+    uploading.set(node, (uploading.get(node) ?? 0) + 1);
+    node.setAttribute('data-uploading', '');
+    show();
+    const given = [];
+    // One after another, so that each one gets the whole connection.
+    for (const [place, file] of files.entries()) {
+      const told = (part) => { parts[place] = part; show(); };
+      given.push({ name: file.name, type: file.type, ...await upload(file, told) });
+      told(1);
+    }
+    uploading.set(node, uploading.get(node) - 1);
+    if (uploading.get(node) === 0) {
+      node.removeAttribute('data-uploading');
+      node.style.removeProperty('--uploaded');
+    }
+    if (node.isConnected && !open.signal.aborted) tell({ path: pathOf(node), name, files: given });
+    else console.warn('The element that asked for some files is not there any more.');
+  }
+
   // The innermost element that answers to an event is the only one that gets it.
   function hear(event) {
     if (moving) return;
@@ -168,8 +212,12 @@ export function openPage(root, send) {
       const opensLink = event.type === 'click' && node.localName === 'a';
       // With these keys, a click on a link opens it in another place.
       if (opensLink && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
-      if (opensLink || REPLACED.has(event.type) || typeof reads === 'object') event.preventDefault();
-      tell({ path: pathOf(node), name: event.type, ...detail(event, node, reads) });
+      const given = detail(event, node, reads);
+      // A paste or a drop of something else does what it does in any page.
+      if (given.files?.length === 0) return;
+      if (opensLink || REPLACED.has(event.type) || typeof reads === 'object' || (given.files && event.type === 'paste')) event.preventDefault();
+      if (given.files) tellFiles(node, event.type, given.files);
+      else tell({ path: pathOf(node), name: event.type, ...given });
       return;
     }
   }
@@ -234,11 +282,16 @@ export function openPage(root, send) {
   root.addEventListener('compositionend', () => { composing = false; settle(); }, open);
 
   return {
+    // The last version that the page got.
+    get version() { return version; },
+
     receive(message) {
       if (message.unanswered !== undefined) {
         console.warn(`The program has no answer to the event ${message.unanswered}: the page changed before, or a widget sent a value of another type.`);
         return;
       }
+      // The program sends a version again when it does not know whether it arrived.
+      if (message.version <= version) return;
       if (message.children !== undefined) {
         const focused = document.activeElement;
         moving = true;
@@ -269,38 +322,75 @@ export function openPage(root, send) {
 }
 
 // Connects a page with the program that serves it (`server.espuki`). When the connection ends, the element of the whole
-// document has the attribute `data-disconnected` until the program answers again, with a new page.
+// document has the attribute `data-disconnected` until the page is back. The program keeps the page for some minutes, and
+// after that, or when the program started again, a new page opens at the same address.
 export function connect(root) {
   const { document, history, location } = globalThis;
   const siteTitle = document.title;
+  const limit = Number(root.getAttribute('data-uploads'));
   const here = () => location.pathname + location.search;
   let source = null;
+  let retry = 0;
   let page = null;
   let session = '';
+  // The messages that the program may not have.
   let messages = [];
   let sending = false;
   let shown = here();
   // The address whose page the person has not seen yet: a new one shows its start.
   let opening = null;
 
-  // One request at a time, so that the messages arrive in their order.
+  // One request at a time, so that the messages arrive in their order. A request that failed goes again: the program knows
+  // the number of each event, so it does not matter whether the first one arrived.
   async function deliver() {
     if (sending || messages.length === 0) return;
     sending = true;
-    const body = messages.map((message) => JSON.stringify(message)).join('\n');
-    messages = [];
+    const to = session;
+    let body = JSON.stringify(messages[0]);
+    let count = 1;
+    for (; count < messages.length && body.length < MESSAGES_SIZE; count += 1) body += `\n${JSON.stringify(messages[count])}`;
+    let status = 0;
     try {
-      await fetch(`/events/${session}`, { method: 'POST', body });
+      // The program ends the connection of a larger one, which looks like a network that fails.
+      if (new Blob([body]).size > REQUEST_SIZE) status = 413;
+      else ({ status } = await fetch(`/events/${to}`, { method: 'POST', body }));
     } catch {
-      // The connection that brings the changes ends too, and opens again with a new page.
+      // The network ends requests at any time.
     }
     sending = false;
+    const hasFailed = status === 0 || status >= 500;
+    if (hasFailed) {
+      setTimeout(deliver, 1000);
+      return;
+    }
+    if (to === session) {
+      messages.splice(0, count);
+      if (status >= 400) {
+        // The program does not know something that the person did, so what the page shows can be wrong.
+        console.error(`The program refused what the page said, with the status ${status}. A new page opens.`);
+        startAgain();
+      }
+    }
     deliver();
   }
 
   function send(message) {
     messages.push(message);
     deliver();
+  }
+
+  function upload(file, told) {
+    if (file.size > limit) return { refused: limit === 0 ? 'failed' : 'large' };
+    return new Promise((resolve) => {
+      const request = new XMLHttpRequest();
+      request.open('POST', `/files/${session}`);
+      request.upload.addEventListener('progress', ({ loaded }) => told(file.size === 0 ? 1 : loaded / file.size));
+      request.addEventListener('loadend', () => {
+        if (request.status === 200) resolve({ id: request.responseText });
+        else resolve({ refused: request.status === 413 ? 'large' : 'failed' });
+      });
+      request.send(file);
+    });
   }
 
   // Tells the program the address when it is another one. A change of what follows `#` is of the browser only.
@@ -354,23 +444,36 @@ export function connect(root) {
     }
   }
 
-  // The browser would open the same address again after an interruption, and the person can be at another one.
+  // The browser would open the same address again after an interruption, and the version is another one then.
   function open() {
-    shown = here();
-    source = new EventSource(`/changes?at=${encodeURIComponent(shown)}`);
+    if (page === null) shown = here();
+    const place = new URLSearchParams({ at: here(), session, version: page?.version ?? 0 });
+    source = new EventSource(`/changes?${place}`);
     source.addEventListener('session', ({ data }) => {
-      session = data;
-      messages = [];
-      page?.close();
-      page = openPage(root, send);
+      if (data !== session) {
+        session = data;
+        messages = [];
+        shown = here();
+        page?.close();
+        page = openPage(root, send, upload);
+      }
       document.documentElement.removeAttribute('data-disconnected');
     });
     source.addEventListener('message', ({ data }) => receive(JSON.parse(data)));
     source.addEventListener('error', () => {
       document.documentElement.setAttribute('data-disconnected', '');
       source.close();
-      setTimeout(open, 1000);
+      // Not all the browsers at the same time, after the program starts again.
+      retry = setTimeout(open, 500 + Math.random() * 1000);
     });
+  }
+
+  function startAgain() {
+    source.close();
+    clearTimeout(retry);
+    session = '';
+    messages = [];
+    open();
   }
 
   root.addEventListener('click', followLink);

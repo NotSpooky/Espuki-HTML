@@ -10,6 +10,8 @@ import "elements.espuki" only [{_ is there}].
 
 import "json".
 
+import "types" only [{variants of _}].
+
 core {member U8String $name as (JsonText) $value} (Struct [$key U8String, $value JsonText]) {[$key name, $value value]}.
 
 core {object of (List of (Struct [$key U8String, $value JsonText])) $members} JsonText {json of ((Map [$key U8String, $value JsonText]) of members)}.
@@ -41,7 +43,10 @@ core {json of variant (Type $given) $value} JsonText {
   value match {
     _ → variant.
     U8String of (variant $name) → name.
-    ((variant $type) equals Nothing) match [$true {json of name}, $false {object of [member name as (json from (variant $value))]}]
+    ((variant $type) equals Nothing) match [
+      $true {json of name},
+      $false {object of [member name as (json from (variant $value))]}
+    ]
   }
 }.
 
@@ -90,7 +95,9 @@ core {value of Type $wanted in Json $given} wanted? {
       ]
     },
     $other {simple value of wanted in given},
-    $sum {(wanted equals Boolean) match [$true {truth of given}, $false {no value of wanted}]},
+    $sum {
+      (wanted equals Boolean) match [$true {truth of given}, $false {variant of wanted in given}]
+    },
     $map {no value of wanted},
     $bounded {no value of wanted},
     $block {no value of wanted},
@@ -98,6 +105,35 @@ core {value of Type $wanted in Json $given} wanted? {
     $deferred {no value of wanted},
     $queue {no value of wanted}
   ]
+}.
+
+# The variant of a sum with the name in a text, or in the only member of an object.
+core {variant of Type $wanted in Json $given} wanted? {
+  (members of given) match [$none {0}, $some {length of _}] → members.
+  (variants of wanted)! fold from ((wanted?) of (nothing)) {
+    _ → step.
+    step $item → variant.
+    U8String of (variant $name) → name.
+    ((variant $type) equals Nothing) match [
+      $true {
+        ((text of given) equals ((U8String?) [$some name])) match [
+          $true {(wanted?) [$some (wanted [(variant $name) (nothing)])]},
+          $false {step $accumulated}
+        ]
+      },
+      $false {
+        ((members equals 1) match [$true {field name of given}, $false {nothing}]) match [
+          $none {step $accumulated},
+          $some {
+            (value of (variant $type) in _) match [
+              $none {step $accumulated},
+              $some {(wanted?) [$some (wanted [(variant $name) _])]}
+            ]
+          }
+        ]
+      }
+    ]
+  }
 }.
 
 core {Json $given is null} Boolean {(kind of given) equals (JsonKind [$null (nothing)])}.
@@ -124,7 +160,9 @@ core {simple value of Type $wanted in Json $given} wanted? {
             $false {
               (wanted equals Float64) match [
                 $true {float of given},
-                $false {(wanted equals Json) match [$true {(wanted?) [$some given]}, $false {no value of wanted}]}
+                $false {
+                  (wanted equals Json) match [$true {(wanted?) [$some given]}, $false {no value of wanted}]
+                }
               ]
             }
           ]
@@ -135,6 +173,6 @@ core {simple value of Type $wanted in Json $given} wanted? {
 }.
 
 core {no value of Type $wanted} wanted? {
-  assert (not (wanted equals wanted)) because "Only texts, numbers, Booleans, lists, optional values, structs and `Json` can be read from JSON.".
+  assert (not (wanted equals wanted)) because "Only texts, numbers, Booleans, lists, optional values, structs, sums and `Json` can be read from JSON.".
   nothing
 }.

@@ -28,6 +28,10 @@ too, so its parent gives it everything that it shows.
 | `<svelte:head><title>` | the first `$h1` of the page and the title of the site |
 | `<style>` | a file of CSS, with `with styles` and `with files in` |
 | `transition:` and `animate:` | transitions of CSS |
+| `<input type="file" bind:files>` | `$onchange (with files {...})` and `with uploads _` |
+| `use:action`, `{@attach ...}`, a package of npm | a `widget`, which a JavaScript module draws |
+| `cookies` and `locals.user` | the `$visitor` of the page, with the account in the database |
+| an adapter of SvelteKit | `published at _`, with a proxy in front of the program |
 
 ## A component with state
 
@@ -210,4 +214,6 @@ core {link to Product $product} (Html of Never) {
 5. Copy the CSS to a file. The styles of Svelte only apply to their component, so give each component a class and write
    its rules under it, as in `.card h2`.
 
-A part that needs JavaScript in the browser, such as a map or an editor of text, has no equivalent here.
+A part that needs JavaScript in the browser, such as a map or a text editor, stays in JavaScript as a
+[widget](packages.md). An action moves almost without changes: its element is the one of the widget, and its parameter is the
+value. [A site on the internet](internet.md) says how to publish the app.

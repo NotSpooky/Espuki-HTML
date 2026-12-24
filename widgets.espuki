@@ -40,12 +40,15 @@ core {
       $text {nothing},
       $checked {nothing},
       $key {nothing},
-      $pointer {nothing}
+      $pointer {nothing},
+      $files {nothing}
     ]
   } → (Block [$input EventDetail, $result event?]) sends.
   Reading [$value (nothing)] → reads.
   (Html of event) [
-    $nodes [widget node of module with ((json from shown) $text) answering [Listener [$event "message", $reads reads]]],
+    $nodes [
+      widget node of module with ((json from shown) $text) answering [Listener [$event "message", $reads reads]]
+    ],
     $handlers [(Handler of event) [$reads reads, $sends sends]]
   ]
 }.

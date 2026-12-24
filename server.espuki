@@ -1,301 +1,67 @@
-# Shows a page of the program in a browser of the same computer:
+# Shows pages of the program in browsers:
 #
 #   serve "Tasks" at 4300 from (first tasks) showing {tasks page _} answering {(_ $state) after (_ $event)}
 #
-# It prints the address to open. Each tab has a state of its own, which ends with the tab. The program only listens at
-# 127.0.0.1, and the address has a key, so other computers and other pages of the browser cannot use it. It is not a
-# server for the internet.
-import "addresses.espuki" only [Address, {address in _}, {values in _}].
-
-import "client.espuki".
+# The pages are for the person of this computer: the program prints the address to open, which has a key, so other
+# computers and other pages of the browser cannot use it. With `published at (url "https://tasks.example.com")`, they are
+# for everybody. Then a proxy on the same computer takes the requests of the internet with HTTPS, and sends them here
+# (`docs/internet.md`). The program only listens at 127.0.0.1 in both cases.
+#
+# Each page has a state of its own. The page goes on when the connection ends, and the program forgets it when the browser
+# does not come back.
+import "addresses.espuki" only [Address].
 
 import "encodings" only [{hexadecimal text of _}].
 
-import "elements.espuki" only [{_ is there}].
+import "files.espuki" only [Uploads, {made folder _}, {name for a file of _ bytes with _}].
 
 import "html.espuki".
-
-import "json" only [JsonText].
 
 import "pages.espuki" only [
   BrowserMessage,
   {News of _},
   {Turn of _ and _},
-  {browser message in _},
-  {browser news for _ with _},
+  {browser message in _ with files in _},
   {empty screen for _},
-  {last news for _},
   {
     keep page _ of _ seen until _ hearing _ showing _ visiting _ changing _ telling _
   },
+  {page hearing _ for visitor _},
   {turn of _ in _ after _}
 ].
 
 import "requests.espuki" only [
   HttpAnswer,
   HttpReading,
-  HttpRequest,
   {answer _ with _ as _ and headers _},
   {bytes of _},
-  {cookie _ of _},
   {refusal _ because _},
   {request in _},
   {start of answer _ with _}
 ].
 
+import "routes.espuki".
+
+import "sessions.espuki".
+
 import "streams".
 
 import "time".
 
-import "writing.espuki" only [{page _ in _ showing _ with styles _ with scripts _}].
+# --- What arrives ---
 
-# What a program shows, and what a browser needs to see it.
-Struct [
-  $title U8String,
-  $language U8String,
-  $styles (List of Url),
-  $files FilePath?,
-  $port (Bounded [$minimum 0, $maximum 65535]),
-  $key U8String
-] → Site.
+# How many bytes the messages of a browser can have.
+core {body limit} NaturalNumber {1048576}.
 
-core {
-  site U8String $title in U8String $language with (List of Url) $styles and FilePath? $files at (port number) $sitePort with U8String $key
-} Site {
-  Site [
-    $title title,
-    $language language,
-    $styles styles,
-    $files files,
-    $port sitePort,
-    $key key
-  ]
-}.
+# The time that a request can take to arrive, without the files of a page.
+core {request time} NaturalNumber {10000}.
 
-# What a request asks for.
-Sum [
-  $answer HttpAnswer,
-  # The changes of a new page from now on, which starts at an address.
-  $changes Address,
-  # What the browser says about a page.
-  $said (Struct [$session U8String, $messages (List of BrowserMessage)]),
-  $file (Struct [$path FilePath, $type U8String])
-] → Route.
+# The time that the next part of a file can take to arrive.
+core {file time} NaturalNumber {30000}.
 
-# The name of the cookie with the key. The browser sends the cookies of a computer to all of its ports.
-core {cookie of Site $site} U8String {"espuki-" joined with (U8String of (Integer of (site $port)))}.
-
-core {address of Site $site} TerminalText {
-  TerminalText of ([
-    "Open http://127.0.0.1:",
-    U8String of (Integer of (site $port)),
-    "/?key=",
-    site $key
-  ] separated by "")
-}.
-
-# The page before its first version, which `client.js` fills.
-core {document of Site $site} HttpAnswer {
-  page (site $title) in (site $language) showing ($div [$id "espuki-page"] []) with styles (site $styles) with scripts [url "/client.js"] → document.
-  answer "200 OK" with (U8String of document) as "text/html" and headers [
-    # Only `client.js` can run code in the page.
-    [
-      "content-security-policy: default-src 'self'",
-      "style-src 'self' https: 'unsafe-inline'",
-      "font-src 'self' https: data:",
-      "img-src 'self' https: data: blob:",
-      "media-src 'self' https: blob:",
-      "frame-src https:",
-      "object-src 'none'",
-      "base-uri 'none'",
-      "frame-ancestors 'none'"
-    ] separated by "; ",
-    "referrer-policy: no-referrer"
-  ]
-}.
-
-# The type of a file for the end of its name.
-core {file types} (Map [$key U8String, $value U8String]) {
-  (Map [$key U8String, $value U8String]) of [
-    [$key "avif", $value "image/avif"],
-    [$key "css", $value "text/css; charset=utf-8"],
-    [$key "gif", $value "image/gif"],
-    [$key "ico", $value "image/x-icon"],
-    [$key "jpeg", $value "image/jpeg"],
-    [$key "jpg", $value "image/jpeg"],
-    [$key "js", $value "text/javascript; charset=utf-8"],
-    [$key "json", $value "application/json"],
-    [$key "mp3", $value "audio/mpeg"],
-    [$key "mp4", $value "video/mp4"],
-    [$key "pdf", $value "application/pdf"],
-    [$key "png", $value "image/png"],
-    [$key "svg", $value "image/svg+xml"],
-    [$key "ttf", $value "font/ttf"],
-    [$key "txt", $value "text/plain; charset=utf-8"],
-    [$key "webm", $value "video/webm"],
-    [$key "webp", $value "image/webp"],
-    [$key "woff", $value "font/woff"],
-    [$key "woff2", $value "font/woff2"]
-  ]
-}.
-
-# Whether a part of a path is the name of a file or a folder that the server shows. It never starts with a point, so no
-# path leaves the folder and nobody sees hidden files.
-core {U8String $part is a file name} Boolean {
-  (List of Char) of part → characters.
-  (List of Char) of "-_.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" → allowed.
-  (first of characters) match [$none {false}, $some {not (_ equals ".")}] → starts.
-  starts and (characters all {allowed contains _})
-}.
-
-core {nothing here} Route {
-  Route [$answer (refusal "404 Not Found" because "There is nothing at this address.")]
-}.
-
-# The type of the file that a path names, such as `/images/logo.png`, or none when it does not name one.
-core {file type of U8String $path} U8String? {
-  (file types) at ((path split by ".") at ((length of (path split by ".")) minus 1)!)
-}.
-
-# What there is at a path that is not one of the server: a file of the folder, or the page when it has something there.
-core {
-  place of HttpRequest $request in Site $site visiting (Block [$input Address, $result (Type $event)?]) $visit
-} Route {
-  request $path → path.
-  (file type of path) match [
-    $none {
-      (address in ([path, request $query] separated by "?")) match [$none {nothing}, $some {visit of _}] → (event?) shown.
-      (shown is there) match [$true {Route [$answer (document of site)]}, $false {nothing here}]
-    },
-    $some {
-      _ → type.
-      (site $files) match [
-        $none {nothing here},
-        $some {
-          _ → folder.
-          (((path split by "/") without first 1) all {_ is a file name}) match [
-            $true {
-              Route [
-                $file [$path (FilePath of ((U8String of folder) joined with path)), $type type]
-              ]
-            },
-            $false {nothing here}
-          ]
-        }
-      ]
-    }
-  ]
-}.
-
-# The changes for a page at the address in a request, as `/changes?at=%2Fdone`.
-core {changes for HttpRequest $request} Route {
-  (values in (request $query)) match [$none {nothing}, $some {_ at "at"}] → (U8String?) written.
-  written match [$none {nothing}, $some {address in _}] → (Address?) address.
-  address match [
-    $none {
-      Route [
-        $answer (refusal "400 Bad Request" because "There is no address in the request for changes.")
-      ]
-    },
-    $some {Route [$changes _]}
-  ]
-}.
-
-# The messages of the browser in the body of a request, one in each line.
-core {messages for U8String $session in (byte list) $body} Route {
-  ((text from body) match [$none {""}, $some {_}]) split by "\n"; map {browser message in _} → messages.
-  (messages all {_ match [$valid {true}, $invalid {false}]}) match [
-    $false {
-      Route [
-        $answer (refusal "400 Bad Request" because "The page sent something that is not a message of `client.js`.")
-      ]
-    },
-    $true {
-      Route [
-        $said [
-          $session session,
-          $messages (flattened (messages map {_ match [$valid {[_]}, $invalid {(List of BrowserMessage) of []}]}))
-        ]
-      ]
-    }
-  ]
-}.
-
-# What a request with the key asks for.
-core {
-  route of known HttpRequest $request in Site $site visiting (Block [$input Address, $result (Type $event)?]) $visit
-} Route {
-  ((request $method) equals "GET") match [
-    $true {
-      (Map [$key U8String, $value Route]) of [
-        [$key "/", $value (Route [$answer (document of site)])],
-        [$key "/changes", $value (changes for request)],
-        [
-          $key "/client.js",
-          $value (Route [
-            $answer (answer "200 OK" with (client script) as "text/javascript" and headers [])
-          ])
-        ]
-      ]; (_ at (request $path)) match [$some {_}, $none {place of request in site visiting visit}]
-    },
-    $false {
-      (request $path) split by "/events/" → parts.
-      (((request $method) equals "POST") and (((length of parts) equals 2) and ((parts at 0) equals ""))) match [$true {messages for (parts at 1) in (request $body)}, $false {nothing here}]
-    }
-  ]
-}.
-
-# Whether a request can change something: the browser says which page sent it, and only the page of this site can.
-core {HttpRequest $request is sent by Site $site} Boolean {
-  ((request $method) equals "GET") or (((request $headers) at "origin") equals ((U8String?) [
-    $some (["http://127.0.0.1:", U8String of (Integer of (site $port))] separated by "")
-  ]))
-}.
-
-# What a request asks for. A browser gets the key as a cookie from the address with the key, and then the address without
-# it, so the key does not stay in the history.
-core {
-  route of HttpRequest $request in Site $site visiting (Block [$input Address, $result (Type $event)?]) $visit
-} Route {
-  ((request $path) equals "/") and ((request $query) equals ("key=" joined with (site $key))) → enters.
-  ((cookie (cookie of site) of request) equals ((U8String?) [$some (site $key)])) and (request is sent by site) → known.
-  enters match [
-    $true {
-      Route [
-        $answer (answer "303 See Other" with "" as "text/plain" and headers [
-          "location: /",
-          [
-            "set-cookie: ",
-            cookie of site,
-            "=",
-            site $key,
-            "; HttpOnly; SameSite=Lax; Path=/"
-          ] separated by ""
-        ])
-      ]
-    },
-    $false {
-      known match [
-        $true {route of known request in site visiting visit},
-        $false {
-          Route [
-            $answer (refusal "403 Forbidden" because "Open the address that the program printed, which has its key.")
-          ]
-        }
-      ]
-    }
-  ]
-}.
-
-# --- Requests ---
-
-# What arrived of a request after some more bytes: all the bytes, and what they are.
-Struct [$bytes (byte list), $reading HttpReading] → Arrival.
-
-core {arrival of (byte list) $more after (byte list) $before} Arrival {
-  before followed by more → whole.
-  Arrival [$bytes whole, $reading (request in whole)]
-}.
+# The time between the checks of a connection where the program has nothing to say. Proxies close the ones without
+# any traffic, usually after a minute.
+core {beat time} NaturalNumber {25000}.
 
 core {valid reading HttpReading $reading} (Validated of HttpReading or SystemError) {(Validated of HttpReading or SystemError) [$valid reading]}.
 
@@ -307,7 +73,17 @@ core {cut request} HttpReading {
 
 core {late request} HttpAnswer {refusal "408 Request Timeout" because "The request took too long."}.
 
-# The request of a connection after the bytes that arrived before.
+core {done} HttpAnswer {answer "204 No Content" with "" as "text/plain" and headers []}.
+
+# What arrived of a request after some more bytes: all the bytes, and what they are.
+Struct [$bytes (byte list), $reading HttpReading] → Arrival.
+
+core {arrival of (byte list) $more after (byte list) $before} Arrival {
+  before followed by more → whole.
+  Arrival [$bytes whole, $reading (request in whole)]
+}.
+
+# The request of a connection until its body, after the bytes that arrived before.
 input {next request of SystemStream $connection after (byte list) $before} (Validated of HttpReading or SystemError) {
   next bytes of connection; match [
     $invalid {broken reading _},
@@ -327,6 +103,62 @@ input {next request of SystemStream $connection after (byte list) $before} (Vali
   ]
 }.
 
+core {(byte list) $content has NaturalNumber $size bytes} Boolean {(length of content) at least size}.
+
+core {size of (byte list) $content} NaturalNumber {length of content}.
+
+core {NaturalNumber $size after (byte list) $content} NaturalNumber {
+  ((length of content) less than size) match [$true {(size minus (length of content))!}, $false {0}]
+}.
+
+core {(byte list) $content until NaturalNumber $size} (byte list) {first size of content}.
+
+core {body (byte list) $content} (Validated of (byte list) or SystemError) {(Validated of (byte list) or SystemError) [$valid content]}.
+
+core {broken body SystemError $problem} (Validated of (byte list) or SystemError) {(Validated of (byte list) or SystemError) [$invalid problem]}.
+
+# The body of a request with a size, after its first bytes. It is shorter when the connection ends before.
+input {
+  body of NaturalNumber $size bytes in SystemStream $connection after (byte list) $before
+} (Validated of (byte list) or SystemError) {
+  (before has size bytes) match [
+    $true {body (before until size)},
+    $false {
+      next bytes of connection; match [
+        $invalid {broken body _},
+        $valid {
+          _ match [
+            $none {body before},
+            $some {body of size bytes in connection after (before and then _)}
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# The messages in the body of a request, one in each line. The files of the page are in the folder of the uploads.
+core {messages in (byte list) $body with files in Uploads? $uploads} (List of BrowserMessage)? {
+  uploads match [$none {FilePath of "."}, $some {_ $folder}] → folder.
+  ((text from body) match [$none {""}, $some {_}]) split by "\n"; map {browser message in _ with files in folder} → messages.
+  (messages all {_ match [$valid {true}, $invalid {false}]}) match [
+    $false {nothing},
+    $true {
+      ((List of BrowserMessage)?) [
+        $some (flattened (messages map {_ match [$valid {[_]}, $invalid {(List of BrowserMessage) of []}]}))
+      ]
+    }
+  ]
+}.
+
+core {wrong messages} HttpAnswer {
+  refusal "400 Bad Request" because "The page sent something that is not a message of `client.js`."
+}.
+
+core {too large} HttpAnswer {refusal "413 Content Too Large" because "The body is too long."}.
+
+# --- What the program answers ---
+
 # A text that nobody can guess, for a key or for the name of a page.
 core {secret in (Validated of (byte list) or SystemError) $bytes} (Validated of U8String or SystemError) {
   bytes match [
@@ -337,82 +169,6 @@ core {secret in (Validated of (byte list) or SystemError) $bytes} (Validated of 
 
 input {new secret} (Validated of U8String or SystemError) {random list of 16 bytes; secret in _}.
 
-core {line because U8String $problem} TerminalText {TerminalText of problem}.
-
-# --- The pages of the open tabs ---
-
-# What the server hears about its pages: a tab opened one, the browser said something about one, or its tab is gone.
-core {PagesNews of Type $event} Type {
-  Sum [
-    $opened (Struct [$session U8String, $page (Queue of (News of event))]),
-    $said (Struct [$session U8String, $messages (List of BrowserMessage)]),
-    $closed U8String
-  ]
-}.
-
-core {opened (Queue of (News of (Type $event))) $page as U8String $session} (PagesNews of event) {(PagesNews of event) [$opened [$session session, $page page]]}.
-
-core {closed U8String $session for Type $event} (PagesNews of event) {(PagesNews of event) [$closed session]}.
-
-core {said (List of BrowserMessage) $messages in U8String $session for Type $event} (PagesNews of event) {(PagesNews of event) [$said [$session session, $messages messages]]}.
-
-core {pages for Type $event} Type {Map [$key U8String, $value (Queue of (News of event))]}.
-
-core {
-  (Map [$key U8String, $value (Type $page)]) $open and U8String $session showing (page) $shown
-} (Map [$key U8String, $value page]) {open with session as shown}.
-
-core {(Map [$key U8String, $value (Type $page)]) $open except U8String $session} (Map [$key U8String, $value page]) {open without session}.
-
-core {no pages for Type $event} (pages for event) {(pages for event) of []}.
-
-core {rest of (List of BrowserMessage) $messages} (List of BrowserMessage) {messages without first 1}.
-
-shell {
-  pass (List of BrowserMessage) $messages on to (Queue of (News of (Type $event))) $page
-} Nothing {
-  first of messages; match [
-    $none {nothing},
-    $some {
-      put (browser news for event with _) in page.
-      pass (rest of messages) on to page.
-    }
-  ]
-}.
-
-# Gives each page what the browser says about it.
-shell {hear (Queue of (PagesNews of (Type $event))) $news for (pages for event) $open} Nothing {
-  (take from news) match [
-    $none {nothing},
-    $some {
-      _ match [
-        $opened {hear news for (open and (_ $session) showing (_ $page))},
-        $closed {
-          _ → session.
-          (open at session) match [$none {nothing}, $some {put (last news for event) in _}].
-          hear news for (open except session).
-        },
-        $said {
-          _ → said.
-          (open at (said $session)) match [$none {nothing}, $some {pass (said $messages) on to _}].
-          hear news for open.
-        }
-      ]
-    }
-  ]
-}.
-
-# --- Connections ---
-
-# The time that a request can take to arrive.
-core {request time} NaturalNumber {10000}.
-
-core {session start U8String $session} (byte list) {
-  (start of answer "200 OK" with ["content-type: text/event-stream; charset=utf-8", "cache-control: no-store"]) followed by (utf8 bytes of (["event: session\ndata: ", session, "\n\n"] separated by ""))
-}.
-
-core {event with JsonText $message} (byte list) {utf8 bytes of (["data: ", message $text, "\n\n"] separated by "")}.
-
 core {
   file answer (Validated of (byte list) or SystemError) $content as U8String $type
 } (byte list) {
@@ -421,20 +177,11 @@ core {
     $valid {
       (start of answer "200 OK" with [
         "content-type: " joined with type,
-        "content-length: " joined with (U8String of (length of _))
+        "content-length: " joined with (U8String of (length of _)),
+        # A drawing that somebody opens by itself cannot run code as the site.
+        "content-security-policy: default-src 'none'; style-src 'unsafe-inline'; sandbox"
       ]) followed by _
     }
-  ]
-}.
-
-# Sends bytes to a browser that can be gone, which `wait for the end of _` finds out.
-shell {send (byte list) $content to browser SystemStream $connection} Nothing {(write content to connection) match [$failed {nothing}, $succeeded {nothing}]}.
-
-# Waits until the browser closes a connection where it has nothing more to say.
-shell {wait for the end of SystemStream $connection} Nothing {
-  next bytes of connection; match [
-    $invalid {nothing},
-    $valid {_ match [$none {nothing}, $some {wait for the end of connection}]}
   ]
 }.
 
@@ -452,35 +199,221 @@ shell {send file FilePath $path as U8String $type to SystemStream $connection} N
   ]
 }.
 
-# Shows a new page in a connection until the browser closes it.
+# --- The connections of pages ---
+
+# Waits until the browser closes a connection where it has nothing more to say.
+shell {wait for the end of SystemStream $connection} Nothing {
+  next bytes of connection; match [
+    $invalid {nothing},
+    $valid {_ match [$none {nothing}, $some {wait for the end of connection}]}
+  ]
+}.
+
+# Follows a connection of a page until it ends. The page ends some time after its last connection.
 shell {
-  show page in SystemStream $connection at Address $address from (Type $stateType) $start telling (Queue of (PagesNews of (Type $event))) $news showing (Block [$input stateType, $result (Html of event)]) $view visiting (Block [$input Address, $result event?]) $visit answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change
+  follow SystemStream $connection as number NaturalNumber $number of U8String $name telling (Queue of (PagesNews of (Type $event))) $news and (Queue of Telling) $outbox keeping it NaturalNumber $grace milliseconds
 } Nothing {
-  new secret; match [
-    $invalid {throw (message of _)},
-    $valid {
-      _ → session.
-      queue (News of event) → page.
-      put (opened page as session) in news.
+  (Nothing result of (async {wait for the end of connection}) within (beat time) milliseconds) match [
+    $late {
+      put (beat) in outbox.
+      follow connection as number number of name telling news and outbox keeping it grace milliseconds.
+    },
+    $finished {
       async {
-        wait for the end of connection.
-        put (closed session for event) in news.
+        wait grace milliseconds.
+        put (left name after connection number for event) in news.
       }.
-      send (session start session) to browser connection.
-      (visit of address) match [$none {start}, $some {change of (turn of page in start after _)}] → first.
-      keep page (empty screen for event) of first seen until 0 hearing page showing view visiting visit changing change telling {send (event with _) to browser connection}.
     }
   ]
 }.
 
-# A connection for a new page, with the address where it starts.
-Struct [$connection SystemStream, $address Address] → NewPage.
+# What a page needs to start.
+Struct [
+  $name U8String,
+  $session U8String,
+  $visitor U8String,
+  $address Address,
+  $connection SystemStream
+] → NewPage.
 
-core {new page in SystemStream $connection at Address $address} NewPage {NewPage [$connection connection, $address address]}.
+core {
+  new page U8String $session of U8String $visitor at Address $address in SystemStream $connection
+} NewPage {
+  NewPage [
+    $name (name of page session for visitor),
+    $session session,
+    $visitor visitor,
+    $address address,
+    $connection connection
+  ]
+}.
 
-# Answers the request of a connection. `show` shows a new page in a connection.
+core {too many pages} HttpAnswer {
+  refusal "503 Service Unavailable" because "The program has too many open pages."
+}.
+
+# Shows a new page until nobody sees it any more. Its state starts with the event of its address.
 shell {
-  answer SystemStream $connection in Site $site telling (Queue of (PagesNews of (Type $event))) $news visiting (Block [$input Address, $result event?]) $visit showing (ShellBlock [$input NewPage, $result Nothing]) $show
+  show NewPage $opened from (Type $stateType) $start telling (Queue of (PagesNews of (Type $event))) $news and (Queue of Telling) $outbox showing (Block [$input stateType, $result (Html of event)]) $view visiting (Block [$input Address, $result event?]) $visit answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change
+} Nothing {
+  queue (News of event) → heard.
+  page hearing heard for visitor (opened $visitor) → page.
+  put (opened (new page hearing heard and telling outbox through (opened $connection)) as (opened $name)) in news.
+  put (connected (opened $connection)) in outbox.
+  async {tell browser from outbox as (opened $session) through (opened $connection)}.
+  async {
+    try {
+      (visit of (opened $address)) match [$none {start}, $some {change of (turn of page in start after _)}] → first.
+      keep page (empty screen for event) of first seen until 0 hearing page showing view visiting visit changing change telling {put (telling _) in outbox}.
+    } catch {print (warning (_ $message))}.
+    put (end of page) in outbox.
+    put (ended (opened $name) for event) in news.
+  }.
+}.
+
+# Answers a browser that asks for the changes of a page.
+shell {
+  answer SystemStream $connection for the changes of U8String $session of U8String $visitor from version NaturalNumber $version at Address $address telling (Queue of (PagesNews of (Type $event))) $news keeping it NaturalNumber $grace milliseconds showing (ShellBlock [$input NewPage, $result (Queue of Telling)]) $show
+} Nothing {
+  name of page session for visitor → name.
+  deferred Visit → visit.
+  put (visited name with version version through connection answering visit for event) in news.
+  (await (promise of visit)) match [
+    $back {
+      follow connection as number (_ $number) of name telling news and (_ $outbox) keeping it grace milliseconds
+    },
+    $full {send (bytes of (too many pages)) to browser connection},
+    $unknown {
+      new secret; match [
+        $invalid {throw (message of _)},
+        $valid {
+          new page _ of visitor at address in connection → opened.
+          show of opened → outbox.
+          follow connection as number 1 of (opened $name) telling news and outbox keeping it grace milliseconds.
+        }
+      ]
+    }
+  ]
+}.
+
+# --- Files ---
+
+# Writes the body of a request to a file, after its first bytes, and says whether all of it arrived.
+shell {
+  copy NaturalNumber $size bytes of SystemStream $connection after (byte list) $before to SystemStream $file
+} Boolean {
+  (write (before until size) to file) match [
+    $failed {
+      print (system warning _).
+      false
+    },
+    $succeeded {
+      (before has size bytes) match [
+        $true {true},
+        $false {
+          ((Validated of ((byte list)?) or SystemError) result of (async {next bytes of connection}) within (file time) milliseconds) match [
+            $late {false},
+            $finished {
+              _ match [
+                $invalid {false},
+                $valid {
+                  _ match [
+                    $none {false},
+                    $some {copy (size after before) bytes of connection after _ to file}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+core {
+  upload of NaturalNumber $size bytes with U8String $secret for U8String $page to Uploads $uploads
+} Upload {
+  Upload [
+    $page page,
+    $file (name for a file of size bytes with secret),
+    $size size,
+    $uploads uploads
+  ]
+}.
+
+core {arrived Upload $upload} HttpAnswer {answer "200 OK" with (upload $file) as "text/plain" and headers []}.
+
+core {failed upload} HttpAnswer {refusal "500 Internal Server Error" because "The file did not arrive."}.
+
+core {place for refused files} FilePath {FilePath of "/dev/null"}.
+
+# Takes a file for a page and answers with the name that the server has for it. A browser only reads an answer once it
+# sent everything, so a file that the page cannot have goes nowhere.
+shell {
+  take Upload $upload from SystemStream $connection after (byte list) $before telling (Queue of (PagesNews of (Type $event))) $news
+} Nothing {
+  deferred Boolean → taken.
+  put (sending upload answering taken for event) in news.
+  (await (promise of taken)) → isTaken.
+  isTaken match [$true {path of upload}, $false {place for refused files}] → path.
+  (open file path to write) match [
+    $failed {
+      print (system warning _).
+      false
+    },
+    $succeeded {
+      _ → file.
+      copy (upload $size) bytes of connection after before to file → hasArrived.
+      (close file) match [$failed {false}, $succeeded {hasArrived}]
+    }
+  ] → hasArrived.
+  isTaken match [
+    $false {send (bytes of (too large)) to browser connection},
+    $true {
+      hasArrived match [
+        $true {send (bytes of (arrived upload)) to browser connection},
+        $false {
+          put (cut upload for event) in news.
+          send (bytes of (failed upload)) to browser connection.
+        }
+      ]
+    }
+  ]
+}.
+
+core {NaturalNumber $size fits in Uploads $uploads} Boolean {size at most (uploads $limit)}.
+
+core {NaturalNumber $size fits in the messages} Boolean {size at most (body limit)}.
+
+# --- Requests ---
+
+# Gives a page what its browser says in the body of a request.
+shell {
+  hear NaturalNumber $size bytes for U8String $name in SystemStream $connection after (byte list) $before with files in Uploads? $uploads telling (Queue of (PagesNews of (Type $event))) $news
+} Nothing {
+  ((Validated of (byte list) or SystemError) result of (async {body of size bytes in connection after before}) within (request time) milliseconds) match [
+    $late {send (bytes of (late request)) to browser connection},
+    $finished {
+      _ match [
+        $invalid {nothing},
+        $valid {
+          (messages in _ with files in uploads) match [
+            $none {send (bytes of (wrong messages)) to browser connection},
+            $some {
+              put (said _ in name for event) in news.
+              send (bytes of (done)) to browser connection.
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# Answers the request of a connection. `show` shows a new page and gives the queue of what goes to its browser.
+shell {
+  answer SystemStream $connection in Site $site telling (Queue of (PagesNews of (Type $event))) $news keeping pages NaturalNumber $grace milliseconds visiting (Block [$input Address, $result event?]) $visit showing (ShellBlock [$input NewPage, $result (Queue of Telling)]) $show
 } Nothing {
   ((Validated of HttpReading or SystemError) result of (async {next request of connection after []}) within (request time) milliseconds) match [
     $late {send (bytes of (late request)) to browser connection},
@@ -492,13 +425,117 @@ shell {
             $partial {nothing},
             $refused {send (bytes of _) to browser connection},
             $complete {
-              (route of _ in site visiting visit) match [
-                $answer {send (bytes of _) to browser connection},
-                $changes {show of (new page in connection at _)},
-                $file {send file (_ $path) as (_ $type) to connection},
-                $said {
-                  put (said (_ $messages) in (_ $session) for event) in news.
-                  send (bytes of (answer "204 No Content" with "" as "text/plain" and headers [])) to browser connection.
+              _ → arrived.
+              arrived $body → before.
+              arrived $request → request.
+              request $size → size.
+              new secret; match [
+                $invalid {throw (message of _)},
+                $valid {
+                  _ → secret.
+                  (route of request in site with secret visiting visit) match [
+                    $answer {send (bytes of _) to browser connection},
+                    $file {send file (_ $path) as (_ $type) to connection},
+                    $changes {
+                      answer connection for the changes of (_ $session) of (_ $visitor) from version (_ $version) at (_ $address) telling news keeping it grace milliseconds showing show
+                    },
+                    $said {
+                      name of page (_ $session) for (_ $visitor) → name.
+                      (size fits in the messages) match [
+                        $false {send (bytes of (too large)) to browser connection},
+                        $true {
+                          hear size bytes for name in connection after before with files in (site $uploads) telling news
+                        }
+                      ].
+                    },
+                    $upload {
+                      _ → asked.
+                      (size fits in (asked $uploads)) match [
+                        $false {send (bytes of (too large)) to browser connection},
+                        $true {
+                          take (upload of size bytes with secret for (name of page (asked $session) for (asked $visitor)) to (asked $uploads)) from connection after before telling news
+                        }
+                      ].
+                    }
+                  ]
+                }
+              ].
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# Answers every connection that arrives, each one in an async block. When the system gives no more connections, such as
+# when the program has too many, the next ones wait.
+shell {
+  answer connections of SystemListener $listener in Site $site telling (Queue of (PagesNews of (Type $event))) $news keeping pages NaturalNumber $grace milliseconds visiting (Block [$input Address, $result event?]) $visit showing (ShellBlock [$input NewPage, $result (Queue of Telling)]) $show
+} Nothing {
+  next connection of listener; match [
+    $failed {
+      print (system warning _).
+      wait 1000 milliseconds.
+    },
+    $succeeded {
+      _ → connection.
+      async {
+        try {
+          try {
+            answer connection in site telling news keeping pages grace milliseconds visiting visit showing show
+          } catch {print (warning (_ $message))}
+        } finally {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
+      }.
+    }
+  ].
+  answer connections of listener in site telling news keeping pages grace milliseconds visiting visit showing show.
+}.
+
+# The place for the files that arrive, once its folder is there.
+input {place for Uploads? $uploads} (Validated of (Uploads?)) {
+  uploads match [$none {no place}, $some {made folder (_ $folder); uploads once _}]
+}.
+
+core {no place} (Validated of (Uploads?)) {(Validated of (Uploads?)) [$valid (nothing)]}.
+
+core {Uploads? $uploads once (Validated of FilePath) $folder} (Validated of (Uploads?)) {
+  folder match [
+    $invalid {(Validated of (Uploads?)) [$invalid _]},
+    $valid {(Validated of (Uploads?)) [$valid uploads]}
+  ]
+}.
+
+# Does what `serve _` says, and forgets a page when nobody comes back to it for some milliseconds.
+shell {
+  serve U8String $title in U8String $language with (List of Url) $styles and FilePath? $folder and Uploads? $uploads at (port number) $sitePort published at Url? $published keeping pages NaturalNumber $grace milliseconds from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change visiting (Block [$input Address, $result event?]) $visit
+} Nothing {
+  public address published → address.
+  place for uploads; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      _ → place.
+      new secret; match [
+        $invalid {throw (message of _)},
+        $valid {
+          _ → key.
+          listen at "127.0.0.1" port sitePort; match [
+            $failed {throw (message of _)},
+            $succeeded {
+              _ → listener.
+              listening port of listener; match [
+                $invalid {throw (message of _)},
+                $valid {
+                  site title in language with styles and folder and place at _ with key published at address → site.
+                  queue (PagesNews of event) → news.
+                  async {hear news for (no pages for event) with files in place}.
+                  print (greeting of site).
+                  answer connections of listener in site telling news keeping pages grace milliseconds visiting visit showing {
+                    _ → opened.
+                    queue Telling → outbox.
+                    show opened from start telling news and outbox showing view visiting visit answering change.
+                    outbox
+                  }.
                 }
               ]
             }
@@ -509,58 +546,21 @@ shell {
   ]
 }.
 
-# Answers every connection that arrives, each one in an async block.
-shell {
-  answer connections of SystemListener $listener in Site $site telling (Queue of (PagesNews of (Type $event))) $news visiting (Block [$input Address, $result event?]) $visit showing (ShellBlock [$input NewPage, $result Nothing]) $show
-} Nothing {
-  next connection of listener; match [
-    $failed {throw (message of _)},
-    $succeeded {
-      _ → connection.
-      async {
-        try {
-          try {answer connection in site telling news visiting visit showing show} catch {print (line because (_ $message))}
-        } finally {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
-      }.
-      answer connections of listener in site telling news visiting visit showing show.
-    }
-  ]
-}.
+# The time that a page waits for its browser: a person can come back to it after using another program of a phone.
+core {time to come back} NaturalNumber {300000}.
 
-# Shows pages in the browsers of this computer until the program ends. `view` gives the page of a state, and `change` gives
-# the state after an event, and can have effects. The page can also use the style sheets of `styles` and the files of a
-# folder. The system chooses the port when it is 0.
+# Shows pages in browsers until the program ends. `view` gives the page of a state, and `change` gives the state after an
+# event, and can have effects. The system chooses the port when it is 0.
 #
 # With `visiting`, the page has something at more addresses than `/`. The block gives the event for an address, or nothing
 # when there is nothing there: for the one where the page opens, and for the ones of the links to this site and of the
 # history of the browser, which do not load the page again. `go to _ in _` goes to another address. The title of the tab
 # is the first `h1` of the page and `title`.
+#
+# The page can also use the style sheets of `styles` and the files of a folder, and `with files _` takes files from the
+# person when there is a place for them: `with uploads (at most 20_000_000 bytes in (FilePath of "uploads"))`.
 shell {
-  serve U8String $title at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change (visiting (Block [$input Address, $result event?]) $visit or {nothing}) (with styles (List of Url) $styles or []) (with files in FilePath? $folder or nothing) (in U8String $language or "en")
+  serve U8String $title at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change (visiting (Block [$input Address, $result event?]) $visit or {nothing}) (with styles (List of Url) $styles or []) (with files in FilePath? $folder or nothing) (with uploads Uploads? $uploads or nothing) (published at Url? $published or nothing) (in U8String $language or "en")
 } Nothing {
-  new secret; match [
-    $invalid {throw (message of _)},
-    $valid {
-      _ → key.
-      listen at "127.0.0.1" port sitePort; match [
-        $failed {throw (message of _)},
-        $succeeded {
-          _ → listener.
-          listening port of listener; match [
-            $invalid {throw (message of _)},
-            $valid {
-              site title in language with styles and folder at _ with key → site.
-              queue (PagesNews of event) → news.
-              async {hear news for (no pages for event)}.
-              print (address of site).
-              answer connections of listener in site telling news visiting visit showing {
-                _ → opened.
-                show page in (opened $connection) at (opened $address) from start telling news showing view visiting visit answering change
-              }.
-            }
-          ]
-        }
-      ]
-    }
-  ]
+  serve title in language with styles and folder and uploads at sitePort published at published keeping pages (time to come back) milliseconds from start showing view answering change visiting visit
 }.

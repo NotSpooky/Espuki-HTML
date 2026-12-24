@@ -9,19 +9,19 @@ Struct [$x Float64, $y Integer] → Point.
 
 Sum [$round NaturalNumber, $plain Nothing] → Form.
 
-Struct [
-  $name U8String,
-  $points (List of Point),
-  $note U8String?,
-  $visible Boolean
-] → Place.
+Struct [$name U8String, $points (List of Point), $note U8String?, $visible Boolean] → Place.
 
 core {read Type $wanted from U8String $written} wanted? {
   (json value of written) match [$invalid {nothing}, $valid {value of wanted in _}]
 }.
 
 core {place named U8String $name} Place {
-  Place [$name name, $points [Point [$x 1.5, $y -2], Point [$x 0.0, $y 7]], $note (nothing), $visible (true)]
+  Place [
+    $name name,
+    $points [Point [$x 1.5, $y -2], Point [$x 0.0, $y 7]],
+    $note (nothing),
+    $visible (true)
+  ]
 }.
 
 # What each check says, and whether it holds.
@@ -37,6 +37,14 @@ core {cases for U8String $name} (List of Case) {
     Case [
       $should "write a variant without a value as its name and another one as an object",
       $holds (((json from [Form [$round (length of name)], Form [$plain (nothing)]]) $text) equals (["[{\"round\":", U8String of (length of name), "},\"plain\"]"] separated by ""))
+    ],
+    Case [
+      $should "read back the variants that it writes",
+      $holds ((read (List of Form) from ((json from [Form [$round (length of name)], Form [$plain (nothing)]]) $text)) equals (((List of Form)?) [$some [Form [$round (length of name)], Form [$plain (nothing)]]]))
+    ],
+    Case [
+      $should "give nothing for a variant that the sum does not have, or for two of them",
+      $holds (not ((((read Form from "\"square\"") is there) or ((read Form from "{\"round\":\"1\"}") is there)) or ((read Form from "{\"round\":1,\"plain\":null}") is there)))
     ],
     Case [
       $should "let only an optional field be missing",
@@ -64,7 +72,10 @@ core {failures for U8String $name} U8String {
 }.
 
 core {report of U8String $failures} TerminalText {
-  (failures equals "") match [$true {TerminalText of "Values go to JSON and back."}, $false {TerminalText of failures}]
+  (failures equals "") match [
+    $true {TerminalText of "Values go to JSON and back."},
+    $false {TerminalText of failures}
+  ]
 }.
 
 core {U8String $failures are none} Boolean {failures equals ""}.

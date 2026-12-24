@@ -44,7 +44,7 @@ class Text extends Node {
 class Element extends Node {
   attributes = new Map();
 
-  style = { cssText: '' };
+  style = { cssText: '', setProperty(name, value) { this[name] = value; }, removeProperty(name) { delete this[name]; } };
 
   #heard = [];
 

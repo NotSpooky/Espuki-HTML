@@ -1,0 +1,148 @@
+# Photos that a person sends, with a drawing of their sizes: files that arrive, and a part that a JavaScript module draws
+# (`examples/files/sizes.js`). Run it from the folder of the library: `espuki run examples/photos.espuki`.
+#
+# The files that arrive are only for one page, so the program keeps the photos in the folder that the page shows.
+import "../files.espuki".
+
+import "../html.espuki".
+
+import "../server.espuki".
+
+import "../widgets.espuki".
+
+import "streams" only [{message of _}].
+
+# A photo in the folder of the page: the name that the person sees, its address and its bytes.
+Struct [$name U8String, $address Url, $size NaturalNumber] → Photo.
+
+Struct [$photos (List of Photo), $problems (List of U8String), $chosen NaturalNumber?] → Photos.
+
+Sum [$arrived (List of ChosenFile), $pressed NaturalNumber] → PhotosEvent.
+
+# The end of the name of a photo for its type. The page takes no other types: a drawing of SVG can have code.
+core {photo types} (Map [$key U8String, $value U8String]) {
+  (Map [$key U8String, $value U8String]) of [
+    [$key "image/avif", $value "avif"],
+    [$key "image/gif", $value "gif"],
+    [$key "image/jpeg", $value "jpg"],
+    [$key "image/png", $value "png"],
+    [$key "image/webp", $value "webp"]
+  ]
+}.
+
+core {photo item Photo $photo at NaturalNumber $place in Photos $state} (Item of PhotosEvent) {
+  (state $chosen) equals ((NaturalNumber?) [$some place]) → isChosen.
+  $li [$key (U8String of (photo $address)), $class ["photo", "chosen" when isChosen]] [
+    $img [$src (photo $address), $alt (photo $name)] [],
+    $p [] ([photo $name, U8String of (photo $size), "bytes"] separated by " ")
+  ]
+}.
+
+core {photos page Photos $state} (Html of PhotosEvent) {
+  state $photos → photos.
+  $main [] [
+    $h1 [] "Photos",
+    $label [$class "place", $ondrop (with files {PhotosEvent [$arrived _]})] [
+      text "Choose some photos or leave them here",
+      $input [
+        $type "file",
+        $multiple (true),
+        $accept "image/*",
+        $onchange (with files {PhotosEvent [$arrived _]})
+      ] []
+    ],
+    group of ((state $problems) map {$p [$role "alert"] _}),
+    (widget (url "/sizes.js") showing (photos map {_ $size}) sending NaturalNumber as {PhotosEvent [$pressed _]}) when ((length of photos) greater than 0),
+    $ul [$class "photos"] ((photos numbered) map {photo item (_ $item) at (_ $index) in state})
+  ]
+}.
+
+# --- What arrives ---
+
+# A photo that arrived and where to keep it, or why the page does not take the file.
+Sum [
+  $good (Struct [$file UploadedFile, $photo Photo, $place FilePath]),
+  $bad U8String
+] → Arrived.
+
+core {arrived ChosenFile $chosen} Arrived {
+  chosen match [
+    $refused {
+      _ → refused.
+      (refused $problem) match [$large {"is too large."}, $failed {"did not arrive."}] → problem.
+      Arrived [$bad ([refused $name, problem] separated by " ")]
+    },
+    $arrived {
+      _ → file.
+      ((photo types) at (file $type)) match [
+        $none {Arrived [$bad ([file $name, "is not a photo."] separated by " ")]},
+        $some {
+          _ → ending.
+          # The name that the server gave, since the one of the person can be the path of another file.
+          (U8String of (file $path)) split by "/" → parts.
+          [(last of parts)!, ending] separated by "." → name.
+          Arrived [
+            $good [
+              $file file,
+              $photo (Photo [
+                $name (file $name),
+                $address (url from ("/photos/" joined with name))!,
+                $size (file $size)
+              ]),
+              $place (FilePath of ("examples/files/photos/" joined with name))
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+core {Photos $state with Photo $photo} Photos {state with [$photos ((state $photos) followed by [photo])]}.
+
+core {Photos $state with problem U8String $problem} Photos {state with [$problems ((state $problems) followed by [problem])]}.
+
+core {Photos $state without problems} Photos {state with [$problems []]}.
+
+core {Photos $state choosing NaturalNumber $place} Photos {state with [$chosen place]}.
+
+core {rest of (List of ChosenFile) $files} (List of ChosenFile) {files without first 1}.
+
+# Keeps the photos of some files, and gives the state with them.
+shell {Photos $state after keeping (List of ChosenFile) $files} Photos {
+  first of files; match [
+    $none {state},
+    $some {
+      (arrived _) match [
+        $bad {state with problem _},
+        $good {
+          _ → good.
+          (keep (good $file) at (good $place)) match [
+            $failed {state with problem (message of _)},
+            $succeeded {state with (good $photo)}
+          ]
+        }
+      ] → next.
+      next after keeping (rest of files)
+    }
+  ]
+}.
+
+shell {Photos $state then PhotosEvent $event} Photos {
+  event match [
+    $arrived {(state without problems) after keeping _},
+    $pressed {state choosing _}
+  ]
+}.
+
+core {no photos} Photos {Photos [$photos [], $problems [], $chosen (nothing)]}.
+
+shell {main} Nothing {
+  # The photos of the last times stay there.
+  made folder (FilePath of "examples/files/photos"); match [
+    $invalid {throw (_ $message)},
+    $valid {
+      serve "Photos" at 4301 from (no photos) showing {photos page _} answering {(_ $state) then (_ $event)} with styles [url "/photos.css"] with files in (FilePath of "examples/files") with uploads (at most 50000000 bytes in (FilePath of "examples/uploads"))
+    }
+  ]
+}.

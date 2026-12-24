@@ -14,7 +14,7 @@ const lines = execFileSync(program, [start], { encoding: 'utf8', maxBuffer: 1e9 
 function drawn(...versions) {
   const root = openDocument();
   const page = openPage(root, () => {});
-  versions.forEach((children, version) => page.receive({ version, answered: 0, ...(children && { children }) }));
+  versions.forEach((children, place) => page.receive({ version: place + 1, answered: 0, ...(children && { children }) }));
   return seen(root);
 }
 

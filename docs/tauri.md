@@ -26,6 +26,7 @@ import "html.espuki".
 import "json" only [{json null}].
 import "pages.espuki" only [
   BrowserMessage, {News of _}, {browser message in _}, {browser news for _ with _}, {empty screen for _}, {last news for _},
+  {page hearing _ for visitor _},
   {keep page _ of _ seen until _ hearing _ showing _ visiting _ changing _ telling _}
 ].
 import "tauri.espuki".
@@ -43,7 +44,7 @@ core {message in TauriRequest $request} (Validated of BrowserMessage) {
 }.
 
 shell {show page hearing (Queue of (News of CounterEvent)) $news} Nothing {
-  keep page (empty screen for CounterEvent) of (Integer of 0) seen until 0 hearing news showing {counter _} visiting {nothing}
+  keep page (empty screen for CounterEvent) of (Integer of 0) seen until 0 hearing (page hearing news for visitor "") showing {counter _} visiting {nothing}
     changing {(_ $state) after (_ $event)} telling {print (tauri event "page" with _)}
 }.
 
@@ -86,3 +87,6 @@ shell {main} Nothing {
   hear window for news.
 }.
 ```
+
+The widgets of [Packages of JavaScript](packages.md) work in the window too. A field for files does not, because
+there is no server to take them: use the dialog of the app, which gives the path of a file.

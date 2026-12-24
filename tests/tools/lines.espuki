@@ -9,6 +9,7 @@ import "../../pages.espuki" only [
   {browser news for _ with _},
   {empty screen for _},
   {last news for _},
+  {page hearing _ for visitor _},
   {
     keep page _ of _ seen until _ hearing _ showing _ visiting _ changing _ telling _
   },
@@ -164,7 +165,7 @@ shell {hear browser for (Queue of (News of TaskEvent)) $news} Nothing {
 shell {main} Nothing {
   queue (News of TaskEvent) → news.
   async {hear browser for news}.
-  keep page (empty screen for TaskEvent) of (first tasks) seen until 0 hearing news showing {tasks page _} visiting {nothing} changing {
+  keep page (empty screen for TaskEvent) of (first tasks) seen until 0 hearing (page hearing news for visitor "") showing {tasks page _} visiting {nothing} changing {
     _ → turn.
     (asks for more (turn $event)) match [
       $true {

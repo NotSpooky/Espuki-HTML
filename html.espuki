@@ -17,6 +17,8 @@ import "elements.espuki" only [
   {_ is there}
 ].
 
+import "files.espuki" only [ChosenFile].
+
 import "json" only [Json].
 
 import "types".
@@ -444,7 +446,10 @@ core {(Block [$input (Type $read), $result (Type $event)]) $give for Reading $re
   {
     _ match {
       _ → detail.
-      ((detail $type) equals read) match [$true {(event?) [$some (give of (detail $value))]}, $false {(event?) of (nothing)}]
+      ((detail $type) equals read) match [
+        $true {(event?) [$some (give of (detail $value))]},
+        $false {(event?) of (nothing)}
+      ]
     }
   } → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads reads, $sends sends]
@@ -461,6 +466,10 @@ core {with key (Block [$input Key, $result (Type $event)]) $give} (Handler of ev
 
 # Sends an event with the place of the pointer.
 core {with pointer (Block [$input Pointer, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$pointer (nothing)])}.
+
+# Sends an event with the files that the person chose in a field, as `$onchange (with files {TodoEvent [$chose _]})`, or left on
+# an element, with `$ondrop`. The files arrive before the event does (`files.espuki`).
+core {with files (Block [$input (List of ChosenFile), $result (Type $event)]) $give} (Handler of event) {give for (Reading [$files (nothing)])}.
 
 # Sends an event only for the key with a name, as `$onkeydown ((TodoEvent [$added (nothing)]) on key "Enter")`. The
 # browser does nothing else with that key.
@@ -506,7 +515,9 @@ Sum [
   # Where the pointer is.
   $pointer Nothing,
   # What the module of a widget sends.
-  $value Nothing
+  $value Nothing,
+  # The files that the person chose or left there.
+  $files Nothing
 ] → Reading.
 
 # A key of the keyboard: its name, as `Enter` or `a`, and the ones that were down with it.
@@ -516,7 +527,15 @@ Struct [$name U8String, $alt Boolean, $control Boolean, $meta Boolean, $shift Bo
 Struct [$x Float64, $y Float64, $windowX Float64, $windowY Float64, $button Integer] → Pointer.
 
 # What a browser says about an event.
-Sum [$nothing Nothing, $text U8String, $checked Boolean, $key Key, $pointer Pointer, $value Json] → EventDetail.
+Sum [
+  $nothing Nothing,
+  $text U8String,
+  $checked Boolean,
+  $key Key,
+  $pointer Pointer,
+  $value Json,
+  $files (List of ChosenFile)
+] → EventDetail.
 
 # An event that an element answers to, as `click`.
 Struct [$event U8String, $reads Reading] → Listener.

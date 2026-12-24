@@ -1,0 +1,129 @@
+# A site for the internet with files, which `tests/internet.mjs` uses. Its arguments are the address where it is published,
+# the folder for the files that arrive and the folder for the ones that it keeps. It forgets a page after some seconds
+# without a browser.
+import "../../files.espuki".
+
+import "../../html.espuki".
+
+import "../../pages.espuki" only [{Turn of _ and _}].
+
+import "../../server.espuki" only [
+  {
+    serve _ in _ with _ and _ and _ at _ published at _ keeping pages _ milliseconds from _ showing _ answering _ visiting _
+  }
+].
+
+Struct [
+  $presses NaturalNumber,
+  $files (List of ChosenFile),
+  $visitor U8String,
+  $note U8String
+] → Album.
+
+Sum [
+  $opened Nothing,
+  $pressed Nothing,
+  $chose (List of ChosenFile),
+  $kept Nothing,
+  $typed U8String
+] → AlbumEvent.
+
+core {described ChosenFile $file} U8String {
+  file match [
+    $arrived {[_ $name, _ $type, U8String of (_ $size)] separated by " "},
+    $refused {
+      _ → refused.
+      [
+        refused $name,
+        (refused $problem) match [$large {"is too large"}, $failed {"failed"}]
+      ] separated by " "
+    }
+  ]
+}.
+
+core {album page Album $state} (Html of AlbumEvent) {
+  $main [] [
+    $h1 [] "Album",
+    $button [$onclick (AlbumEvent [$pressed (nothing)])] (U8String of (state $presses)),
+    $input [
+      $type "file",
+      $multiple (true),
+      $ariaLabel "Photos",
+      $onchange (with files {AlbumEvent [$chose _]})
+    ] [],
+    $div [$class "place", $ondrop (with files {AlbumEvent [$chose _]})] "Leave them here",
+    $textarea [
+      $ariaLabel "Note",
+      $value (state $note),
+      $oninput (with text {AlbumEvent [$typed _]})
+    ] [],
+    $ul [] ((state $files) map {$li [] (described _)}),
+    $button [$onclick (AlbumEvent [$kept (nothing)])] "Keep",
+    $p [] (state $visitor)
+  ]
+}.
+
+core {(Turn of Album and AlbumEvent) $turn done} Album {
+  turn $state → state.
+  (turn $event) match [
+    $opened {state with [$visitor ((turn $page) $visitor)]},
+    $pressed {state with [$presses ((state $presses) plus 1)!]},
+    $chose {state with [$files _]},
+    $kept {state},
+    $typed {state with [$note _]}
+  ]
+}.
+
+core {first album} Album {Album [$presses 0, $files [], $visitor "", $note ""]}.
+
+core {asks to keep AlbumEvent $event} Boolean {event equals (AlbumEvent [$kept (nothing)])}.
+
+core {first file of Album $state} UploadedFile? {first of (arrived files in (state $files))}.
+
+core {place in FilePath $folder} FilePath {FilePath of ([U8String of folder, "first"] separated by "/")}.
+
+core {problem SystemError $problem} TerminalText {TerminalText of (problem $message)}.
+
+shell {
+  keep the first file of (Turn of Album and AlbumEvent) $turn in FilePath $folder
+} Nothing {
+  (asks to keep (turn $event)) match [
+    $false {nothing},
+    $true {
+      (first file of (turn $state)) match [
+        $none {nothing},
+        $some {
+          (keep _ at (place in folder)) match [$failed {print (problem _)}, $succeeded {nothing}]
+        }
+      ]
+    }
+  ]
+}.
+
+Struct [$published Url?, $uploads Uploads, $kept FilePath] → Settings.
+
+core {settings in (List of U8String) $arguments} (Validated of Settings) {
+  (Validated of Settings) [
+    $valid (Settings [
+      $published (url from (arguments at 0)),
+      $uploads (at most 3000 bytes in (FilePath of (arguments at 1))),
+      $kept (FilePath of (arguments at 2))
+    ])
+  ]
+}.
+
+input {given settings} (Validated of Settings) {program arguments; settings in _}.
+
+shell {main} Nothing {
+  given settings; match [
+    $invalid {throw (_ $message)},
+    $valid {
+      _ → settings.
+      serve "Album" in "en" with [] and (nothing) and (settings $uploads) at 0 published at (settings $published) keeping pages 2500 milliseconds from (first album) showing {album page _} answering {
+        _ → turn.
+        keep the first file of turn in (settings $kept).
+        turn done
+      } visiting {(AlbumEvent?) [$some (AlbumEvent [$opened (nothing)])]}
+    }
+  ]
+}.

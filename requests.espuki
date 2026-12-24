@@ -1,27 +1,32 @@
 # The part of HTTP/1.1 that `server.espuki` needs: a request in each connection, and its answer.
 import "algorithms" only [{position of _ in _}].
 
+import "elements.espuki" only [{_ is there}].
+
 import "streams" only [{byte}, {byte list}, {text from _}, {utf8 bytes of _}].
 
-# A request: its method, its path without the part after `?`, that part, its headers with their names in lowercase, and
-# its body.
+# A request before its body: its method, its path without the part after `?`, that part, its headers with their names in
+# lowercase, and how many bytes its body has.
 Struct [
   $method U8String,
   $path U8String,
   $query U8String,
   $headers (Map [$key U8String, $value U8String]),
-  $body (byte list)
+  $size NaturalNumber
 ] → HttpRequest.
 
 # An answer. The browser never keeps it.
 Struct [$status U8String, $headers (List of U8String), $body (byte list)] → HttpAnswer.
 
-# How much of a request arrived: a part of it, all of it, or something that is not one.
-Sum [$partial Nothing, $complete HttpRequest, $refused HttpAnswer] → HttpReading.
+# What arrived of a request: a part of its headers, the whole request before its body with the first bytes of the body, or
+# something that is not a request.
+Sum [
+  $partial Nothing,
+  $complete (Struct [$request HttpRequest, $body (byte list)]),
+  $refused HttpAnswer
+] → HttpReading.
 
 core {header limit} NaturalNumber {65536}.
-
-core {body limit} NaturalNumber {1048576}.
 
 core {
   answer U8String $status with U8String $text as U8String $type and headers (List of U8String) $headers
@@ -100,8 +105,8 @@ core {header in U8String $line} Header? {
   ]
 }.
 
-# The request in the text before its body, whose bytes are the ones that arrived after that text.
-core {request in U8String $start with body (byte list) $body} HttpReading {
+# The request in the text before its body, with the bytes that arrived after that text.
+core {request in U8String $start and then (byte list) $body} HttpReading {
   start split by "\r\n" → lines.
   (lines at 0) split by " " → words.
   (lines without first 1) map {header in _} → headers.
@@ -115,26 +120,24 @@ core {request in U8String $start with body (byte list) $body} HttpReading {
         (step $accumulated) with (header $name) as (header $value)
       } → known.
       (words at 1) split by "?" → address.
-      HttpRequest [
-        $method (words at 0),
-        $path (address at 0),
-        $query ((address without first 1) separated by "?"),
-        $headers known,
-        $body body
-      ] → request.
+      ((known at "content-length") match [$none {(NaturalNumber?) [$some 0]}, $some {NaturalNumber from _}]) → (NaturalNumber?) size.
       # The library takes the bodies with a length, which are the ones that browsers send.
-      ((known at "content-length") match [$none {(NaturalNumber?) [$some 0]}, $some {NaturalNumber from _}]) match [
-        $none {refused "400 Bad Request" because "The length of the body is not a number."},
-        $some {
-          _ → size.
-          (size greater than (body limit)) match [
-            $true {refused "413 Content Too Large" because "The body is too long."},
-            $false {
-              ((length of body) less than size) match [
-                $true {HttpReading [$partial (nothing)]},
-                $false {HttpReading [$complete (request with [$body (first size of body)])]}
-              ]
-            }
+      ((size is there) and (not ((known at "transfer-encoding") is there))) match [
+        $false {
+          refused "411 Length Required" because "The request does not say the length of its body."
+        },
+        $true {
+          HttpReading [
+            $complete [
+              $request (HttpRequest [
+                $method (words at 0),
+                $path (address at 0),
+                $query ((address without first 1) separated by "?"),
+                $headers known,
+                $size size!
+              ]),
+              $body body
+            ]
           ]
         }
       ]
@@ -157,7 +160,7 @@ core {request in (byte list) $arrived} HttpReading {
       _ → end.
       (text from (first end of arrived)) match [
         $none {refused "400 Bad Request" because "The headers are not a text."},
-        $some {request in _ with body (arrived without first (end plus 4)!)}
+        $some {request in _ and then (arrived without first (end plus 4)!)}
       ]
     }
   ]

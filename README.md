@@ -35,7 +35,7 @@ Save it in this folder and run it with `espuki run counter.espuki`. It prints th
 A file that only uses some names can say so: `import "html.espuki" only [{_ _ _}, {Html of _}].` has the elements, whose
 function is `{_ _ _}`, and the type of the parts.
 
-The library needs the `espuki` compiler of the commit 19dc957 or a newer one.
+The library needs the `espuki` compiler of the commit c1961c5 or a newer one.
 
 If you know Svelte, read [the guide for Svelte](docs/from-svelte.md).
 
@@ -125,6 +125,44 @@ core {name field U8String $name} (Html of NameEvent) {
 - The browser does nothing else with a link that has `$onclick`, or with a key that `on key` names.
 - Give `$key` to the items of a list that can move or go away. Then each one keeps its element, its focus and its scroll.
 
+## Files
+
+`with files` gives the program the files that a person chooses, and `$ondrop` and `$onpaste` take the ones that they leave
+or paste on any element. The files arrive at a folder of the server before the event does:
+
+```espuki
+import "files.espuki".
+
+Sum [$chose (List of ChosenFile)] → PhotosEvent.
+
+core {photos field} (Html of PhotosEvent) {
+  $label [$class "photos", $ondrop (with files {PhotosEvent [$chose _]})] [
+    text "Choose photos or leave them here",
+    $input [$type "file", $multiple (true), $accept "image/*", $onchange (with files {PhotosEvent [$chose _]})] []
+  ]
+}.
+
+core {line for ChosenFile $file} U8String {
+  file match [
+    $arrived {[_ $name, U8String of (_ $size), "bytes"] separated by " "},
+    $refused {
+      _ → refused.
+      (refused $problem) match [$large {"is too large."}, $failed {"did not arrive."}] → problem.
+      [refused $name, problem] separated by " "
+    }
+  ]
+}.
+```
+
+- `serve` needs a place for the files: `with uploads (at most 20_000_000 bytes in (FilePath of "uploads"))`. The number is
+  for all the files of one page together.
+- The server deletes the files of a page when the page ends. `keep file at place` keeps one, and never replaces
+  another file. The place has to be on the same disk as the folder.
+- The browser says the name and the type of a file, so they can be false. Do not make a path with them. Choose the
+  extension from the types that you expect, as `examples/photos.espuki` does.
+- While the files travel, the element has the attribute `data-uploading`, and its CSS variable `--uploaded` goes from 0 to
+  1.
+
 ## Components inside components
 
 A component is a core function that gives a part. When its events have another type, `as` turns them into the ones of the
@@ -188,8 +226,20 @@ core {event at Address $address} CounterEvent? {
 `serve` also takes `with styles [url "/app.css"]`, `with files in (FilePath of "files")` for the files that the page can
 use, and `in "es"` for the language of the page.
 
-The server is for programs that a person opens on their own computer. It only listens at 127.0.0.1, and the address that
-it prints has a key, so other computers, other users and other pages of the browser cannot use it.
+## Who can open the pages
+
+The pages are for the person of the computer: the program only listens at 127.0.0.1, and the address that it prints has a
+key, so other computers, other users and other pages of the browser cannot use it.
+
+With `published at (url "https://tasks.example.com")`, they are for everybody, through a proxy with HTTPS.
+[A site on the internet](docs/internet.md) has the configuration of the proxy, how to know who the visitor is, and what
+happens when a connection fails.
+
+## Packages of JavaScript
+
+`widget (url "/map.js") showing places` is a part that a JavaScript module draws, such as a map or a chart of a package of
+npm. The compiler checks the values that go to the module and the ones that come back.
+[Packages of JavaScript](docs/packages.md) shows how to write a module.
 
 ## HTML without a server
 
@@ -202,15 +252,15 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 
 ## What it does not have
 
-- Every event goes to the program and back, so it does not suit animations or drawing with the pointer. Use the
-  transitions of CSS for those.
-- The state of a tab ends when its connection does. Keep what has to last in a file or a database.
-- A browser opens six connections at most to one program, and each tab keeps one open. The page stops answering in the
-  sixth tab.
-- A field for files only gives the name of the file.
-- Components cannot run JavaScript or use packages of npm.
+- Every event goes to the program and back. Use the transitions of CSS for animations, and a widget to draw with the
+  pointer.
+- The state of a page ends 5 minutes after its browser leaves, or with the program. Keep what has to last in a file or a
+  database.
+- On your own computer, a browser opens six connections at most to one program, and each tab keeps one open. The page stops
+  answering in the sixth tab. Through the proxy, the tabs share one connection.
+- The first HTML of a page is empty until its JavaScript runs.
 
-## Files
+## Files of the library
 
 | File | What it has |
 | --- | --- |
@@ -220,13 +270,18 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 | `changes.espuki` | the changes between two versions of a page |
 | `pages.espuki` | the messages between a page and its program, and `keep page`, `send` and `go to` |
 | `addresses.espuki` | how to read and write the addresses of a site |
+| `files.espuki` | the files that a person sends, and `keep` |
+| `widgets.espuki` | `widget`, for the parts that a JavaScript module draws |
+| `values.espuki` | the values of any type as JSON, and back |
 | `requests.espuki` | the part of HTTP that the server needs |
-| `server.espuki` | `serve`, which shows pages in the browsers of this computer |
+| `routes.espuki` | what each request asks for, and who can ask for it |
+| `sessions.espuki` | the pages that are open, with their connections and their files |
+| `server.espuki` | `serve`, which shows pages in browsers |
 | `client.js` | the side of the browser, and `client.espuki` has it as a text |
 
 To add an element or an attribute, change its rule in `elements.espuki`. After a change in `client.js`, run
 `node tests/tools/embed.mjs`. Whoever changes a message changes both sides, which have the tag
 `@contract page-messages`.
 
-`tests/run.sh path/to/espuki` runs every check in a few seconds. It needs Node.js 22 or newer. The tests use a small copy
+`tests/run.sh path/to/espuki` runs every check in a few seconds. It needs Node.js 24 or newer and OpenSSL 3.5 or newer. The tests use a small copy
 of the DOM in `tests/tools/dom.mjs`.

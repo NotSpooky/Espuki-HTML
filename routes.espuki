@@ -1,0 +1,364 @@
+# What each request asks a site for (`server.espuki`), before its body arrives.
+import "addresses.espuki" only [Address, {address in _}, {values in _}].
+
+import "client.espuki".
+
+import "elements.espuki" only [{_ is there}].
+
+import "encodings" only [{hexadecimal text of _}].
+
+import "files.espuki" only [Uploads].
+
+import "hashes" only [{code _ matches _}, {sha256 of _}].
+
+import "html.espuki".
+
+import "requests.espuki" only [
+  HttpAnswer,
+  HttpRequest,
+  {answer _ with _ as _ and headers _},
+  {cookie _ of _},
+  {refusal _ because _}
+].
+
+import "streams" only [{port number}, {utf8 bytes of _}].
+
+import "writing.espuki" only [{page _ in _ showing _ with styles _ with scripts _}].
+
+# What a program shows, and what a browser needs to see it. `published` is the address of the site on the internet. A site
+# without one is only for the person who has its key.
+Struct [
+  $title U8String,
+  $language U8String,
+  $styles (List of Url),
+  $files FilePath?,
+  $uploads Uploads?,
+  $port (port number),
+  $key U8String,
+  $published Url?
+] → Site.
+
+core {
+  site U8String $title in U8String $language with (List of Url) $styles and FilePath? $files and Uploads? $uploads at (port number) $sitePort with U8String $key published at Url? $published
+} Site {
+  Site [
+    $title title,
+    $language language,
+    $styles styles,
+    $files files,
+    $uploads uploads,
+    $port sitePort,
+    $key key,
+    $published published
+  ]
+}.
+
+# The address that browsers have for the pages of a site, as they write it in the header `origin`.
+core {origin of Site $site} U8String {(site $published) match [$none {local origin of site}, $some {U8String of _}]}.
+
+core {local origin of Site $site} U8String {"http://127.0.0.1:" joined with (U8String of (Integer of (site $port)))}.
+
+# The address of a site on the internet, which a proxy serves with HTTPS.
+core {public address Url? $address} Url? {
+  assert (address match [$none {true}, $some {_ is an origin}]) because "The address where a site is published starts with `https://` and has only a host after it, such as `https://tasks.example.com`.".
+  address
+}.
+
+core {Url $address is an origin} Boolean {
+  (U8String of address) split by "/" → parts.
+  (((length of parts) equals 3) and ((parts at 0) equals "https:")) and (((parts at 1) equals "") and (not ((parts at 2) equals "")))
+}.
+
+core {greeting of Site $site} TerminalText {
+  (site $published) match [
+    $none {["Open ", local origin of site, "/?key=", site $key]},
+    $some {
+      [
+        "The proxy of ",
+        U8String of _,
+        " sends its requests to ",
+        local origin of site
+      ]
+    }
+  ] → words.
+  TerminalText of (words separated by "")
+}.
+
+# The person who uses a browser: a text that the program can keep, and the cookie that proves it, when the browser does
+# not have one. Nobody can get the cookie from the text.
+Struct [$name U8String, $cookie U8String?] → Visitor.
+
+# What a request asks for. The pages have a name made of the one of the page and the visitor, so a page is only
+# for its visitor.
+Sum [
+  $answer HttpAnswer,
+  # The changes of a page from now on: of one that the browser had, with the version that it shows, or of a new one, which
+  # starts at an address.
+  $changes (Struct [$session U8String, $version NaturalNumber, $address Address, $visitor U8String]),
+  # What the browser says about a page, in the body.
+  $said (Struct [$session U8String, $visitor U8String]),
+  # A file for a page, in the body.
+  $upload (Struct [$session U8String, $visitor U8String, $uploads Uploads]),
+  $file (Struct [$path FilePath, $type U8String])
+] → Route.
+
+# The browser sends the cookies of a computer to all of its ports, so their names have the port. On the internet, the
+# start of the name makes the browser refuse a cookie that another site of the same domain wrote.
+core {cookie name U8String $name of Site $site} U8String {
+  ((site $published) is there) match [
+    $true {"__Host-espuki-" joined with name},
+    $false {["espuki", name, U8String of (Integer of (site $port))] separated by "-"}
+  ]
+}.
+
+core {
+  cookie U8String $name with U8String $value for Site $site lasting U8String $time
+} U8String {
+  ((site $published) is there) match [$true {"; Secure"}, $false {""}] → secure.
+  [
+    "set-cookie: ",
+    cookie name name of site,
+    "=",
+    value,
+    "; HttpOnly; SameSite=Lax; Path=/",
+    secure,
+    time
+  ] separated by ""
+}.
+
+# The visitor who sends a request, who gets a new cookie from a secret when there is none.
+core {visitor of HttpRequest $request in Site $site or U8String $secret} Visitor {
+  cookie (cookie name "visitor" of site) of request → known.
+  known match [$none {secret}, $some {_}] → proof.
+  Visitor [
+    $name (hexadecimal text of (sha256 of (utf8 bytes of proof))),
+    # 400 days, which is the most that browsers take.
+    $cookie (known match [
+      $some {nothing},
+      $none {
+        (U8String?) [$some (cookie "visitor" with secret for site lasting "; Max-Age=34560000")]
+      }
+    ])
+  ]
+}.
+
+# The page before its first version, which `client.js` fills.
+core {document of Site $site for Visitor $visitor} HttpAnswer {
+  (site $uploads) match [$none {nothing}, $some {(NaturalNumber?) [$some (_ $limit)]}] → (NaturalNumber?) limit.
+  page (site $title) in (site $language) showing ($div [$id "espuki-page", $dataUploads limit] []) with styles (site $styles) with scripts [url "/client.js"] → document.
+  answer "200 OK" with (U8String of document) as "text/html" and headers ([
+    # Only the scripts of the site can run code in the page.
+    [
+      "content-security-policy: default-src 'self'",
+      "script-src 'self' 'wasm-unsafe-eval'",
+      "connect-src 'self' https: wss:",
+      "worker-src 'self' blob:",
+      "style-src 'self' https: 'unsafe-inline'",
+      "font-src 'self' https: data:",
+      "img-src 'self' https: data: blob:",
+      "media-src 'self' https: blob:",
+      "frame-src https:",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'self'",
+      "frame-ancestors 'none'"
+    ] separated by "; ",
+    "referrer-policy: no-referrer"
+  ] followed by ((visitor $cookie) match [$none {[]}, $some {[_]}]))
+}.
+
+# The type of a file for the end of its name.
+core {file types} (Map [$key U8String, $value U8String]) {
+  (Map [$key U8String, $value U8String]) of [
+    [$key "avif", $value "image/avif"],
+    [$key "css", $value "text/css; charset=utf-8"],
+    [$key "gif", $value "image/gif"],
+    [$key "ico", $value "image/x-icon"],
+    [$key "jpeg", $value "image/jpeg"],
+    [$key "jpg", $value "image/jpeg"],
+    [$key "js", $value "text/javascript; charset=utf-8"],
+    [$key "json", $value "application/json"],
+    [$key "mp3", $value "audio/mpeg"],
+    [$key "mp4", $value "video/mp4"],
+    [$key "pdf", $value "application/pdf"],
+    [$key "png", $value "image/png"],
+    [$key "svg", $value "image/svg+xml"],
+    [$key "ttf", $value "font/ttf"],
+    [$key "txt", $value "text/plain; charset=utf-8"],
+    [$key "webm", $value "video/webm"],
+    [$key "webp", $value "image/webp"],
+    [$key "woff", $value "font/woff"],
+    [$key "woff2", $value "font/woff2"]
+  ]
+}.
+
+# Whether a part of a path is the name of a file or a folder that the server shows. It never starts with a point, so no
+# path leaves the folder and nobody sees hidden files.
+core {U8String $part is a file name} Boolean {
+  (List of Char) of part → characters.
+  (List of Char) of "-_.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" → allowed.
+  (first of characters) match [$none {false}, $some {not (_ equals ".")}] → starts.
+  starts and (characters all {allowed contains _})
+}.
+
+core {nothing here} Route {
+  Route [$answer (refusal "404 Not Found" because "There is nothing at this address.")]
+}.
+
+# The type of the file that a path names, such as `/images/logo.png`, or none when it does not name one.
+core {file type of U8String $path} U8String? {
+  (file types) at ((path split by ".") at ((length of (path split by ".")) minus 1)!)
+}.
+
+# What there is at a path that is not one of the server: a file of the folder, or the page when it has something there.
+core {
+  place of HttpRequest $request in Site $site for Visitor $visitor visiting (Block [$input Address, $result (Type $event)?]) $visit
+} Route {
+  request $path → path.
+  (file type of path) match [
+    $none {
+      (address in ([path, request $query] separated by "?")) match [$none {nothing}, $some {visit of _}] → (event?) shown.
+      (shown is there) match [$true {Route [$answer (document of site for visitor)]}, $false {nothing here}]
+    },
+    $some {
+      _ → type.
+      (site $files) match [
+        $none {nothing here},
+        $some {
+          _ → folder.
+          (((path split by "/") without first 1) all {_ is a file name}) match [
+            $true {
+              Route [
+                $file [$path (FilePath of ((U8String of folder) joined with path)), $type type]
+              ]
+            },
+            $false {nothing here}
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# The changes for a page, as `/changes?at=%2Fdone&session=5f&version=3`. A new page has no session.
+core {changes for HttpRequest $request of Visitor $visitor} Route {
+  (values in (request $query)) match [$none {(Map [$key U8String, $value U8String]) of []}, $some {_}] → values.
+  (values at "at") match [$none {nothing}, $some {address in _}] → (Address?) address.
+  (values at "version") match [$none {nothing}, $some {NaturalNumber from _}] → (NaturalNumber?) version.
+  address match [
+    $none {
+      Route [
+        $answer (refusal "400 Bad Request" because "There is no address in the request for changes.")
+      ]
+    },
+    $some {
+      Route [
+        $changes [
+          $session ((values at "session") match [$none {""}, $some {_}]),
+          $version (version match [$none {0}, $some {_}]),
+          $address _,
+          $visitor (visitor $name)
+        ]
+      ]
+    }
+  ]
+}.
+
+# What a request asks for when it says something about a page: `/events/5f` or `/files/5f`.
+core {message in HttpRequest $request in Site $site for Visitor $visitor} Route {
+  (request $path) split by "/" → parts.
+  (((request $method) equals "POST") and (((length of parts) equals 3) and ((parts at 0) equals ""))) match [
+    $false {nothing here},
+    $true {
+      ((parts at 1) equals "events") match [
+        $true {Route [$said [$session (parts at 2), $visitor (visitor $name)]]},
+        $false {
+          (((parts at 1) equals "files") and ((site $uploads) is there)) match [
+            $true {
+              Route [
+                $upload [$session (parts at 2), $visitor (visitor $name), $uploads (site $uploads)!]
+              ]
+            },
+            $false {nothing here}
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# Whether a request can change something: the browser says which page sent it, and only the page of this site can.
+core {HttpRequest $request is sent by Site $site} Boolean {
+  ((request $method) equals "GET") or (((request $headers) at "origin") equals ((U8String?) [$some (origin of site)]))
+}.
+
+# Whether a request comes from somebody who can use the site: anybody on the internet, or who has the key.
+core {HttpRequest $request can enter Site $site} Boolean {
+  (site $published) match [
+    $some {true},
+    $none {
+      (cookie (cookie name "key" of site) of request) match [
+        $none {false},
+        $some {code (utf8 bytes of _) matches (utf8 bytes of (site $key))}
+      ]
+    }
+  ]
+}.
+
+core {refused U8String $reason} Route {Route [$answer (refusal "403 Forbidden" because reason)]}.
+
+# What a request asks for. In a site for one person, a browser gets the key as a cookie from the address with the key, and
+# then the address without it, so the key does not stay in the history. `secret` is for a new visitor.
+core {
+  route of HttpRequest $request in Site $site with U8String $secret visiting (Block [$input Address, $result (Type $event)?]) $visit
+} Route {
+  visitor of request in site or secret → visitor.
+  ((site $published) is there) or (not (((request $path) equals "/") and ((request $query) equals ("key=" joined with (site $key))))) → inside.
+  inside match [
+    $false {
+      Route [
+        $answer (answer "303 See Other" with "" as "text/plain" and headers ["location: /", cookie "key" with (site $key) for site lasting ""])
+      ]
+    },
+    $true {
+      (request can enter site) match [
+        $false {refused "Open the address that the program printed, which has its key."},
+        $true {
+          (request is sent by site) match [
+            $false {refused "Only the page of this site can send this."},
+            $true {
+              (((request $method) equals "GET") and (not ((request $path) equals "/changes"))) match [
+                $true {
+                  ((request $path) equals "/client.js") match [
+                    $true {
+                      Route [
+                        $answer (answer "200 OK" with (client script) as "text/javascript" and headers [])
+                      ]
+                    },
+                    $false {
+                      ((request $path) equals "/") match [
+                        $true {Route [$answer (document of site for visitor)]},
+                        $false {place of request in site for visitor visiting visit}
+                      ]
+                    }
+                  ]
+                },
+                $false {
+                  ((visitor $cookie) is there) match [
+                    $true {refused "This site needs its cookie."},
+                    $false {
+                      ((request $method) equals "GET") match [
+                        $true {changes for request of visitor},
+                        $false {message in request in site for visitor}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
