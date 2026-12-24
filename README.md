@@ -30,7 +30,8 @@ shell {main} Nothing {
 ```
 
 Save it in this folder and run it with `espuki run counter.espuki`. It prints the address to open. The list of tasks in
-`examples/tasks.espuki` has forms, a list whose items change, addresses and styles. Run it from this folder too.
+`examples/tasks.espuki` has forms, a list whose items change, addresses and styles, and `examples/photos.espuki` takes files
+and draws a chart with JavaScript. Run them from this folder too.
 
 A file that only uses some names can say so: `import "html.espuki" only [{_ _ _}, {Html of _}].` has the elements, whose
 function is `{_ _ _}`, and the type of the parts.

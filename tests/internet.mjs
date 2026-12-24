@@ -181,6 +181,8 @@ const tests = {
     assert.equal(place.dispatch('dragover').defaultPrevented, true);
     assert.equal(place.dispatch('drop', { dataTransfer: { files: [file('c.txt', 5)] } }).defaultPrevented, true);
     await tab.until(() => files(tab)[0] === 'c.txt text/plain 5', 'the file on the element');
+    assert.equal(place.dispatch('drop', { dataTransfer: { files: [] } }).defaultPrevented, true);
+    assert(!place.hasAttribute('data-uploading'));
     browser.close();
   },
 

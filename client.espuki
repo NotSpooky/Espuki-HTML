@@ -214,9 +214,11 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       // With these keys, a click on a link opens it in another place.
       if (opensLink && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
       const given = detail(event, node, reads);
-      // A paste or a drop of something else does what it does in any page.
-      if (given.files?.length === 0) return;
+      // A paste of something else does what it does in any page, and a drop would open it instead of the page.
+      const hasNothing = given.files?.length === 0;
+      if (hasNothing && event.type !== 'drop') return;
       if (opensLink || REPLACED.has(event.type) || typeof reads === 'object' || (given.files && event.type === 'paste')) event.preventDefault();
+      if (hasNothing) return;
       if (given.files) tellFiles(node, event.type, given.files);
       else tell({ path: pathOf(node), name: event.type, ...given });
       return;
