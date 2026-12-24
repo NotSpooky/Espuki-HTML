@@ -109,7 +109,7 @@ core {element Element $element inside Surroundings $around} U8String {
 
 # A part of a page as HTML writes it.
 core {written (Html of (Type $event)) $html} HtmlText {
-  trusted html (nodes (html $nodes) inside (Surroundings [$open [], $chosen (nothing)]))
+  trusted html (nodes (html $nodes) inside (Surroundings [$open [], $chosen nothing]))
 }.
 
 # A whole page. The language of its text is the one that screen readers use.

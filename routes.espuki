@@ -135,16 +135,14 @@ core {visitor of HttpRequest $request in Site $site or U8String $secret} Visitor
     # 400 days, which is the most that browsers take.
     $cookie (known match [
       $some {nothing},
-      $none {
-        (U8String?) [$some (cookie "visitor" with secret for site lasting "; Max-Age=34560000")]
-      }
+      $none {cookie "visitor" with secret for site lasting "; Max-Age=34560000"}
     ])
   ]
 }.
 
 # The page before its first version, which `client.js` fills.
 core {document of Site $site for Visitor $visitor} HttpAnswer {
-  (site $uploads) match [$none {nothing}, $some {(NaturalNumber?) [$some (_ $limit)]}] → (NaturalNumber?) limit.
+  (site $uploads) match [$none {nothing}, $some {(_ $limit)}] → (NaturalNumber?) limit.
   page (site $title) in (site $language) showing ($div [$id "espuki-page", $dataUploads limit] []) with styles (site $styles) with scripts [url "/client.js"] → document.
   answer "200 OK" with (U8String of document) as "text/html" and headers ([
     # Only the scripts of the site can run code in the page.
@@ -289,7 +287,7 @@ core {message in HttpRequest $request in Site $site for Visitor $visitor} Route 
 
 # Whether a request can change something: the browser says which page sent it, and only the page of this site can.
 core {HttpRequest $request is sent by Site $site} Boolean {
-  ((request $method) equals "GET") or (((request $headers) at "origin") equals ((U8String?) [$some (origin of site)]))
+  ((request $method) equals "GET") or (((request $headers) at "origin") equals (origin of site))
 }.
 
 # Whether a request comes from somebody who can use the site: anybody on the internet, or who has the key.

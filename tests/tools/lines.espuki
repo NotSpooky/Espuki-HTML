@@ -18,7 +18,11 @@ import "../../pages.espuki" only [
 
 import "../../widgets.espuki".
 
+import "input" only [{read line}].
+
 import "json" only [JsonText].
+
+import "streams" only [{message of _}].
 
 Struct [$id NaturalNumber, $title U8String, $done Boolean] → Task.
 
@@ -55,7 +59,7 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
   state $tasks → tasks.
   $main [$id "tasks"] [
     $h1 [] [text "Tasks: ", $em [] (U8String of (length of tasks))],
-    $form [$onsubmit (TaskEvent [$added (nothing)])] [
+    $form [$onsubmit (TaskEvent [$added nothing])] [
       $input [
         $value (state $draft),
         $oninput (with text {TaskEvent [$typed _]}),
@@ -63,7 +67,7 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
       ] []
     ],
     ((length of tasks) equals 0) match [$true {$p [] "Nothing to do."}, $false {$ul [] (tasks map {task row _})}],
-    $button [$id "later", $onclick (TaskEvent [$asked (nothing)])] "Add one later",
+    $button [$id "later", $onclick (TaskEvent [$asked nothing])] "Add one later",
     ($svg [$viewBox "0 0 10 10"] [$circle [$cx 5, $cy 5, $r 4, $strokeWidth "2"] []]) when (state $picture),
     (widget (url "list.js") showing tasks sending Chosen as {TaskEvent [$toggled (_ $id)]}) when (state $picture),
     (widget (url "none.js") showing (state $draft)) when ((state $draft) equals "broken")
@@ -72,7 +76,7 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
 
 core {Tasks $state with task U8String $title} Tasks {
   state with [
-    $tasks ((state $tasks) followed by [Task [$id (state $next), $title title, $done (false)]]),
+    $tasks ((state $tasks) followed by [Task [$id (state $next), $title title, $done false]]),
     $next ((state $next) plus 1)!
   ]
 }.
@@ -120,37 +124,39 @@ core {Tasks $state after TaskEvent $event} Tasks {
 core {first tasks} Tasks {
   Tasks [
     $tasks [
-      Task [$id 0, $title "Write <b>", $done (true)],
-      Task [$id 1, $title "Read", $done (false)]
+      Task [$id 0, $title "Write <b>", $done true],
+      Task [$id 1, $title "Read", $done false]
     ],
     $draft "",
     $next 2,
-    $picture (false)
+    $picture false
   ]
 }.
 
 core {line of JsonText $message} TerminalText {TerminalText of (message $text)}.
 
-core {asks for more TaskEvent $event} Boolean {event equals (TaskEvent [$asked (nothing)])}.
+core {asks for more TaskEvent $event} Boolean {event equals (TaskEvent [$asked nothing])}.
 
-core {message in (U8String?) $line} (Validated of (BrowserMessage?)) {
+core {message in (Result of U8String? or SystemError) $line} (Result of BrowserMessage?) {
   line match [
-    $none {(Validated of (BrowserMessage?)) [$valid (nothing)]},
-    $some {
-      (browser message in _) match [
-        $invalid {(Validated of (BrowserMessage?)) [$invalid _]},
-        $valid {(Validated of (BrowserMessage?)) [$valid ((BrowserMessage?) [$some _])]}
+    $failed {[$failed (ValidationError [$message (message of _)])]},
+    $succeeded {
+      _ match [
+        $none {[$succeeded nothing]},
+        $some {
+          (browser message in _) match [$failed {[$failed _]}, $succeeded {[$succeeded _]}]
+        }
       ]
     }
   ]
 }.
 
-input {next message} (Validated of (BrowserMessage?)) {read line; message in _}.
+input {next message} (Result of BrowserMessage?) {read line; message in _}.
 
 shell {hear browser for (Queue of (News of TaskEvent)) $news} Nothing {
   next message; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       _ match [
         $none {put (last news for TaskEvent) in news},
         $some {
@@ -172,7 +178,7 @@ shell {main} Nothing {
         turn $page → page.
         async {
           wait 20 milliseconds.
-          send (TaskEvent [$late (nothing)]) to page.
+          send (TaskEvent [$late nothing]) to page.
         }.
       },
       $false {nothing}

@@ -16,5 +16,5 @@ core {no text opens a tag or ends an attribute in U8String $text} Property {
 }.
 
 core {no address runs code in U8String $text} Property {
-  (url from ("javascript:" joined with text)) match [$none {always (true)}, $some {always (false)}]
+  (url from ("javascript:" joined with text)) match [$none {always true}, $some {always false}]
 }.

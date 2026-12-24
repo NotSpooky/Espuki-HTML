@@ -44,10 +44,10 @@ core {described ChosenFile $file} U8String {
 core {album page Album $state} (Html of AlbumEvent) {
   $main [] [
     $h1 [] "Album",
-    $button [$onclick (AlbumEvent [$pressed (nothing)])] (U8String of (state $presses)),
+    $button [$onclick (AlbumEvent [$pressed nothing])] (U8String of (state $presses)),
     $input [
       $type "file",
-      $multiple (true),
+      $multiple true,
       $ariaLabel "Photos",
       $onchange (with files {AlbumEvent [$chose _]})
     ] [],
@@ -58,7 +58,7 @@ core {album page Album $state} (Html of AlbumEvent) {
       $oninput (with text {AlbumEvent [$typed _]})
     ] [],
     $ul [] ((state $files) map {$li [] (described _)}),
-    $button [$onclick (AlbumEvent [$kept (nothing)])] "Keep",
+    $button [$onclick (AlbumEvent [$kept nothing])] "Keep",
     $p [] (state $visitor)
   ]
 }.
@@ -76,7 +76,7 @@ core {(Turn of Album and AlbumEvent) $turn done} Album {
 
 core {first album} Album {Album [$presses 0, $files [], $visitor "", $note ""]}.
 
-core {asks to keep AlbumEvent $event} Boolean {event equals (AlbumEvent [$kept (nothing)])}.
+core {asks to keep AlbumEvent $event} Boolean {event equals (AlbumEvent [$kept nothing])}.
 
 core {first file of Album $state} UploadedFile? {first of (arrived files in (state $files))}.
 
@@ -102,9 +102,9 @@ shell {
 
 Struct [$published Url?, $uploads Uploads, $kept FilePath] → Settings.
 
-core {settings in (List of U8String) $arguments} (Validated of Settings) {
-  (Validated of Settings) [
-    $valid (Settings [
+core {settings in (List of U8String) $arguments} (Result of Settings) {
+  [
+    $succeeded (Settings [
       $published (url from (arguments at 0)),
       $uploads (at most 3000 bytes in (FilePath of (arguments at 1))),
       $kept (FilePath of (arguments at 2))
@@ -112,18 +112,18 @@ core {settings in (List of U8String) $arguments} (Validated of Settings) {
   ]
 }.
 
-input {given settings} (Validated of Settings) {program arguments; settings in _}.
+input {given settings} (Result of Settings) {program arguments; settings in _}.
 
 shell {main} Nothing {
   given settings; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       _ → settings.
-      serve "Album" in "en" with [] and (nothing) and (settings $uploads) at 0 published at (settings $published) keeping pages 2500 milliseconds from (first album) showing {album page _} answering {
+      serve "Album" in "en" with [] and nothing and (settings $uploads) at 0 published at (settings $published) keeping pages 2500 milliseconds from (first album) showing {album page _} answering {
         _ → turn.
         keep the first file of turn in (settings $kept).
         turn done
-      } visiting {(AlbumEvent?) [$some (AlbumEvent [$opened (nothing)])]}
+      } visiting {AlbumEvent [$opened nothing]}
     }
   ]
 }.

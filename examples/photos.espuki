@@ -31,7 +31,7 @@ core {photo types} (Map [$key U8String, $value U8String]) {
 }.
 
 core {photo item Photo $photo at NaturalNumber $place in Photos $state} (Item of PhotosEvent) {
-  (state $chosen) equals ((NaturalNumber?) [$some place]) → isChosen.
+  (state $chosen) equals place → isChosen.
   $li [$key (U8String of (photo $address)), $class ["photo", "chosen" when isChosen]] [
     $img [$src (photo $address), $alt (photo $name)] [],
     $p [] ([photo $name, U8String of (photo $size), "bytes"] separated by " ")
@@ -46,7 +46,7 @@ core {photos page Photos $state} (Html of PhotosEvent) {
       text "Choose some photos or leave them here",
       $input [
         $type "file",
-        $multiple (true),
+        $multiple true,
         $accept "image/*",
         $onchange (with files {PhotosEvent [$arrived _]})
       ] []
@@ -135,13 +135,13 @@ shell {Photos $state then PhotosEvent $event} Photos {
   ]
 }.
 
-core {no photos} Photos {Photos [$photos [], $problems [], $chosen (nothing)]}.
+core {no photos} Photos {Photos [$photos [], $problems [], $chosen nothing]}.
 
 shell {main} Nothing {
   # The photos of the last times stay there.
   made folder (FilePath of "examples/files/photos"); match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       serve "Photos" at 4301 from (no photos) showing {photos page _} answering {(_ $state) then (_ $event)} with styles [url "/photos.css"] with files in (FilePath of "examples/files") with uploads (at most 50000000 bytes in (FilePath of "examples/uploads"))
     }
   ]

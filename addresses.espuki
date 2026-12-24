@@ -16,11 +16,7 @@ core {bytes after percent sign in U8String $piece} (byte list)? {
     $some {
       _ → byte.
       ((length of byte) equals 1) match [
-        $true {
-          ((byte list)?) [
-            $some (byte followed by (utf8 bytes of (U8String of (characters without first 2))))
-          ]
-        },
+        $true {byte followed by (utf8 bytes of (U8String of (characters without first 2)))},
         $false {nothing}
       ]
     }
@@ -40,7 +36,7 @@ core {text of address part U8String $part} U8String? {
 }.
 
 core {all of (List of (U8String?)) $texts} (List of U8String)? {
-  (texts any {_ match [$none {true}, $some {false}]}) match [$true {nothing}, $false {((List of U8String)?) [$some (texts map {_!})]}]
+  (texts any {_ match [$none {true}, $some {false}]}) match [$true {nothing}, $false {texts map {_!}}]
 }.
 
 # The values that a form or an address writes as `name=value&other=value`, or none when a part is not the one of an
@@ -58,13 +54,11 @@ core {values in U8String $query} (Map [$key U8String, $value U8String])? {
     $none {nothing},
     $some {
       _ → texts.
-      ((Map [$key U8String, $value U8String])?) [
-        $some ((0 until ((length of texts) divided by 2)) fold from ((Map [$key U8String, $value U8String]) of []) {
-          _ → step.
-          ((step $item) times 2)! → place.
-          (step $accumulated) with (texts at place) as (texts at (place plus 1)!)
-        })
-      ]
+      ((0 until ((length of texts) divided by 2)) fold from ((Map [$key U8String, $value U8String]) of []) {
+        _ → step.
+        ((step $item) times 2)! → place.
+        (step $accumulated) with (texts at place) as (texts at (place plus 1)!)
+      })
     }
   ]
 }.
@@ -78,7 +72,7 @@ core {address in U8String $written} Address? {
     $none {nothing},
     $some {
       _ → texts.
-      query match [$none {nothing}, $some {(Address?) [$some (Address [$parts texts, $query _])]}]
+      query match [$none {nothing}, $some {Address [$parts texts, $query _]}]
     }
   ]
 }.

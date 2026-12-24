@@ -35,23 +35,23 @@ core {
 # `head`, `title`, `meta` and `link` come from `page _`.
 core {element rules} (Map [$key U8String, $value ElementRule]) {
   (Map [$key U8String, $value ElementRule]) of (flattened [
-    elements "a abbr address article aside audio b bdi bdo blockquote button canvas cite code data del details dfn dialog div em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup i ins kbd label legend main map mark meter nav object output p picture pre progress q rp rt ruby s samp search section small span strong sub summary sup time u var video" give "html" and take "html" with text (true),
+    elements "a abbr address article aside audio b bdi bdo blockquote button canvas cite code data del details dfn dialog div em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup i ins kbd label legend main map mark meter nav object output p picture pre progress q rp rt ruby s samp search section small span strong sub summary sup time u var video" give "html" and take "html" with text true,
     elements "area br embed hr iframe img input source textarea track wbr" give "html" and take "nothing",
     elements "ul ol menu" give "html" and take "item",
-    elements "li" give "item" and take "html" with text (true),
+    elements "li" give "item" and take "html" with text true,
     elements "dl" give "html" and take "term",
-    elements "dt dd" give "term" and take "html" with text (true),
+    elements "dt dd" give "term" and take "html" with text true,
     elements "table" give "html" and take "tablePart",
-    elements "caption" give "tablePart" and take "html" with text (true),
+    elements "caption" give "tablePart" and take "html" with text true,
     elements "thead tbody tfoot" give "tablePart" and take "row",
     elements "tr" give "row" and take "cell",
-    elements "td th" give "cell" and take "html" with text (true),
+    elements "td th" give "cell" and take "html" with text true,
     elements "select datalist" give "html" and take "choice",
     elements "optgroup" give "choice" and take "choice",
-    elements "option" give "choice" and take "nothing" with text (true),
+    elements "option" give "choice" and take "nothing" with text true,
     elements "svg" give "html" and take "shape",
     elements "circle clipPath defs ellipse g image line linearGradient marker mask path pattern polygon polyline radialGradient rect stop symbol use" give "shape" and take "shape",
-    elements "desc text textPath tspan" give "shape" and take "shape" with text (true),
+    elements "desc text textPath tspan" give "shape" and take "shape" with text true,
     elements "foreignObject" give "shape" and take "html"
   ])
 }.

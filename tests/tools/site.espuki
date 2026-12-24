@@ -10,7 +10,7 @@ import "../../pages.espuki" only [{go to _ in _}].
 
 import "../../server.espuki".
 
-core {TaskEvent $event cleans} Boolean {event equals (TaskEvent [$cleaned (nothing)])}.
+core {TaskEvent $event cleans} Boolean {event equals (TaskEvent [$cleaned nothing])}.
 
 shell {main} Nothing {
   serve "Tasks" at 0 from (first tasks) showing {tasks page _} answering {

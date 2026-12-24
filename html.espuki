@@ -213,15 +213,15 @@ core {numbers} (List of Type) {[Integer, NaturalNumber, Float64, LargeInteger]}.
 
 # Whether an attribute of a kind of `elements.espuki` takes the values of a type.
 core {U8String $kind takes values of Type $valueType} Boolean {
-  (valueType equals U8String) or ((numbers) contains valueType) → written.
+  (valueType equals U8String) or (numbers contains valueType) → written.
   (Map [$key U8String, $value Boolean]) of [
     [$key "text", $value written],
     [$key "flag", $value (valueType equals Boolean)],
     [$key "state", $value (written or (valueType equals Boolean))],
-    [$key "number", $value ((numbers) contains valueType)],
+    [$key "number", $value (numbers contains valueType)],
     [
       $key "whole",
-      $value (((numbers) contains valueType) and (not (valueType equals Float64)))
+      $value ((numbers contains valueType) and (not (valueType equals Float64)))
     ],
     [
       $key "words",
@@ -248,7 +248,7 @@ core {text of (Type $valueType) $value for Symbol $rule} U8String? {
           (valueType equals (List of U8String)) match [
             $true {(value keep {not (_ equals "")}) separated by " "},
             $false {
-              (([U8String, Url, HtmlText] followed by (numbers)) contains valueType) match [$true {U8String of value}, $false {style of value}]
+              (([U8String, Url, HtmlText] followed by numbers) contains valueType) match [$true {U8String of value}, $false {style of value}]
             }
           ]
         }
@@ -310,8 +310,8 @@ core {answer to U8String $name sending Type $event with (Type $valueType) $value
 
 # What sends always the same event.
 core {Type $event always (event) $sent} (Handler of event) {
-  {(event?) [$some sent]} → (Block [$input EventDetail, $result event?]) sends.
-  (Handler of event) [$reads (Reading [$nothing (nothing)]), $sends sends]
+  {sent} → (Block [$input EventDetail, $result event?]) sends.
+  (Handler of event) [$reads (Reading [$nothing nothing]), $sends sends]
 }.
 
 # Whether the attributes have the one that an element needs.
@@ -330,7 +330,7 @@ core {texts of (Type $given) $attributes for element Symbol $tag} (List of Attri
   (attributes in given) map {
     _ $name → name.
     ((name is of an event) or (name equals $key)) match [
-      $true {AttributeText [$name "", $text (nothing)]},
+      $true {AttributeText [$name "", $text nothing]},
       $false {
         (attribute name of element tag)! → written.
         text of (attributes name) for (Symbol from ((written $rule) $kind))! → text.
@@ -408,7 +408,7 @@ core {handlers sending Type $event of (Type $inner) $content} (List of (Handler 
 core {Symbol $tag (Type $given) $attributes (Type $inner) $content} (part for ((rule of element tag) $gives) sending (event of element tag with given around inner)) {
   event of element tag with given around inner → event.
   answers sending event in attributes → answers.
-  (inner equals HtmlText) match [$true {(U8String?) [$some (U8String of content)]}, $false {nothing}] → (U8String?) html.
+  (inner equals HtmlText) match [$true {U8String of content}, $false {nothing}] → (U8String?) html.
   element (U8String of tag) with (texts of attributes for element tag) and key (key in attributes) answering (answers map {Listener [$event (_ $name), $reads ((_ $handler) $reads)]}) around (nodes of content) or html html → element.
   (part for ((rule of element tag) $gives) sending event) [
     $nodes [element],
@@ -446,35 +446,32 @@ core {(Block [$input (Type $read), $result (Type $event)]) $give for Reading $re
   {
     _ match {
       _ → detail.
-      ((detail $type) equals read) match [
-        $true {(event?) [$some (give of (detail $value))]},
-        $false {(event?) of (nothing)}
-      ]
+      ((detail $type) equals read) match [$true {give of (detail $value)}, $false {(event?) of nothing}]
     }
   } → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads reads, $sends sends]
 }.
 
 # Sends an event with the text of the field, as `$oninput (with text {TodoEvent [$typed _]})`.
-core {with text (Block [$input U8String, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$text (nothing)])}.
+core {with text (Block [$input U8String, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$text nothing])}.
 
 # Sends an event with whether the box is checked.
-core {with checked (Block [$input Boolean, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$checked (nothing)])}.
+core {with checked (Block [$input Boolean, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$checked nothing])}.
 
 # Sends an event with the key, whichever it is.
-core {with key (Block [$input Key, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$keys (nothing)])}.
+core {with key (Block [$input Key, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$keys nothing])}.
 
 # Sends an event with the place of the pointer.
-core {with pointer (Block [$input Pointer, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$pointer (nothing)])}.
+core {with pointer (Block [$input Pointer, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$pointer nothing])}.
 
 # Sends an event with the files that the person chose in a field, as `$onchange (with files {TodoEvent [$chose _]})`, or left on
 # an element, with `$ondrop`. The files arrive before the event does (`files.espuki`).
-core {with files (Block [$input (List of ChosenFile), $result (Type $event)]) $give} (Handler of event) {give for (Reading [$files (nothing)])}.
+core {with files (Block [$input (List of ChosenFile), $result (Type $event)]) $give} (Handler of event) {give for (Reading [$files nothing])}.
 
 # Sends an event only for the key with a name, as `$onkeydown ((TodoEvent [$added (nothing)]) on key "Enter")`. The
 # browser does nothing else with that key.
 core {(Type $event) $sent on key U8String $name} (Handler of event) {
-  {(event?) [$some sent]} → (Block [$input EventDetail, $result event?]) sends.
+  {sent} → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$key name]), $sends sends]
 }.
 
@@ -487,9 +484,7 @@ core {
     $nodes (html $nodes),
     $handlers ((html $handlers) map {
       _ → handler.
-      {
-        (handler $sends) of _; match [$none {(outer?) of (nothing)}, $some {(outer?) [$some (wrap of _)]}]
-      } → (Block [$input EventDetail, $result outer?]) sends.
+      {(handler $sends) of _; match [$none {(outer?) of nothing}, $some {wrap of _}]} → (Block [$input EventDetail, $result outer?]) sends.
       (Handler of outer) [$reads (handler $reads), $sends sends]
     })
   ]
@@ -562,9 +557,7 @@ U8String made by [
     Url of address
   },
   # The address in a text from outside, if it is safe.
-  core {url from U8String $address} Url? {
-    (address is safe) match [$true {(Url?) [$some (Url of address)]}, $false {nothing}]
-  }
+  core {url from U8String $address} Url? {(address is safe) match [$true {Url of address}, $false {nothing}]}
 ] → Url.
 
 core {U8String $address is safe} Boolean {

@@ -69,8 +69,8 @@ core {trimmed U8String $text} U8String {
   (spaces equals 0) match [
     $true {text},
     $false {
-      (first of characters) equals ((Char?) [$some " "]) → before.
-      (last of characters) equals ((Char?) [$some " "]) → after.
+      (first of characters) equals (" ") → before.
+      (last of characters) equals (" ") → after.
       (before or after) match [
         $false {text},
         $true {
@@ -120,7 +120,7 @@ core {request in U8String $start and then (byte list) $body} HttpReading {
         (step $accumulated) with (header $name) as (header $value)
       } → known.
       (words at 1) split by "?" → address.
-      ((known at "content-length") match [$none {(NaturalNumber?) [$some 0]}, $some {NaturalNumber from _}]) → (NaturalNumber?) size.
+      ((known at "content-length") match [$none {0}, $some {NaturalNumber from _}]) → (NaturalNumber?) size.
       # The library takes the bodies with a length, which are the ones that browsers send.
       ((size is there) and (not ((known at "transfer-encoding") is there))) match [
         $false {
@@ -153,7 +153,7 @@ core {request in (byte list) $arrived} HttpReading {
         $true {
           refused "431 Request Header Fields Too Large" because "The headers are too long."
         },
-        $false {HttpReading [$partial (nothing)]}
+        $false {HttpReading [$partial nothing]}
       ]
     },
     $some {

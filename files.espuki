@@ -8,7 +8,11 @@ import "elements.espuki" only [{_ is there}].
 
 import "json" only [Json, {field _ of _}, {text of _}].
 
-import "streams" only [{outcome of _}, {refusal _ of _}, {written}].
+import "programs" only [ProgramResult, {program end}, {run _ with arguments _ and input _}].
+
+import "results" only [{failed with _}, {succeeded with _}].
+
+import "streams" only [{message of _}].
 
 # A file that arrived: the name and the type that the browser says, its bytes, and where it is until the page ends.
 # The name and the type come from outside, so a program never uses the name as a path, or the type as the truth.
@@ -51,7 +55,7 @@ core {size in file name U8String $name} NaturalNumber? {
         $none {nothing},
         $some {
           _ → size.
-          ((U8String of size) equals (parts at 1)) match [$true {(NaturalNumber?) [$some size]}, $false {nothing}]
+          ((U8String of size) equals (parts at 1)) match [$true {size}, $false {nothing}]
         }
       ]
     },
@@ -74,10 +78,10 @@ core {chosen file in Json $value from FilePath $folder} ChosenFile? {
             $false {nothing},
             $true {
               (problem equals "large") match [
-                $true {UploadProblem [$large (nothing)]},
-                $false {UploadProblem [$failed (nothing)]}
+                $true {UploadProblem [$large nothing]},
+                $false {UploadProblem [$failed nothing]}
               ] → known.
-              (ChosenFile?) [$some (ChosenFile [$refused [$name name, $problem known]])]
+              (ChosenFile [$refused [$name name, $problem known]])
             }
           ]
         },
@@ -88,10 +92,8 @@ core {chosen file in Json $value from FilePath $folder} ChosenFile? {
           ((type is there) and (size is there)) match [
             $false {nothing},
             $true {
-              (ChosenFile?) [
-                $some (ChosenFile [
-                  $arrived (UploadedFile [$name name, $type type!, $size size!, $path (folder with file id)])
-                ])
+              ChosenFile [
+                $arrived (UploadedFile [$name name, $type type!, $size size!, $path (folder with file id)])
               ]
             }
           ]
@@ -103,20 +105,25 @@ core {chosen file in Json $value from FilePath $folder} ChosenFile? {
 
 # Keeps a file that arrived at a place of the program after its page ends. It never replaces another file: then, and
 # when the place is on another disk or its folder is not there, the result says what the system refused.
-shell {keep UploadedFile $file at FilePath $place} (outcome of Nothing) {
-  link file (file $path) as place; match [$failed {refusal _ of Nothing}, $succeeded {written}]
+shell {keep UploadedFile $file at FilePath $place} (Result of Nothing or SystemError) {
+  link file (file $path) as place; match [$failed {failed with _}, $succeeded {succeeded with nothing}]
 }.
 
 # Makes a folder, with the ones around it, if it is not there.
-input {made folder FilePath $folder} (Validated of FilePath) {
+input {made folder FilePath $folder} (Result of FilePath) {
   run (FilePath of "mkdir") with arguments (arguments to make folder) and input ""; folder made by _
 }.
 
 core {arguments to make FilePath $folder} (List of U8String) {["-p", "--", U8String of folder]}.
 
-core {FilePath $folder made by ProgramResult $done} (Validated of FilePath) {
-  ((done $status) equals ((NaturalNumber?) [$some 0])) match [
-    $true {(Validated of FilePath) [$valid folder]},
-    $false {(Validated of FilePath) [$invalid (ValidationError [$message (done $errors)])]}
+core {FilePath $folder made by (Result of ProgramResult or SystemError) $done} (Result of FilePath) {
+  done match [
+    $failed {[$failed (ValidationError [$message (message of _)])]},
+    $succeeded {
+      ((_ $end) equals ((program end) [$exited 0])) match [
+        $true {[$succeeded folder]},
+        $false {[$failed (ValidationError [$message (_ $errors)])]}
+      ]
+    }
   ]
 }.

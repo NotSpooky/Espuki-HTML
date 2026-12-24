@@ -39,8 +39,8 @@ core {counter Integer $count} (Html of CounterEvent) {
 core {Integer $count after CounterEvent $event} Integer {event match [$added {(count plus _)!}]}.
 
 core {TauriRequest $request opens a page} Boolean {(request $command) equals "open"}.
-core {message in TauriRequest $request} (Validated of BrowserMessage) {
-  (request $payload) match [$invalid {(Validated of BrowserMessage) [$invalid _]}, $valid {browser message in _}]
+core {message in TauriRequest $request} (Result of BrowserMessage) {
+  (request $payload) match [$failed {(Result of BrowserMessage) [$failed _]}, $succeeded {browser message in _}]
 }.
 
 shell {show page hearing (Queue of (News of CounterEvent)) $news} Nothing {
@@ -51,8 +51,8 @@ shell {show page hearing (Queue of (News of CounterEvent)) $news} Nothing {
 # Passes what the window says on to its page. A page that opens takes the place of the one before.
 shell {hear window for (Queue of (News of CounterEvent)) $news} Nothing {
   next tauri message; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       _ match [
         $closed {put (last news for CounterEvent) in news},
         $request {
@@ -67,8 +67,8 @@ shell {hear window for (Queue of (News of CounterEvent)) $news} Nothing {
             },
             $false {
               (message in request) match [
-                $invalid {print (refusal of request because (_ $message))},
-                $valid {
+                $failed {print (refusal of request because (_ $message))},
+                $succeeded {
                   put (browser news for CounterEvent with _) in news.
                   print (answer to request with (json null)).
                 }

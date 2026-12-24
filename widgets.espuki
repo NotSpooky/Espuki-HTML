@@ -25,7 +25,7 @@ core {
   element "espuki-widget" with [
     AttributeText [$name "module", $text (U8String of module)],
     AttributeText [$name "value", $text value]
-  ] and key (nothing) answering listeners around [] or html (nothing)
+  ] and key nothing answering listeners around [] or html nothing
 }.
 
 core {
@@ -33,9 +33,7 @@ core {
 } (Html of event) {
   {
     _ match [
-      $value {
-        (value of sent in _) match [$none {(event?) of (nothing)}, $some {(event?) [$some (give of _)]}]
-      },
+      $value {(value of sent in _) match [$none {(event?) of nothing}, $some {give of _}]},
       $nothing {nothing},
       $text {nothing},
       $checked {nothing},
@@ -44,7 +42,7 @@ core {
       $files {nothing}
     ]
   } → (Block [$input EventDetail, $result event?]) sends.
-  Reading [$value (nothing)] → reads.
+  Reading [$value nothing] → reads.
   (Html of event) [
     $nodes [
       widget node of module with ((json from shown) $text) answering [Listener [$event "message", $reads reads]]

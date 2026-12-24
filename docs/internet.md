@@ -11,7 +11,7 @@ Struct [$visitor U8String, $presses NaturalNumber] → Page.
 Sum [$opened Nothing, $pressed Nothing] → PageEvent.
 
 core {page Page $state} (Html of PageEvent) {
-  $main [] [$h1 [] "Hello", $button [$onclick (PageEvent [$pressed (nothing)])] (U8String of (state $presses))]
+  $main [] [$h1 [] "Hello", $button [$onclick (PageEvent [$pressed nothing])] (U8String of (state $presses))]
 }.
 
 core {(Turn of Page and PageEvent) $turn done} Page {
@@ -24,7 +24,7 @@ core {(Turn of Page and PageEvent) $turn done} Page {
 
 shell {main} Nothing {
   serve "Hello" at 4300 from (Page [$visitor "", $presses 0]) showing {page _} answering {_ done}
-    visiting {(PageEvent?) [$some (PageEvent [$opened (nothing)])]} published at (url "https://hello.example.com")
+    visiting {(PageEvent?) [$some (PageEvent [$opened nothing])]} published at (url "https://hello.example.com")
 }.
 ```
 

@@ -123,9 +123,9 @@ core {telling JsonText $message} Telling {Telling [$message message]}.
 
 core {connected SystemStream $connection} Telling {Telling [$connected connection]}.
 
-core {beat} Telling {Telling [$beat (nothing)]}.
+core {beat} Telling {Telling [$beat nothing]}.
 
-core {end of page} Telling {Telling [$ended (nothing)]}.
+core {end of page} Telling {Telling [$ended nothing]}.
 
 core {
   (Pages of (Type $event)) $open and U8String $name showing (OpenPage of event) $page
@@ -140,7 +140,7 @@ core {visit of (OpenPage of (Type $event)) $page} Visit {Visit [$back [$number (
 
 # What to do for a browser whose page is not there.
 core {visit without a page beside (Pages of (Type $event)) $open} Visit {
-  ((length of open) less than (page limit)) match [$true {Visit [$unknown (nothing)]}, $false {Visit [$full (nothing)]}]
+  ((length of open) less than (page limit)) match [$true {Visit [$unknown nothing]}, $false {Visit [$full nothing]}]
 }.
 
 core {
@@ -288,9 +288,9 @@ core {writing time} NaturalNumber {30000}.
 
 # Sends bytes to a browser. When they do not arrive, the browser comes back through another connection.
 shell {send (byte list) $content to browser SystemStream $connection} Nothing {
-  ((outcome of Nothing) result of (async {write content to connection}) within (writing time) milliseconds) match [
-    $late {(close connection) match [$failed {nothing}, $succeeded {nothing}]},
-    $finished {
+  (result of (async {write content to connection}) within (writing time) milliseconds) match [
+    $failed {(close connection) match [$failed {nothing}, $succeeded {nothing}]},
+    $succeeded {
       _ match [
         $succeeded {nothing},
         $failed {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
@@ -326,7 +326,7 @@ shell {
           tell browser from outbox as session through connection
         },
         $beat {
-          send (comment) to browser connection.
+          send comment to browser connection.
           tell browser from outbox as session through connection
         },
         $ended {(close connection) match [$failed {nothing}, $succeeded {nothing}]}

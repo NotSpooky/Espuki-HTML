@@ -33,15 +33,15 @@ core {TitleDraft $draft is empty} Boolean {(draft $title) equals ""}.
 core {
   title field TitleDraft $draft labelled U8String $label accepted by U8String $button
 } (Html of TitleEvent) {
-  $form [$class "title", $onsubmit (TitleEvent [$accepted (nothing)])] [
+  $form [$class "title", $onsubmit (TitleEvent [$accepted nothing])] [
     $input [
       $value (draft $title),
       $ariaLabel label,
       $placeholder label,
       $maxlength 80,
-      $autofocus (true),
+      $autofocus true,
       $oninput (with text {TitleEvent [$typed _]}),
-      $onkeydown ((TitleEvent [$left (nothing)]) on key "Escape")
+      $onkeydown ((TitleEvent [$left nothing]) on key "Escape")
     ] [],
     $button [$type "submit", $disabled (draft is empty)] button
   ]
@@ -63,7 +63,7 @@ core {name of Filter $filter} U8String {filter match [$all {"All"}, $open {"To d
 
 core {Filter $filter lets Task $task pass} Boolean {filter match [$all {true}, $open {not (task $done)}, $done {task $done}]}.
 
-core {every filter} (List of Filter) {[Filter [$all (nothing)], Filter [$open (nothing)], Filter [$done (nothing)]]}.
+core {every filter} (List of Filter) {[Filter [$all nothing], Filter [$open nothing], Filter [$done nothing]]}.
 
 # Each filter has an address, so a person can go back, reload the page and keep a link.
 core {address of Filter $filter} Url {
@@ -71,11 +71,11 @@ core {address of Filter $filter} Url {
 }.
 
 core {event at Address $address} TaskEvent? {
-  first of (every filter) where {(address of _) equals (url to (address $parts))}; match [$none {nothing}, $some {(TaskEvent?) [$some (TaskEvent [$showed _])]}]
+  first of (every filter) where {(address of _) equals (url to (address $parts))}; match [$none {nothing}, $some {TaskEvent [$showed _]}]
 }.
 
 core {filter link Filter $filter with Filter $chosen} (Html of Never) {
-  (filter equals chosen) match [$true {(U8String?) [$some "page"]}, $false {nothing}] → (U8String?) current.
+  (filter equals chosen) match [$true {"page"}, $false {nothing}] → (U8String?) current.
   $a [$href (address of filter), $ariaCurrent current] (name of filter)
 }.
 
@@ -126,7 +126,7 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
     ],
     $footer [] [
       $span [$ariaLive "polite"] ([U8String of remaining, "to do"] separated by " "),
-      ($button [$onclick (TaskEvent [$cleaned (nothing)])] "Remove the ones done") when (remaining less than (length of tasks))
+      ($button [$onclick (TaskEvent [$cleaned nothing])] "Remove the ones done") when (remaining less than (length of tasks))
     ]
   ]
 }.
@@ -151,7 +151,7 @@ core {Tasks $state after new TitleEvent $event} Tasks {
         $true {state},
         $false {
           state with [
-            $tasks ((state $tasks) followed by [Task [$id (state $next), $title ((state $new) $title), $done (false)]]),
+            $tasks ((state $tasks) followed by [Task [$id (state $next), $title ((state $new) $title), $done false]]),
             $next ((state $next) plus 1)!,
             $new (TitleDraft [$title ""])
           ]
@@ -163,19 +163,15 @@ core {Tasks $state after new TitleEvent $event} Tasks {
 
 core {Tasks $state after TitleEvent $event of Editing $editing} Tasks {
   event match [
-    $typed {
-      state with [
-        $editing ((Editing?) [$some (editing with [$draft ((editing $draft) after _)])])
-      ]
-    },
-    $left {state with [$editing (nothing)]},
+    $typed {state with [$editing (editing with [$draft ((editing $draft) after _)])]},
+    $left {state with [$editing nothing]},
     $accepted {
       ((editing $draft) is empty) match [
         $true {state},
         $false {
           state with [
             $tasks ((state $tasks) changing (editing $id) with {_ with [$title ((editing $draft) $title)]}),
-            $editing (nothing)
+            $editing nothing
           ]
         }
       ]
@@ -191,9 +187,7 @@ core {Tasks $state after TaskEvent $event} Tasks {
       (state $editing) match [$none {state}, $some {state after change of _}]
     },
     $opened {
-      state with [
-        $editing ((Editing?) [$some (Editing [$id (_ $id), $draft (TitleDraft [$title (_ $title)])])])
-      ]
+      state with [$editing (Editing [$id (_ $id), $draft (TitleDraft [$title (_ $title)])])]
     },
     $toggled {
       state with [$tasks ((state $tasks) changing _ with {_ with [$done (not (_ $done))]})]
@@ -210,13 +204,13 @@ core {Tasks $state after TaskEvent $event} Tasks {
 core {first tasks} Tasks {
   Tasks [
     $tasks [
-      Task [$id 0, $title "Write the first component", $done (true)],
-      Task [$id 1, $title "Show it in a browser", $done (false)]
+      Task [$id 0, $title "Write the first component", $done true],
+      Task [$id 1, $title "Show it in a browser", $done false]
     ],
     $next 2,
     $new (TitleDraft [$title ""]),
-    $editing (nothing),
-    $filter (Filter [$all (nothing)])
+    $editing nothing,
+    $filter (Filter [$all nothing])
   ]
 }.
 

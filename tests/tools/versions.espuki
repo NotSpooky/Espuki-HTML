@@ -34,7 +34,7 @@ core {random attributes by NaturalNumber $seed} (List of AttributeText) {
       $true {
         AttributeText [$name name, $text (one of ["", "a", "b", "\"<&"] by (seed own of part 1))]
       },
-      $false {AttributeText [$name name, $text (nothing)]}
+      $false {AttributeText [$name name, $text nothing]}
     ]
   }
 }.
@@ -43,7 +43,7 @@ core {random listeners by NaturalNumber $seed} (List of Listener) {
   (["click", "input"] numbered) keep {(choice of 3 by (seed seed of part (_ $index))) equals 0}; map {
     Listener [
       $event (_ $item),
-      $reads (((choice of 2 by seed) equals 0) match [$true {Reading [$text (nothing)]}, $false {Reading [$key "Enter"]}])
+      $reads (((choice of 2 by seed) equals 0) match [$true {Reading [$text nothing]}, $false {Reading [$key "Enter"]}])
     ]
   }
 }.
@@ -58,17 +58,10 @@ core {random nodes by NaturalNumber $seed within NaturalNumber $levels levels} (
       $false {
         # The keys go around, so that two siblings never have the same one and the order changes between pages.
         ((choice of 2 by (seed own of part 2)) equals 0) match [
-          $true {
-            (U8String?) [
-              $some (U8String of (remainder of (place plus (choice of 6 by seed))! divided by 6))
-            ]
-          },
+          $true {U8String of (remainder of (place plus (choice of 6 by seed))! divided by 6)},
           $false {nothing}
         ] → (U8String?) key.
-        ((choice of 9 by (seed own of part 3)) equals 0) match [
-          $true {(U8String?) [$some (one of ["<b>1</b>", "<b>2</b>"] by own)]},
-          $false {nothing}
-        ] → (U8String?) html.
+        ((choice of 9 by (seed own of part 3)) equals 0) match [$true {one of ["<b>1</b>", "<b>2</b>"] by own}, $false {nothing}] → (U8String?) html.
         (html match [
           $none {random nodes by (seed own of part 4) within (levels minus 1)! levels},
           $some {[]}
@@ -89,24 +82,24 @@ core {messages for NaturalNumber $pair after NaturalNumber $start} U8String {
   ] map {_ match [$none {"null"}, $some {(_ as json) $text}]}; separated by "\n"
 }.
 
-core {start in (List of U8String) $arguments} (Validated of NaturalNumber) {
+core {start in (List of U8String) $arguments} (Result of NaturalNumber) {
   (first of arguments) match [$none {nothing}, $some {NaturalNumber from _}] → (NaturalNumber?) start.
   start match [
     $none {
-      (Validated of NaturalNumber) [
-        $invalid (ValidationError [$message "The first argument is a number for the random pages."])
+      [
+        $failed (ValidationError [$message "The first argument is a number for the random pages."])
       ]
     },
-    $some {(Validated of NaturalNumber) [$valid _]}
+    $some {[$succeeded _]}
   ]
 }.
 
-input {given start} (Validated of NaturalNumber) {program arguments; start in _}.
+input {given start} (Result of NaturalNumber) {program arguments; start in _}.
 
 core {all messages after NaturalNumber $start} TerminalText {
   ((NaturalNumber of 0) until 400) map {messages for _ after start}; separated by "\n"; TerminalText of _
 }.
 
 shell {main} Nothing {
-  given start; match [$invalid {throw (_ $message)}, $valid {print (all messages after _)}]
+  given start; match [$failed {throw (_ $message)}, $succeeded {print (all messages after _)}]
 }.

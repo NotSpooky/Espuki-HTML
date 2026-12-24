@@ -89,12 +89,12 @@ const widgetProgram = (html, event) => `import ${JSON.stringify(join(library, 'w
 const partlyKnownProgram = (html) => `import ${JSON.stringify(join(library, 'html.espuki'))} only [{_ _ _}, {Html of _}].
 import ${JSON.stringify(join(library, 'writing.espuki'))} only [{written _}].
 core {part for U8String $name} (Html of Never) {${html}}.
-core {name in (List of U8String) $arguments} (Validated of U8String) {
-  (Validated of U8String) [$valid ((first of arguments) match [$none {"a"}, $some {_}])]
+core {name in (List of U8String) $arguments} (Result of U8String) {
+  (Result of U8String) [$succeeded ((first of arguments) match [$none {"a"}, $some {_}])]
 }.
-input {given name} (Validated of U8String) {program arguments; name in _}.
+input {given name} (Result of U8String) {program arguments; name in _}.
 core {shown U8String $name} TerminalText {TerminalText of (U8String of (written (part for name)))}.
-shell {main} Nothing {given name; match [$invalid {throw (_ $message)}, $valid {print (shown _)}]}.
+shell {main} Nothing {given name; match [$failed {throw (_ $message)}, $succeeded {print (shown _)}]}.
 `;
 
 const folder = await mkdtemp(join(tmpdir(), 'espuki-html-'));

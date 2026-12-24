@@ -66,12 +66,10 @@ core {value of Type $wanted in Json $given} wanted? {
       (found all {_}) match [
         $false {nothing},
         $true {
-          (wanted?) [
-            $some (wanted (members map {
-              _ → member.
-              (member $name) (value of (member $type) at (U8String of (member $name)) in given)!
-            }))
-          ]
+          wanted (members map {
+            _ → member.
+            (member $name) (value of (member $type) at (U8String of (member $name)) in given)!
+          })
         }
       ]
     },
@@ -81,14 +79,15 @@ core {value of Type $wanted in Json $given} wanted? {
         $none {nothing},
         $some {
           _ map {value of item in _} → found.
-          (found all {_ is there}) match [$true {(wanted?) [$some (found map {_!})]}, $false {nothing}]
+          (found all {_ is there}) match [$true {found map {_!}}, $false {nothing}]
         }
       ]
     },
     $optional {
       _ → inner.
       (given is null) match [
-        $true {(wanted?) [$some (wanted of ((inner?) of (nothing)))]},
+        # The value itself is optional here, so only `$some` tells an empty one from a missing one.
+        $true {(wanted?) [$some (wanted of ((inner?) of nothing))]},
         $false {
           (value of inner in given) match [$none {nothing}, $some {(wanted?) [$some (wanted of ((inner?) [$some _]))]}]
         }
@@ -110,25 +109,19 @@ core {value of Type $wanted in Json $given} wanted? {
 # The variant of a sum with the name in a text, or in the only member of an object.
 core {variant of Type $wanted in Json $given} wanted? {
   (members of given) match [$none {0}, $some {length of _}] → members.
-  (variants of wanted)! fold from ((wanted?) of (nothing)) {
+  (variants of wanted)! fold from ((wanted?) of nothing) {
     _ → step.
     step $item → variant.
     U8String of (variant $name) → name.
     ((variant $type) equals Nothing) match [
       $true {
-        ((text of given) equals ((U8String?) [$some name])) match [
-          $true {(wanted?) [$some (wanted [(variant $name) (nothing)])]},
-          $false {step $accumulated}
-        ]
+        ((text of given) equals name) match [$true {wanted [(variant $name) nothing]}, $false {step $accumulated}]
       },
       $false {
         ((members equals 1) match [$true {field name of given}, $false {nothing}]) match [
           $none {step $accumulated},
           $some {
-            (value of (variant $type) in _) match [
-              $none {step $accumulated},
-              $some {(wanted?) [$some (wanted [(variant $name) _])]}
-            ]
+            (value of (variant $type) in _) match [$none {step $accumulated}, $some {wanted [(variant $name) _]}]
           }
         ]
       }
@@ -136,14 +129,14 @@ core {variant of Type $wanted in Json $given} wanted? {
   }
 }.
 
-core {Json $given is null} Boolean {(kind of given) equals (JsonKind [$null (nothing)])}.
+core {Json $given is null} Boolean {(kind of given) equals (JsonKind [$null nothing])}.
 
 # The value of a member of an object. An optional one can be missing.
 core {value of Type $wanted at U8String $name in Json $object} wanted? {
   (field name of object) match [
     $some {value of wanted in _},
     $none {
-      (json value of "null") match [$invalid {nothing}, $valid {value of wanted in _}]
+      (json value of "null") match [$failed {nothing}, $succeeded {value of wanted in _}]
     }
   ]
 }.
@@ -160,9 +153,7 @@ core {simple value of Type $wanted in Json $given} wanted? {
             $false {
               (wanted equals Float64) match [
                 $true {float of given},
-                $false {
-                  (wanted equals Json) match [$true {(wanted?) [$some given]}, $false {no value of wanted}]
-                }
+                $false {(wanted equals Json) match [$true {given}, $false {no value of wanted}]}
               ]
             }
           ]

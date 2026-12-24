@@ -40,7 +40,7 @@ core {naming of (List of Node) $nodes} Naming {
     step $accumulated → naming.
     (step $item) match [
       $text {
-        [$kind "", $key (nothing)] → (Struct [$kind U8String, $key U8String?]) named.
+        [$kind "", $key nothing] → (Struct [$kind U8String, $key U8String?]) named.
         named
       },
       $element {
@@ -66,8 +66,8 @@ core {naming of (List of Node) $nodes} Naming {
 core {
   attributes from (Map [$key U8String, $value U8String]) $last to (Map [$key U8String, $value U8String]) $next
 } (List of AttributeText) {
-  ((entries of next) keep {not ((last at (_ $key)) equals ((U8String?) [$some (_ $value)]))}) map {AttributeText [$name (_ $key), $text (_ $value)]} → set.
-  ((entries of last) keep {not ((next at (_ $key)) is there)}) map {AttributeText [$name (_ $key), $text (nothing)]} → gone.
+  ((entries of next) keep {not ((last at (_ $key)) equals (_ $value))}) map {AttributeText [$name (_ $key), $text (_ $value)]} → set.
+  ((entries of last) keep {not ((next at (_ $key)) is there)}) map {AttributeText [$name (_ $key), $text nothing]} → gone.
   set followed by gone
 }.
 

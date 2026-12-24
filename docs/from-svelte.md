@@ -62,7 +62,7 @@ core {total of NaturalNumber $amount of Product $product} NaturalNumber {(amount
 core {amount of Product $product with NaturalNumber $amount} (Html of AmountEvent) {
   group of [
     $h2 [] (product $name),
-    $button [$onclick (AmountEvent [$more (nothing)])] "One more",
+    $button [$onclick (AmountEvent [$more nothing])] "One more",
     $p [] ([U8String of (total of amount of product), "colones"] separated by " ")
   ]
 }.
@@ -149,9 +149,9 @@ Struct [$products Products, $order U8String, $chosen NaturalNumber?, $amount Nat
 core {shop page Shop $state} (Html of ShopEvent) {
   $main [] [
     $h1 [] "Shop",
-    $button [$onclick (ShopEvent [$asked (nothing)])] "Load the products",
+    $button [$onclick (ShopEvent [$asked nothing])] "Load the products",
     (state $products) match [
-      $waiting {$p [$ariaBusy (true)] "Loading…"},
+      $waiting {$p [$ariaBusy true] "Loading…"},
       $failed {$p [$role "alert"] _},
       $ready {card "Products" around (group of [order field (state $order), choices of _ with (state $chosen)])}
     ]
@@ -162,7 +162,7 @@ core {shop page Shop $state} (Html of ShopEvent) {
 The shell block of `answering` starts the work, and the answer comes back as an event:
 
 ```espuki
-core {asks for products ShopEvent $event} Boolean {event equals (ShopEvent [$asked (nothing)])}.
+core {asks for products ShopEvent $event} Boolean {event equals (ShopEvent [$asked nothing])}.
 core {arrived (List of Product) $products} ShopEvent {ShopEvent [$arrived products]}.
 
 shell {load products (ShellBlock [$input Nothing, $result (List of Product)]) $read for (Turn of Shop and ShopEvent) $turn} Nothing {
@@ -170,7 +170,7 @@ shell {load products (ShellBlock [$input Nothing, $result (List of Product)]) $r
     $true {
       turn $page → page.
       async {
-        read of (nothing) → products.
+        read of nothing → products.
         send (arrived products) to page.
       }.
     },
@@ -189,7 +189,7 @@ Sum [$opened NaturalNumber, $listed Nothing] → RouteEvent.
 core {route at Address $address} RouteEvent? {
   address $parts → parts.
   ((length of parts) equals 0) match [
-    $true {(RouteEvent?) [$some (RouteEvent [$listed (nothing)])]},
+    $true {(RouteEvent?) [$some (RouteEvent [$listed nothing])]},
     $false {
       (((parts at 0) equals "products") and ((length of parts) equals 2)) match [
         $false {nothing},

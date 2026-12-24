@@ -63,9 +63,9 @@ core {file time} NaturalNumber {30000}.
 # any traffic, usually after a minute.
 core {beat time} NaturalNumber {25000}.
 
-core {valid reading HttpReading $reading} (Validated of HttpReading or SystemError) {(Validated of HttpReading or SystemError) [$valid reading]}.
+core {valid reading HttpReading $reading} (Result of HttpReading or SystemError) {(Result of HttpReading or SystemError) [$succeeded reading]}.
 
-core {broken reading SystemError $problem} (Validated of HttpReading or SystemError) {(Validated of HttpReading or SystemError) [$invalid problem]}.
+core {broken reading SystemError $problem} (Result of HttpReading or SystemError) {[$failed problem]}.
 
 core {cut request} HttpReading {
   HttpReading [$refused (refusal "400 Bad Request" because "The request ended too early.")]
@@ -84,10 +84,10 @@ core {arrival of (byte list) $more after (byte list) $before} Arrival {
 }.
 
 # The request of a connection until its body, after the bytes that arrived before.
-input {next request of SystemStream $connection after (byte list) $before} (Validated of HttpReading or SystemError) {
+input {next request of SystemStream $connection after (byte list) $before} (Result of HttpReading or SystemError) {
   next bytes of connection; match [
-    $invalid {broken reading _},
-    $valid {
+    $failed {broken reading _},
+    $succeeded {
       _ match [
         $none {valid reading (cut request)},
         $some {
@@ -113,20 +113,20 @@ core {NaturalNumber $size after (byte list) $content} NaturalNumber {
 
 core {(byte list) $content until NaturalNumber $size} (byte list) {first size of content}.
 
-core {body (byte list) $content} (Validated of (byte list) or SystemError) {(Validated of (byte list) or SystemError) [$valid content]}.
+core {body (byte list) $content} (Result of (byte list) or SystemError) {[$succeeded content]}.
 
-core {broken body SystemError $problem} (Validated of (byte list) or SystemError) {(Validated of (byte list) or SystemError) [$invalid problem]}.
+core {broken body SystemError $problem} (Result of (byte list) or SystemError) {[$failed problem]}.
 
 # The body of a request with a size, after its first bytes. It is shorter when the connection ends before.
 input {
   body of NaturalNumber $size bytes in SystemStream $connection after (byte list) $before
-} (Validated of (byte list) or SystemError) {
+} (Result of (byte list) or SystemError) {
   (before has size bytes) match [
     $true {body (before until size)},
     $false {
       next bytes of connection; match [
-        $invalid {broken body _},
-        $valid {
+        $failed {broken body _},
+        $succeeded {
           _ match [
             $none {body before},
             $some {body of size bytes in connection after (before and then _)}
@@ -141,12 +141,10 @@ input {
 core {messages in (byte list) $body with files in Uploads? $uploads} (List of BrowserMessage)? {
   uploads match [$none {FilePath of "."}, $some {_ $folder}] → folder.
   ((text from body) match [$none {""}, $some {_}]) split by "\n"; map {browser message in _ with files in folder} → messages.
-  (messages all {_ match [$valid {true}, $invalid {false}]}) match [
+  (messages all {_ match [$succeeded {true}, $failed {false}]}) match [
     $false {nothing},
     $true {
-      ((List of BrowserMessage)?) [
-        $some (flattened (messages map {_ match [$valid {[_]}, $invalid {(List of BrowserMessage) of []}]}))
-      ]
+      flattened (messages map {_ match [$succeeded {[_]}, $failed {(List of BrowserMessage) of []}]})
     }
   ]
 }.
@@ -160,21 +158,16 @@ core {too large} HttpAnswer {refusal "413 Content Too Large" because "The body i
 # --- What the program answers ---
 
 # A text that nobody can guess, for a key or for the name of a page.
-core {secret in (Validated of (byte list) or SystemError) $bytes} (Validated of U8String or SystemError) {
-  bytes match [
-    $invalid {(Validated of U8String or SystemError) [$invalid _]},
-    $valid {(Validated of U8String or SystemError) [$valid (hexadecimal text of _)]}
-  ]
+core {secret in (Result of (byte list) or SystemError) $bytes} (Result of U8String or SystemError) {
+  bytes match [$failed {[$failed _]}, $succeeded {[$succeeded (hexadecimal text of _)]}]
 }.
 
-input {new secret} (Validated of U8String or SystemError) {random list of 16 bytes; secret in _}.
+input {new secret} (Result of U8String or SystemError) {random list of 16 bytes; secret in _}.
 
-core {
-  file answer (Validated of (byte list) or SystemError) $content as U8String $type
-} (byte list) {
+core {file answer (Result of (byte list) or SystemError) $content as U8String $type} (byte list) {
   content match [
-    $invalid {bytes of (refusal "404 Not Found" because "There is nothing at this address.")},
-    $valid {
+    $failed {bytes of (refusal "404 Not Found" because "There is nothing at this address.")},
+    $succeeded {
       (start of answer "200 OK" with [
         "content-type: " joined with type,
         "content-length: " joined with (U8String of (length of _)),
@@ -204,8 +197,8 @@ shell {send file FilePath $path as U8String $type to SystemStream $connection} N
 # Waits until the browser closes a connection where it has nothing more to say.
 shell {wait for the end of SystemStream $connection} Nothing {
   next bytes of connection; match [
-    $invalid {nothing},
-    $valid {_ match [$none {nothing}, $some {wait for the end of connection}]}
+    $failed {nothing},
+    $succeeded {_ match [$none {nothing}, $some {wait for the end of connection}]}
   ]
 }.
 
@@ -213,12 +206,12 @@ shell {wait for the end of SystemStream $connection} Nothing {
 shell {
   follow SystemStream $connection as number NaturalNumber $number of U8String $name telling (Queue of (PagesNews of (Type $event))) $news and (Queue of Telling) $outbox keeping it NaturalNumber $grace milliseconds
 } Nothing {
-  (Nothing result of (async {wait for the end of connection}) within (beat time) milliseconds) match [
-    $late {
-      put (beat) in outbox.
+  (result of (async {wait for the end of connection}) within (beat time) milliseconds) match [
+    $failed {
+      put beat in outbox.
       follow connection as number number of name telling news and outbox keeping it grace milliseconds
     },
-    $finished {
+    $succeeded {
       async {
         wait grace milliseconds.
         put (left name after connection number for event) in news.
@@ -285,8 +278,8 @@ shell {
     $full {send (bytes of (too many pages)) to browser connection},
     $unknown {
       new secret; match [
-        $invalid {throw (message of _)},
-        $valid {
+        $failed {throw (message of _)},
+        $succeeded {
           new page _ of visitor at address in connection → opened.
           show of opened → outbox.
           follow connection as number 1 of (opened $name) telling news and outbox keeping it grace milliseconds
@@ -311,12 +304,12 @@ shell {
       (before has size bytes) match [
         $true {true},
         $false {
-          ((Validated of ((byte list)?) or SystemError) result of (async {next bytes of connection}) within (file time) milliseconds) match [
-            $late {false},
-            $finished {
+          (result of (async {next bytes of connection}) within (file time) milliseconds) match [
+            $failed {false},
+            $succeeded {
               _ match [
-                $invalid {false},
-                $valid {
+                $failed {false},
+                $succeeded {
                   _ match [
                     $none {false},
                     $some {copy (size after before) bytes of connection after _ to file}
@@ -392,17 +385,17 @@ core {NaturalNumber $size fits in the messages} Boolean {size at most (body limi
 shell {
   hear NaturalNumber $size bytes for U8String $name in SystemStream $connection after (byte list) $before with files in Uploads? $uploads telling (Queue of (PagesNews of (Type $event))) $news
 } Nothing {
-  ((Validated of (byte list) or SystemError) result of (async {body of size bytes in connection after before}) within (request time) milliseconds) match [
-    $late {send (bytes of (late request)) to browser connection},
-    $finished {
+  (result of (async {body of size bytes in connection after before}) within (request time) milliseconds) match [
+    $failed {send (bytes of (late request)) to browser connection},
+    $succeeded {
       _ match [
-        $invalid {nothing},
-        $valid {
+        $failed {nothing},
+        $succeeded {
           (messages in _ with files in uploads) match [
             $none {send (bytes of (wrong messages)) to browser connection},
             $some {
               put (said _ in name for event) in news.
-              send (bytes of (done)) to browser connection.
+              send (bytes of done) to browser connection.
             }
           ]
         }
@@ -415,12 +408,12 @@ shell {
 shell {
   answer SystemStream $connection in Site $site telling (Queue of (PagesNews of (Type $event))) $news keeping pages NaturalNumber $grace milliseconds visiting (Block [$input Address, $result event?]) $visit showing (ShellBlock [$input NewPage, $result (Queue of Telling)]) $show
 } Nothing {
-  ((Validated of HttpReading or SystemError) result of (async {next request of connection after []}) within (request time) milliseconds) match [
-    $late {send (bytes of (late request)) to browser connection},
-    $finished {
+  (result of (async {next request of connection after []}) within (request time) milliseconds) match [
+    $failed {send (bytes of (late request)) to browser connection},
+    $succeeded {
       _ match [
-        $invalid {nothing},
-        $valid {
+        $failed {nothing},
+        $succeeded {
           _ match [
             $partial {nothing},
             $refused {send (bytes of _) to browser connection},
@@ -430,8 +423,8 @@ shell {
               arrived $request → request.
               request $size → size.
               new secret; match [
-                $invalid {throw (message of _)},
-                $valid {
+                $failed {throw (message of _)},
+                $succeeded {
                   _ → secret.
                   (route of request in site with secret visiting visit) match [
                     $answer {send (bytes of _) to browser connection},
@@ -493,18 +486,13 @@ shell {
 }.
 
 # The place for the files that arrive, once its folder is there.
-input {place for Uploads? $uploads} (Validated of (Uploads?)) {
+input {place for Uploads? $uploads} (Result of (Uploads?)) {
   uploads match [$none {no place}, $some {made folder (_ $folder); uploads once _}]
 }.
 
-core {no place} (Validated of (Uploads?)) {(Validated of (Uploads?)) [$valid (nothing)]}.
+core {no place} (Result of (Uploads?)) {[$succeeded nothing]}.
 
-core {Uploads? $uploads once (Validated of FilePath) $folder} (Validated of (Uploads?)) {
-  folder match [
-    $invalid {(Validated of (Uploads?)) [$invalid _]},
-    $valid {(Validated of (Uploads?)) [$valid uploads]}
-  ]
-}.
+core {Uploads? $uploads once (Result of FilePath) $folder} (Result of (Uploads?)) {folder match [$failed {[$failed _]}, $succeeded {[$succeeded uploads]}]}.
 
 # Does what `serve _` says, and forgets a page when nobody comes back to it for some milliseconds.
 shell {
@@ -512,20 +500,20 @@ shell {
 } Nothing {
   public address published → address.
   place for uploads; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       _ → place.
       new secret; match [
-        $invalid {throw (message of _)},
-        $valid {
+        $failed {throw (message of _)},
+        $succeeded {
           _ → key.
           listen at "127.0.0.1" port sitePort; match [
             $failed {throw (message of _)},
             $succeeded {
               _ → listener.
               listening port of listener; match [
-                $invalid {throw (message of _)},
-                $valid {
+                $failed {throw (message of _)},
+                $succeeded {
                   site title in language with styles and folder and place at _ with key published at address → site.
                   queue (PagesNews of event) → news.
                   async {hear news for (no pages for event) with files in place}.

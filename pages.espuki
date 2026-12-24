@@ -102,7 +102,7 @@ core {Json $value as files from FilePath $folder} (List of ChosenFile)? {
     $none {nothing},
     $some {
       _ map {chosen file in _ from folder} → files.
-      (files all {_ is there}) match [$true {((List of ChosenFile)?) [$some (files map {_!})]}, $false {nothing}]
+      (files all {_ is there}) match [$true {files map {_!}}, $false {nothing}]
     }
   ]
 }.
@@ -114,17 +114,17 @@ core {detail in Json $value from FilePath $folder} EventDetail {
   (field "pointer" of value) match [$none {nothing}, $some {_ as a pointer}] → (Pointer?) pointer.
   (field "files" of value) match [$none {nothing}, $some {_ as files from folder}] → ((List of ChosenFile)?) files.
   first detail in [
-    ((field "text" of value) as a text) match [$none {nothing}, $some {(EventDetail?) [$some (EventDetail [$text _])]}],
-    ((field "checked" of value) as a truth) match [$none {nothing}, $some {(EventDetail?) [$some (EventDetail [$checked _])]}],
-    key match [$none {nothing}, $some {(EventDetail?) [$some (EventDetail [$key _])]}],
-    pointer match [$none {nothing}, $some {(EventDetail?) [$some (EventDetail [$pointer _])]}],
-    files match [$none {nothing}, $some {(EventDetail?) [$some (EventDetail [$files _])]}],
-    (field "value" of value) match [$none {nothing}, $some {(EventDetail?) [$some (EventDetail [$value _])]}]
+    ((field "text" of value) as a text) match [$none {nothing}, $some {EventDetail [$text _]}],
+    ((field "checked" of value) as a truth) match [$none {nothing}, $some {EventDetail [$checked _]}],
+    key match [$none {nothing}, $some {EventDetail [$key _]}],
+    pointer match [$none {nothing}, $some {EventDetail [$pointer _]}],
+    files match [$none {nothing}, $some {EventDetail [$files _]}],
+    (field "value" of value) match [$none {nothing}, $some {EventDetail [$value _]}]
   ]
 }.
 
 core {first detail in (List of (EventDetail?)) $details} EventDetail {
-  first of details where {_ is there}; match [$none {EventDetail [$nothing (nothing)]}, $some {_!}]
+  first of details where {_ is there}; match [$none {EventDetail [$nothing nothing]}, $some {_!}]
 }.
 
 core {event in Json $value from FilePath $folder} BrowserEvent? {
@@ -151,19 +151,19 @@ core {event in Json $value from FilePath $folder} BrowserEvent? {
 # The message in a value that comes from the browser. The files of the page are in a folder.
 core {
   browser message in Json $value (with files in FilePath $folder or (FilePath of "."))
-} (Validated of BrowserMessage) {
+} (Result of BrowserMessage) {
   ((field "drawn" of value) as a natural number) match [
-    $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$drawn _])]},
+    $some {[$succeeded (BrowserMessage [$drawn _])]},
     $none {
       (event in value from folder) match [
-        $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$event _])]},
+        $some {[$succeeded (BrowserMessage [$event _])]},
         $none {
           ((field "visited" of value) as a text) match [$none {nothing}, $some {address in _}] → (Address?) visited.
           visited match [
-            $some {(Validated of BrowserMessage) [$valid (BrowserMessage [$visited _])]},
+            $some {[$succeeded (BrowserMessage [$visited _])]},
             $none {
-              (Validated of BrowserMessage) [
-                $invalid (ValidationError [$message "The page sent something that is not a message of `client.js`."])
+              [
+                $failed (ValidationError [$message "The page sent something that is not a message of `client.js`."])
               ]
             }
           ]
@@ -176,11 +176,8 @@ core {
 # The message in a text that comes from the browser.
 core {
   browser message in U8String $text (with files in FilePath $folder or (FilePath of "."))
-} (Validated of BrowserMessage) {
-  (json value of text) match [
-    $invalid {(Validated of BrowserMessage) [$invalid _]},
-    $valid {browser message in _ with files in folder}
-  ]
+} (Result of BrowserMessage) {
+  (json value of text) match [$failed {[$failed _]}, $succeeded {browser message in _ with files in folder}]
 }.
 
 # --- The answers of a page ---
@@ -225,14 +222,14 @@ core {
 # Whether the details of an event have what an element reads, so that a page cannot send anything else.
 core {EventDetail $detail suits Reading $reads} Boolean {
   detail match [
-    $nothing {reads equals (Reading [$nothing (nothing)])},
-    $text {reads equals (Reading [$text (nothing)])},
-    $checked {reads equals (Reading [$checked (nothing)])},
-    $pointer {reads equals (Reading [$pointer (nothing)])},
-    $value {reads equals (Reading [$value (nothing)])},
-    $files {reads equals (Reading [$files (nothing)])},
+    $nothing {reads equals (Reading [$nothing nothing])},
+    $text {reads equals (Reading [$text nothing])},
+    $checked {reads equals (Reading [$checked nothing])},
+    $pointer {reads equals (Reading [$pointer nothing])},
+    $value {reads equals (Reading [$value nothing])},
+    $files {reads equals (Reading [$files nothing])},
     $key {
-      (reads equals (Reading [$keys (nothing)])) or (reads equals (Reading [$key (_ $name)]))
+      (reads equals (Reading [$keys nothing])) or (reads equals (Reading [$key (_ $name)]))
     }
   ]
 }.
@@ -353,7 +350,7 @@ core {Screen of Type $event} Type {
 core {empty screen for Type $event} (Screen of event) {
   (Screen of event) [
     $shown ((Version of event) [$number 0, $html (no html)]),
-    $drawing (nothing),
+    $drawing nothing,
     $answered 0
   ]
 }.
@@ -364,7 +361,7 @@ core {(Screen of (Type $event)) $screen after drawing NaturalNumber $number} (Sc
     $none {screen},
     $some {
       _ $version → drawing.
-      ((drawing $number) equals number) match [$true {screen with [$shown drawing, $drawing (nothing)]}, $false {screen}]
+      ((drawing $number) equals number) match [$true {screen with [$shown drawing, $drawing nothing]}, $false {screen}]
     }
   ]
 }.
@@ -393,7 +390,7 @@ core {
   changes from ((shown $html) $nodes) to (html $nodes) → changes.
   ((changes is there) or (answered greater than (screen $answered))) and (not ((screen $drawing) is there)) → needed.
   needed match [
-    $false {(Drawing of event) [$screen screen, $message (nothing)]},
+    $false {(Drawing of event) [$screen screen, $message nothing]},
     $true {
       ((shown $number) plus 1)! → number.
       changes match [$none {nothing}, $some {_ as json}] → (JsonText?) children.
@@ -422,7 +419,7 @@ core {
     $none {nothing},
     $some {
       _ → drawing.
-      (((drawing $version) $number) equals number) match [$true {nothing}, $false {(JsonText?) [$some (drawing $message)]}]
+      (((drawing $version) $number) equals number) match [$true {nothing}, $false {(drawing $message)}]
     }
   ]
 }.
@@ -465,11 +462,11 @@ core {message to go to Url $address} JsonText {object with [member "address" as 
 core {message without an answer to BrowserEvent $happened} JsonText {object with [member "unanswered" as (json of (happened $name))]}.
 
 # The browser loads the address where it is, for which the page has nothing.
-core {message to load} JsonText {object with [member "missing" as (json of (true))]}.
+core {message to load} JsonText {object with [member "missing" as (json of true)]}.
 
 core {news of a browser back with version NaturalNumber $number for Type $event} (News of event) {(News of event) [$back number]}.
 
-core {last news for Type $event} (News of event) {(News of event) [$closed (nothing)]}.
+core {last news for Type $event} (News of event) {(News of event) [$closed nothing]}.
 
 core {
   turn of (Page of (Type $event)) $page in (Type $state) $before after (event) $happened

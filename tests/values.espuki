@@ -12,15 +12,15 @@ Sum [$round NaturalNumber, $plain Nothing] → Form.
 Struct [$name U8String, $points (List of Point), $note U8String?, $visible Boolean] → Place.
 
 core {read Type $wanted from U8String $written} wanted? {
-  (json value of written) match [$invalid {nothing}, $valid {value of wanted in _}]
+  (json value of written) match [$failed {nothing}, $succeeded {value of wanted in _}]
 }.
 
 core {place named U8String $name} Place {
   Place [
     $name name,
     $points [Point [$x 1.5, $y -2], Point [$x 0.0, $y 7]],
-    $note (nothing),
-    $visible (true)
+    $note nothing,
+    $visible true
   ]
 }.
 
@@ -32,15 +32,15 @@ core {cases for U8String $name} (List of Case) {
   [
     Case [
       $should "read back what it writes",
-      $holds ((read Place from ((json from place) $text)) equals ((Place?) [$some place]))
+      $holds ((read Place from ((json from place) $text)) equals place)
     ],
     Case [
       $should "write a variant without a value as its name and another one as an object",
-      $holds (((json from [Form [$round (length of name)], Form [$plain (nothing)]]) $text) equals (["[{\"round\":", U8String of (length of name), "},\"plain\"]"] separated by ""))
+      $holds (((json from [Form [$round (length of name)], Form [$plain nothing]]) $text) equals (["[{\"round\":", U8String of (length of name), "},\"plain\"]"] separated by ""))
     ],
     Case [
       $should "read back the variants that it writes",
-      $holds ((read (List of Form) from ((json from [Form [$round (length of name)], Form [$plain (nothing)]]) $text)) equals (((List of Form)?) [$some [Form [$round (length of name)], Form [$plain (nothing)]]]))
+      $holds ((read (List of Form) from ((json from [Form [$round (length of name)], Form [$plain nothing]]) $text)) equals ([Form [$round (length of name)], Form [$plain nothing]]))
     ],
     Case [
       $should "give nothing for a variant that the sum does not have, or for two of them",
@@ -61,11 +61,9 @@ core {cases for U8String $name} (List of Case) {
   ]
 }.
 
-core {names in (List of U8String) $arguments} (Validated of U8String) {
-  (Validated of U8String) [$valid ((first of arguments) match [$none {"é \"<&\n"}, $some {_}])]
-}.
+core {names in (List of U8String) $arguments} (Result of U8String) {[$succeeded ((first of arguments) match [$none {"é \"<&\n"}, $some {_}])]}.
 
-input {given name} (Validated of U8String) {program arguments; names in _}.
+input {given name} (Result of U8String) {program arguments; names in _}.
 
 core {failures for U8String $name} U8String {
   ((cases for name) keep {not (_ $holds)}) map {"It should " joined with (_ $should)}; separated by "\n"
@@ -82,8 +80,8 @@ core {U8String $failures are none} Boolean {failures equals ""}.
 
 shell {main} Nothing {
   given name; match [
-    $invalid {throw (_ $message)},
-    $valid {
+    $failed {throw (_ $message)},
+    $succeeded {
       failures for _ → failures.
       print (report of failures).
       (failures are none) match [$true {nothing}, $false {throw "Some values are wrong."}].

@@ -16,7 +16,7 @@ core {counter Integer $count} (Html of CounterEvent) {
   $main [] [
     $h1 [] (["Count:", U8String of count] separated by " "),
     $button [$onclick (CounterEvent [$added 1])] "Add one",
-    $button [$onclick (CounterEvent [$cleared (nothing)]), $disabled (count equals 0)] "Start again"
+    $button [$onclick (CounterEvent [$cleared nothing]), $disabled (count equals 0)] "Start again"
   ]
 }.
 
@@ -36,7 +36,7 @@ and draws a chart with JavaScript. Run them from this folder too.
 A file that only uses some names can say so: `import "html.espuki" only [{_ _ _}, {Html of _}].` has the elements, whose
 function is `{_ _ _}`, and the type of the parts.
 
-The library needs the `espuki` compiler of the commit 083d189 or a newer one.
+The library needs the `espuki` compiler of the commit a3467a0 or a newer one.
 
 If you know Svelte, read [the guide for Svelte](docs/from-svelte.md).
 
@@ -110,10 +110,10 @@ that only the running program knows has an assertion, which stops the program wh
 Sum [$typed U8String, $accepted Nothing, $left Nothing] → NameEvent.
 
 core {name field U8String $name} (Html of NameEvent) {
-  $form [$onsubmit (NameEvent [$accepted (nothing)])] [
+  $form [$onsubmit (NameEvent [$accepted nothing])] [
     $input [
       $value name, $ariaLabel "Name", $oninput (with text {NameEvent [$typed _]}),
-      $onkeydown ((NameEvent [$left (nothing)]) on key "Escape")
+      $onkeydown ((NameEvent [$left nothing]) on key "Escape")
     ] [],
     $button [$type "submit"] "Save"
   ]
@@ -139,7 +139,7 @@ Sum [$chose (List of ChosenFile)] → PhotosEvent.
 core {photos field} (Html of PhotosEvent) {
   $label [$class "photos", $ondrop (with files {PhotosEvent [$chose _]})] [
     text "Choose photos or leave them here",
-    $input [$type "file", $multiple (true), $accept "image/*", $onchange (with files {PhotosEvent [$chose _]})] []
+    $input [$type "file", $multiple true, $accept "image/*", $onchange (with files {PhotosEvent [$chose _]})] []
   ]
 }.
 
