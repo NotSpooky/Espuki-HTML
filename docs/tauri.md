@@ -63,7 +63,7 @@ shell {hear window for (Queue of (News of CounterEvent)) $news} Nothing {
               queue (News of CounterEvent) → next.
               async {show page hearing next}.
               print (answer to request with (json null)).
-              hear window for next.
+              hear window for next
             },
             $false {
               (message in request) match [
@@ -73,7 +73,7 @@ shell {hear window for (Queue of (News of CounterEvent)) $news} Nothing {
                   print (answer to request with (json null)).
                 }
               ].
-              hear window for news.
+              hear window for news
             }
           ]
         }
@@ -84,7 +84,7 @@ shell {hear window for (Queue of (News of CounterEvent)) $news} Nothing {
 
 shell {main} Nothing {
   queue (News of CounterEvent) → news.
-  hear window for news.
+  hear window for news
 }.
 ```
 

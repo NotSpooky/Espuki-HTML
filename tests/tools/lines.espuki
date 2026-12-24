@@ -155,7 +155,7 @@ shell {hear browser for (Queue of (News of TaskEvent)) $news} Nothing {
         $none {put (last news for TaskEvent) in news},
         $some {
           put (browser news for TaskEvent with _) in news.
-          hear browser for news.
+          hear browser for news
         }
       ]
     }

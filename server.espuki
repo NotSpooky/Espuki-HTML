@@ -216,7 +216,7 @@ shell {
   (Nothing result of (async {wait for the end of connection}) within (beat time) milliseconds) match [
     $late {
       put (beat) in outbox.
-      follow connection as number number of name telling news and outbox keeping it grace milliseconds.
+      follow connection as number number of name telling news and outbox keeping it grace milliseconds
     },
     $finished {
       async {
@@ -289,7 +289,7 @@ shell {
         $valid {
           new page _ of visitor at address in connection → opened.
           show of opened → outbox.
-          follow connection as number 1 of (opened $name) telling news and outbox keeping it grace milliseconds.
+          follow connection as number 1 of (opened $name) telling news and outbox keeping it grace milliseconds
         }
       ]
     }
@@ -489,7 +489,7 @@ shell {
       }.
     }
   ].
-  answer connections of listener in site telling news keeping pages grace milliseconds visiting visit showing show.
+  answer connections of listener in site telling news keeping pages grace milliseconds visiting visit showing show
 }.
 
 # The place for the files that arrive, once its folder is there.

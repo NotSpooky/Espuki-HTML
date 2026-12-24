@@ -22,7 +22,7 @@ check_files() {
 
 # Builds a program of the tests and gives it to a script with the rest of the arguments.
 with_program() {
-  "$espuki" build "tests/tools/$2.espuki" "$results/$2" && node "tests/$1.mjs" "$results/$2" $3
+  "$espuki" build "tests/tools/$2.espuki" "$results/$1" && node "tests/$1.mjs" "$results/$1"
 }
 
 start files check_files
@@ -35,11 +35,12 @@ start values "$espuki" run tests/values.espuki
 start client with_program client lines
 start versions with_program versions versions
 start server with_program server site
+start long with_program long site
 start internet with_program internet internet
 wait
 
 failed=0
-for name in files embed docs refused proofs writing values client versions server internet; do
+for name in files embed docs refused proofs writing values client versions server long internet; do
   cat "$results/$name.output"
   if [ "$(cat "$results/$name.status")" != 0 ]; then
     echo "The check $name failed."

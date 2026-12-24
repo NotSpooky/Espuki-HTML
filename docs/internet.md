@@ -122,6 +122,10 @@ starts again, a new page opens at the same address. Keep in a database what has 
   visitor.
 - The program keeps 10,000 pages open at most, and each one uses a connection. Let the program have that many files:
   `LimitNOFILE=20000` in a service of systemd.
+- An assertion that fails stops the program, with all its pages, and its report has the values of the page. Let the system
+  start the program again, with `Restart=always` in a service of systemd, and keep its output private.
+- The limit of `with uploads` is for one page, and a person can open many. Give the folder a disk or a quota of its own. The
+  files stay there when the program stops, so empty the folder before the program starts.
 - The proxy has to limit how many requests somebody sends, with `limit_req` and `limit_conn` in nginx.
 - A search engine that does not run JavaScript sees an empty page.
 - One program serves the site. Two copies of it do not share their pages.

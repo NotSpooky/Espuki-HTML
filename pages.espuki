@@ -500,15 +500,15 @@ shell {
         $closed {nothing},
         $back {
           (message that drawn lost at version _) match [$none {nothing}, $some {tell of _}].
-          keep page drawn of state seen until seen hearing page showing view visiting visit changing change telling tell.
+          keep page drawn of state seen until seen hearing page showing view visiting visit changing change telling tell
         },
         $address {
           tell of (message to go to _).
-          keep page drawn of state seen until seen hearing page showing view visiting visit changing change telling tell.
+          keep page drawn of state seen until seen hearing page showing view visiting visit changing change telling tell
         },
         $program {
           change of (turn of page in state after _) → next.
-          keep page drawn of next seen until seen hearing page showing view visiting visit changing change telling tell.
+          keep page drawn of next seen until seen hearing page showing view visiting visit changing change telling tell
         },
         $browser {
           _ match [
@@ -523,7 +523,7 @@ shell {
                 },
                 $some {change of (turn of page in state after _)}
               ] → next.
-              keep page drawn of next seen until seen hearing page showing view visiting visit changing change telling tell.
+              keep page drawn of next seen until seen hearing page showing view visiting visit changing change telling tell
             },
             $event {
               _ → happened.
@@ -540,7 +540,7 @@ shell {
                     },
                     $some {change of (turn of page in state after _)}
                   ] → next.
-                  keep page drawn of next seen until (happened $number) hearing page showing view visiting visit changing change telling tell.
+                  keep page drawn of next seen until (happened $number) hearing page showing view visiting visit changing change telling tell
                 }
               ]
             }

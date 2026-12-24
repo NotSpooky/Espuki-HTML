@@ -4,6 +4,9 @@
 #
 # One block of the program knows every page and hears what the connections say (`hear _ for _`), and each page has
 # another one that writes to its browser (`tell browser from _`), so a slow browser only holds up its own page.
+#
+# These loops run for as long as the program does, so each one ends with its next turn as its result, without a period
+# after it: then the turn takes the place of the one before (`tests/long.mjs`).
 import "files.espuki" only [Uploads, {_ with file _}].
 
 import "json" only [JsonText].
@@ -182,7 +185,7 @@ shell {
     $none {nothing},
     $some {
       put (browser news for event with _) in page.
-      pass (rest of messages) on to page.
+      pass (rest of messages) on to page
     }
   ]
 }.
@@ -193,7 +196,7 @@ shell {delete (List of U8String) $files in FilePath $folder} Nothing {
     $none {nothing},
     $some {
       (delete file (folder with file _)) match [$failed {print (system warning _)}, $succeeded {nothing}].
-      delete (rest of files) in folder.
+      delete (rest of files) in folder
     }
   ]
 }.
@@ -214,7 +217,7 @@ shell {
           (open at (visited $name)) match [
             $none {
               complete (visited $visit) with (visit without a page beside open).
-              hear news for open with files in uploads.
+              hear news for open with files in uploads
             },
             $some {
               _ → before.
@@ -224,7 +227,7 @@ shell {
               put (connected (visited $connection)) in (page $outbox).
               put (news of a browser back with version (visited $version) for event) in (page $news).
               complete (visited $visit) with (visit of page).
-              hear news for (open and (visited $name) showing page) with files in uploads.
+              hear news for (open and (visited $name) showing page) with files in uploads
             }
           ]
         },
@@ -237,17 +240,17 @@ shell {
               (page had its last connection (left $number)) match [$true {put (last news for event) in (page $news)}, $false {nothing}].
             }
           ].
-          hear news for open with files in uploads.
+          hear news for open with files in uploads
         },
         $ended {
           _ → name.
           (open at name) match [$none {nothing}, $some {delete the files of _ in uploads}].
-          hear news for (open except name) with files in uploads.
+          hear news for (open except name) with files in uploads
         },
         $said {
           _ → said.
           (open at (said $name)) match [$none {nothing}, $some {pass (said $messages) on to (_ $news)}].
-          hear news for open with files in uploads.
+          hear news for open with files in uploads
         },
         $sending {
           _ → sending.
@@ -261,7 +264,7 @@ shell {
               taken match [$true {open and (upload $page) showing (page with upload)}, $false {open}]
             }
           ] → next.
-          hear news for next with files in uploads.
+          hear news for next with files in uploads
         },
         $cut {
           _ → upload.
@@ -273,7 +276,7 @@ shell {
             }
           ] → next.
           (delete file (path of upload)) match [$failed {print (system warning _)}, $succeeded {nothing}].
-          hear news for next with files in uploads.
+          hear news for next with files in uploads
         }
       ]
     }
@@ -316,15 +319,15 @@ shell {
         $connected {
           _ → next.
           send (session start session) to browser next.
-          tell browser from outbox as session through next.
+          tell browser from outbox as session through next
         },
         $message {
           send (event with _) to browser connection.
-          tell browser from outbox as session through connection.
+          tell browser from outbox as session through connection
         },
         $beat {
           send (comment) to browser connection.
-          tell browser from outbox as session through connection.
+          tell browser from outbox as session through connection
         },
         $ended {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
       ]
