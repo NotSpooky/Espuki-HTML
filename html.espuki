@@ -323,23 +323,18 @@ core {(List of TypeMember) $attributes have (U8String?) $needed} Boolean {
 
 # The attributes of an element as HTML writes them, without its key and its answers.
 core {texts of (Type $given) $attributes for element Symbol $tag} (List of AttributeText) {
-  (given equals (List of Nothing)) match [
-    $true {[]},
-    $false {
-      (attributes in given) map {
-        _ $name → name.
-        ((name is of an event) or (name equals $key)) match [
-          $true {AttributeText [$name "", $text (nothing)]},
-          $false {
-            (attribute name of element tag)! → written.
-            text of (attributes name) for (Symbol from ((written $rule) $kind))! → text.
-            assert (text is one of ((written $rule) $choices)) because "The attribute only takes some texts, which are in `choices`.".
-            AttributeText [$name (written $name), $text text]
-          }
-        ]
+  (attributes in given) map {
+    _ $name → name.
+    ((name is of an event) or (name equals $key)) match [
+      $true {AttributeText [$name "", $text (nothing)]},
+      $false {
+        (attribute name of element tag)! → written.
+        text of (attributes name) for (Symbol from ((written $rule) $kind))! → text.
+        assert (text is one of ((written $rule) $choices)) because "This attribute only takes some words, which its rule in `elements.espuki` lists.".
+        AttributeText [$name (written $name), $text text]
       }
-    }
-  ]
+    ]
+  }
 }.
 
 core {(U8String?) $text is one of (List of U8String) $choices} Boolean {

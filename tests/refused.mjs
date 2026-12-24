@@ -24,7 +24,7 @@ const mistakes = [
   ['a text for a number', '$progress [$ariaLabel "a", $value "1"] []', /takes a number/, '$progress [$ariaLabel "a", $value 0.5] []'],
   ['a number for a word', '$button [$type 1] "a"', /takes a text/, '$button [$type "reset"] "a"'],
   ['a text for the styles', '$p [$style "color: red"] "a"', /properties of CSS/, '$p [$style [$color "red"]] "a"'],
-  ['a word that the attribute does not take', '$button [$type "sumbit"] "a"', /only takes some texts/, '$button [$type "submit"] "a"'],
+  ['a word that the attribute does not take', '$button [$type "sumbit"] "a"', /only takes some words/, '$button [$type "submit"] "a"'],
   ['a text for an address', '$a [$href "/a"] "a"', /Url/, '$a [$href (url "/a")] "a"'],
   ['an address that runs code', '$a [$href (url "javascript:alert(1)")] "a"', /address/, '$a [$href (url "https://example.com/")] "a"'],
   ['an image without its description', '$img [$src (url "/a.png")] []', /alt/, '$img [$src (url "/a.png"), $alt ""] []'],
@@ -52,6 +52,16 @@ const nestings = [
   ['a form in a form', '$form [] [$div [] [$form [] "a"]]', /another structure/, '$div [] [$form [] "a"]'],
 ];
 
+// Mistakes in what the program writes, beside a `name` that only the running program knows.
+const partlyKnown = [
+  ['a wrong word beside a value of the running program', '$button [$type "sumbit", $class name] "a"', /part\d+\.espuki:\d+:\d+: error: .*only takes some words/, '$button [$type "submit", $class name] "a"'],
+  ['a wrong word around a text of the running program', '$button [$type "sumbit"] name', /only takes some words/, '$button [$type "submit"] name'],
+  ['a wrong word in a part inside another one', '$div [$title name] [$p [] [$button [$type "sumbit"] name]]', /only takes some words/, '$div [$title name] [$p [] [$button [$type "submit"] name]]'],
+  ['a wrong word in a condition', '(name equals "b") match [$true {$button [$type "sumbit", $class name] "a"}, $false {$b [] name}]', /only takes some words/, '(name equals "b") match [$true {$button [$type "submit", $class name] "a"}, $false {$b [] name}]'],
+  ['a wrong word in the items of a list', '$div [] ([name, "b"] map {$button [$type "sumbit", $class _] _})', /only takes some words/, '$div [] ([name, "b"] map {$button [$type "submit", $class _] _})'],
+  ['a wrong style beside a value of the running program', '$p [$style [$color "red; top: 0", $width name]] "a"', /CSS property/, '$p [$style [$color "red", $width name]] "a"'],
+];
+
 const program = (html, event) => `import ${JSON.stringify(join(library, 'html.espuki'))}.
 import ${JSON.stringify(join(library, 'writing.espuki'))} only [{written _}].
 Sum [$saved Nothing, $chosen NaturalNumber] → Pressed.
@@ -65,20 +75,32 @@ shell {main} Nothing {
 }.
 `;
 
+// The first argument of the program is the name.
+const partlyKnownProgram = (html) => `import ${JSON.stringify(join(library, 'html.espuki'))} only [{_ _ _}, {Html of _}].
+import ${JSON.stringify(join(library, 'writing.espuki'))} only [{written _}].
+core {part for U8String $name} (Html of Never) {${html}}.
+core {name in (List of U8String) $arguments} (Validated of U8String) {
+  (Validated of U8String) [$valid ((first of arguments) match [$none {"a"}, $some {_}])]
+}.
+input {given name} (Validated of U8String) {program arguments; name in _}.
+core {shown U8String $name} TerminalText {TerminalText of (U8String of (written (part for name)))}.
+shell {main} Nothing {given name; match [$invalid {throw (_ $message)}, $valid {print (shown _)}]}.
+`;
+
 const folder = await mkdtemp(join(tmpdir(), 'espuki-html-'));
 let written = 0;
-async function check(html, event = 'Never') {
+async function check(html, event = 'Never', write = program) {
   written += 1;
   const path = join(folder, `part${written}.espuki`);
-  await writeFile(path, program(html, event));
+  await writeFile(path, write(html, event));
   return new Promise((resolve) => {
     execFile(espuki, ['check', path], (problem, output, errors) => resolve({ refused: problem !== null, output: output + errors }));
   });
 }
 
 let failed = 0;
-async function test([name, wrong, expected, right, event]) {
-  const [refused, taken] = [await check(wrong, event), await check(right, event)];
+async function test([name, wrong, expected, right, event, write]) {
+  const [refused, taken] = [await check(wrong, event, write), await check(right, event, write)];
   const problems = [];
   if (!refused.refused) problems.push(`The compiler took ${wrong}`);
   else if (!expected.test(refused.output)) problems.push(`The error of ${wrong} is another one:\n${refused.output}`);
@@ -88,7 +110,7 @@ async function test([name, wrong, expected, right, event]) {
   failed += problems.length;
 }
 
-const waiting = [...mistakes, ...nestings];
+const waiting = [...mistakes, ...nestings, ...partlyKnown.map((mistake) => [...mistake, 'Never', partlyKnownProgram])];
 await Promise.all(Array.from({ length: Math.min(8, availableParallelism()) }, async () => {
   while (waiting.length > 0) await test(waiting.shift());
 }));

@@ -32,6 +32,11 @@ shell {main} Nothing {
 Save it in this folder and run it with `espuki run counter.espuki`. It prints the address to open. The list of tasks in
 `examples/tasks.espuki` has forms, a list whose items change, addresses and styles. Run it from this folder too.
 
+A file that only uses some names can say so: `import "html.espuki" only [{_ _ _}, {Html of _}].` has the elements, whose
+function is `{_ _ _}`, and the type of the parts.
+
+The library needs the `espuki` compiler of the commit 19dc957 or a newer one.
+
 If you know Svelte, read [the guide for Svelte](docs/from-svelte.md).
 
 ## Elements
@@ -60,6 +65,7 @@ core {greeting for U8String $name} (Html of Never) {
 A mistake in this list is a compile error in the line with the element:
 
 - an element or an attribute that HTML does not have, or an attribute of another element
+- a wrong word in an attribute with a few possible ones, such as `$type "sumbit"`
 - a value of another type, such as a text in `$disabled`
 - content in the wrong place, such as a `$div` in a `$ul` or a `$td` outside of a `$tr`
 - an `$img` without `$alt`, an `$iframe` without `$title` or an `$a` without `$href`
@@ -91,9 +97,8 @@ Two types keep unsafe texts out of a page:
 For any text, `tests/proofs/safety.espuki` proves that it cannot open a tag or end an attribute, and that `url from _`
 refuses it after `javascript:`.
 
-An attribute with a few possible words, such as `$type "submit"`, has an assertion. A wrong word is a compile error when
-every value of the element is constant. When another value of the element comes while the program runs, the assertion
-stops the program there.
+An attribute with a few possible words, such as `$type "submit"`, refuses any other word that the program writes. A word
+that only the running program knows has an assertion, which stops the program when the word is another one.
 
 ## Events and fields
 
@@ -204,7 +209,6 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
   sixth tab.
 - A field for files only gives the name of the file.
 - Components cannot run JavaScript or use packages of npm.
-- A file that writes elements imports all of `html.espuki`, because `only [...]` cannot name a function without words.
 
 ## Files
 
