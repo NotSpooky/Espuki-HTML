@@ -1,0 +1,154 @@
+# A list of tasks in a browser of this computer. Run it with `espuki run examples/tasks.espuki` and open the address that
+# it prints. Each tab has its own list, which ends with the tab.
+import "../html.espuki".
+import "../server.espuki".
+
+Struct [$id NaturalNumber, $title U8String, $done Boolean] → Task.
+Sum [$all Nothing, $open Nothing, $done Nothing] → Filter.
+Struct [$id NaturalNumber, $draft TitleDraft] → Editing.
+Struct [$tasks (List of Task), $next NaturalNumber, $new TitleDraft, $editing Editing?, $filter Filter] → Tasks.
+
+# --- A field for the title of a task, used for a new one and to change one ---
+
+Struct [$title U8String] → TitleDraft.
+Sum [$typed U8String, $accepted Nothing, $left Nothing] → TitleEvent.
+
+core {TitleDraft $draft after U8String $typed} TitleDraft {draft with [$title typed]}.
+core {TitleDraft $draft is empty} Boolean {(draft $title) equals ""}.
+
+core {title field TitleDraft $draft labelled U8String $label accepted by U8String $button} (Html of TitleEvent) {
+  $form [$class "title", $onsubmit (TitleEvent [$accepted (nothing)])] [
+    $input [
+      $value (draft $title), $ariaLabel label, $placeholder label, $maxlength 80, $autofocus (true),
+      $oninput (with text {TitleEvent [$typed _]}), $onkeydown ((TitleEvent [$left (nothing)]) on key "Escape")
+    ] [],
+    $button [$type "submit", $disabled (draft is empty)] button
+  ]
+}.
+
+# --- The page ---
+
+Sum [
+  $new TitleEvent, $editing TitleEvent, $opened Task, $toggled NaturalNumber, $removed NaturalNumber, $showed Filter, $cleaned Nothing
+] → TaskEvent.
+
+core {name of Filter $filter} U8String {filter match [$all {"All"}, $open {"To do"}, $done {"Done"}]}.
+core {Filter $filter lets Task $task pass} Boolean {filter match [$all {true}, $open {not (task $done)}, $done {task $done}]}.
+core {every filter} (List of Filter) {[Filter [$all (nothing)], Filter [$open (nothing)], Filter [$done (nothing)]]}.
+
+core {filter button Filter $filter with Filter $chosen} (Html of TaskEvent) {
+  $button [$ariaPressed (filter equals chosen), $onclick (TaskEvent [$showed filter])] (name of filter)
+}.
+
+# The new title of a task, if the person is changing it.
+core {draft of Task $task in Editing? $editing} TitleDraft? {
+  editing match [
+    $none {nothing},
+    $some {
+      _ → changed.
+      ((changed $id) equals (task $id)) match [$true {changed $draft}, $false {nothing}]
+    }
+  ]
+}.
+
+core {task row Task $task with Editing? $editing} (Item of TaskEvent) {
+  $li [$key (task $id), $class ["task", "done" when (task $done)]] ((draft of task in editing) match [
+    $some {(title field _ labelled "Title" accepted by "Save") as {TaskEvent [$editing _]}},
+    $none {
+      group of [
+        $label [] [
+          $input [$type "checkbox", $checked (task $done), $onchange (TaskEvent [$toggled (task $id)])] [],
+          text (task $title)
+        ],
+        $button [$onclick (TaskEvent [$opened task])] "Change",
+        $button [$onclick (TaskEvent [$removed (task $id)])] "Remove"
+      ]
+    }
+  ])
+}.
+
+core {tasks page Tasks $state} (Html of TaskEvent) {
+  state $tasks → tasks.
+  tasks keep {(state $filter) lets _ pass} → visible.
+  length of (tasks keep {not (_ $done)}) → remaining.
+  $main [] [
+    $h1 [] "Tasks",
+    (title field (state $new) labelled "What is there to do?" accepted by "Add") as {TaskEvent [$new _]},
+    $nav [$ariaLabel "Which tasks to show"] ((every filter) map {filter button _ with (state $filter)}),
+    ((length of visible) equals 0) match [
+      $true {$p [$class "empty"] "There are no tasks here."},
+      $false {$ul [] (visible map {task row _ with (state $editing)})}
+    ],
+    $footer [] [
+      $span [$ariaLive "polite"] ([U8String of remaining, "to do"] separated by " "),
+      ($button [$onclick (TaskEvent [$cleaned (nothing)])] "Remove the ones done") when (remaining less than (length of tasks))
+    ]
+  ]
+}.
+
+# --- What each event changes ---
+
+core {(List of Task) $tasks changing NaturalNumber $id with (Block [$input Task, $result Task]) $change} (List of Task) {
+  tasks map {_ → task. ((task $id) equals id) match [$true {change of task}, $false {task}]}
+}.
+
+core {Tasks $state after new TitleEvent $event} Tasks {
+  event match [
+    $typed {state with [$new ((state $new) after _)]},
+    $left {state with [$new (TitleDraft [$title ""])]},
+    $accepted {
+      ((state $new) is empty) match [
+        $true {state},
+        $false {
+          state with [
+            $tasks ((state $tasks) followed by [Task [$id (state $next), $title ((state $new) $title), $done (false)]]),
+            $next ((state $next) plus 1)!,
+            $new (TitleDraft [$title ""])
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+core {Tasks $state after TitleEvent $event of Editing $editing} Tasks {
+  event match [
+    $typed {state with [$editing ((Editing?) [$some (editing with [$draft ((editing $draft) after _)])])]},
+    $left {state with [$editing (nothing)]},
+    $accepted {
+      ((editing $draft) is empty) match [
+        $true {state},
+        $false {
+          state with [
+            $tasks ((state $tasks) changing (editing $id) with {_ with [$title ((editing $draft) $title)]}),
+            $editing (nothing)
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+core {Tasks $state after TaskEvent $event} Tasks {
+  event match [
+    $new {state after new _},
+    $editing {_ → change. (state $editing) match [$none {state}, $some {state after change of _}]},
+    $opened {state with [$editing ((Editing?) [$some (Editing [$id (_ $id), $draft (TitleDraft [$title (_ $title)])])])]},
+    $toggled {state with [$tasks ((state $tasks) changing _ with {_ with [$done (not (_ $done))]})]},
+    $removed {_ → id. state with [$tasks ((state $tasks) keep {not ((_ $id) equals id)})]},
+    $showed {state with [$filter _]},
+    $cleaned {state with [$tasks ((state $tasks) keep {not (_ $done)})]}
+  ]
+}.
+
+core {first tasks} Tasks {
+  Tasks [
+    $tasks [Task [$id 0, $title "Write the first component", $done (true)], Task [$id 1, $title "Show it in a browser", $done (false)]],
+    $next 2, $new (TitleDraft [$title ""]), $editing (nothing), $filter (Filter [$all (nothing)])
+  ]
+}.
+
+shell {main} Nothing {
+  serve "Tasks" at 4300 from (first tasks) showing {tasks page _} answering {(_ $state) after (_ $event)}
+    with styles [url "/tasks.css"] with files in (FilePath of "examples/files")
+}.
