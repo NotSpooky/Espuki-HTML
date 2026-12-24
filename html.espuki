@@ -196,23 +196,29 @@ core {U8String $kind takes values of Type $valueType} Boolean {
   ]; (_ at kind)!
 }.
 
-# The value of an attribute as HTML writes it.
+# The value of an attribute as HTML writes it, or none for an attribute that is not there.
 core {text of (Type $valueType) $value for Symbol $rule} U8String? {
-  U8String of rule → kind.
-  ([U8String, Url, HtmlText] contains valueType) or ((numbers) contains valueType) → plain.
-  plain match [
-    $true {U8String of value},
-    $false {
+  (valueType equals (required valueType)) match [
+    $false {value match [$none {nothing}, $some {text of _ for rule}]},
+    $true {
       (valueType equals Boolean) match [
-        $true {value match [$true {(kind equals "flag") match [$true {""}, $false {"true"}]}, $false {(kind equals "flag") match [$true {nothing}, $false {"false"}]}]},
+        $true {boolean text of value for rule},
         $false {
           (valueType equals (List of U8String)) match [
             $true {(value keep {not (_ equals "")}) separated by " "},
-            $false {style of value}
+            $false {(([U8String, Url, HtmlText] followed by (numbers)) contains valueType) match [$true {U8String of value}, $false {style of value}]}
           ]
         }
       ]
     }
+  ]
+}.
+
+# A flag is there without a value or is not there, and a state is always one of two words.
+core {boolean text of Boolean $value for Symbol $rule} U8String? {
+  (rule equals $flag) match [
+    $true {value match [$true {""}, $false {nothing}]},
+    $false {value match [$true {"true"}, $false {"false"}]}
   ]
 }.
 

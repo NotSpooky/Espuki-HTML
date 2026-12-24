@@ -44,14 +44,23 @@ const mistakes = [
   ['a class that is not a text', '$div [$class ["a", 2]] "a"', /./, '$div [$class ["a", "b" when (true)]] "a"'],
 ];
 
+// What the compiler refuses when it writes a part that is constant: a browser would move these elements.
+const nestings = [
+  ['a block in a paragraph', '$p [] [$span [] [$div [] "a"]]', /another structure/, '$div [] [$p [] "a"]'],
+  ['a link in a link', '$a [$href (url "/a")] [$b [] [$a [$href (url "/b")] "a"]]', /another structure/, '$b [] [$a [$href (url "/a")] "a"]'],
+  ['a button in a button', '$button [] [$button [] "a"]', /another structure/, '$div [] [$button [] "a"]'],
+  ['a form in a form', '$form [] [$div [] [$form [] "a"]]', /another structure/, '$div [] [$form [] "a"]'],
+];
+
 const program = (html, event) => `import ${JSON.stringify(join(library, 'html.espuki'))}.
+import ${JSON.stringify(join(library, 'writing.espuki'))} only [{written _}].
 Sum [$saved Nothing, $chosen NaturalNumber] → Pressed.
 core {other} (Html of NaturalNumber) {$button [$onclick (NaturalNumber of 1)] "a"}.
 core {unused of Pressed $event} U8String {event match [$saved {"a"}, $chosen {U8String of _}]}.
 core {part} (Html of ${event}) {${html}}.
 shell {main} Nothing {
-  print (TerminalText of (U8String of (length of ((part) $nodes)))).
-  print (TerminalText of (U8String of (length of ((other) $nodes)))).
+  print (TerminalText of (U8String of (written (part)))).
+  print (TerminalText of (U8String of (written (other)))).
   print (TerminalText of (unused of (Pressed [$saved (nothing)]))).
 }.
 `;
@@ -79,7 +88,7 @@ async function test([name, wrong, expected, right, event]) {
   failed += problems.length;
 }
 
-const waiting = [...mistakes];
+const waiting = [...mistakes, ...nestings];
 await Promise.all(Array.from({ length: Math.min(8, availableParallelism()) }, async () => {
   while (waiting.length > 0) await test(waiting.shift());
 }));
