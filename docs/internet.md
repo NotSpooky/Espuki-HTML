@@ -45,7 +45,8 @@ server {
   ssl_certificate /etc/ssl/hello/chain.pem;
   ssl_certificate_key /etc/ssl/hello/key.pem;
   ssl_protocols TLSv1.3;
-  ssl_ecdh_curve MLKEM1024;
+  # WARNING: X25519MLKEM768 is only for the browsers that do not offer ML-KEM-1024 yet. Remove it when they do.
+  ssl_ecdh_curve "MLKEM1024 / X25519MLKEM768";
   ssl_conf_command Ciphersuites TLS_AES_256_GCM_SHA384;
 
   # The most that a person can send in one file.
@@ -67,17 +68,18 @@ server {
 }
 ```
 
-The connections only use TLS 1.3, with ML-KEM-1024 to agree on the keys, HKDF with SHA-384 to derive them, and AES-256-GCM
-for the data. Check it from another computer that has OpenSSL 3.5 or newer. The first command connects, and the second one
-fails:
+The connections only use TLS 1.3, with HKDF and SHA-384 to derive the keys and AES-256-GCM for the data. To agree on the
+keys, the proxy asks for ML-KEM-1024 whenever the browser has it.
 
-```sh
-openssl s_client -connect hello.example.com:443 -tls1_3 -groups MLKEM1024 -ciphersuites TLS_AES_256_GCM_SHA384 -brief
-openssl s_client -connect hello.example.com:443 -tls1_3 -groups X25519 -brief
-```
+> **Warning: most visitors connect with X25519MLKEM768, and not with ML-KEM-1024.** Browsers do not offer ML-KEM-1024 until
+> somebody turns it on, so without the second group they could not open the site. X25519MLKEM768 joins ML-KEM-768 with an
+> exchange of elliptic curves (ECDH). It protects against quantum computers as long as ML-KEM-768 does, with a smaller margin
+> than ML-KEM-1024. Remove the second group when the browsers of your visitors have the first one.
 
-**Most browsers cannot open a site with these rules yet**, because they do not offer ML-KEM-1024 until somebody turns it
-on:
+X25519MLKEM768 is on by default in Chrome and Edge since version 131, in Firefox since 132 (145 on Android) and in Safari
+since 26. The proxy refuses older browsers, because the groups that they have do not protect against quantum computers.
+
+These browsers can use ML-KEM-1024 already:
 
 | Browser | How to turn it on |
 | --- | --- |
@@ -85,9 +87,24 @@ on:
 | Firefox 154 or newer | `security.tls.enable_mlkem1024` in `about:config`, or the policy [`CNSA2KeyAgreementEnabled`](https://firefox-admin-docs.mozilla.org/reference/policies/cnsa2keyagreementenabled/) |
 | Safari | there is no known way |
 
-So these rules suit a site for the people of an organization, whose computers have the policy. A site for anybody needs
-another group after the first one, such as `ssl_ecdh_curve "MLKEM1024 / X25519MLKEM768";`. It protects against quantum
-computers too, but it is ML-KEM-768 together with an exchange of elliptic curves.
+A site only for people whose computers have one of them can use `ssl_ecdh_curve MLKEM1024;`.
+
+Check the proxy from another computer that has OpenSSL 3.5 or newer. The first command says `MLKEM1024`, the second one says
+`X25519MLKEM768`, and the third one says `<NULL>`, because the proxy refuses it:
+
+```sh
+openssl s_client -connect hello.example.com:443 -tls1_3 -groups MLKEM1024 < /dev/null | grep group
+openssl s_client -connect hello.example.com:443 -tls1_3 -groups X25519MLKEM768 < /dev/null | grep group
+openssl s_client -connect hello.example.com:443 -tls1_3 -groups X25519 < /dev/null | grep group
+```
+
+To know when the second group is not needed any more, write the group of each connection in the log. The first line goes
+outside of `server`, and the second one inside:
+
+```nginx
+log_format groups '$time_iso8601 $ssl_protocol $ssl_cipher $ssl_curve';
+access_log /var/log/nginx/groups.log groups;
+```
 
 The certificate proves who the site is, and it does not take part in the encryption. Ask for one of ECDSA with the curve
 P-384 instead of RSA, as `certbot --key-type ecdsa --elliptic-curve secp384r1` does. The authorities that browsers trust do

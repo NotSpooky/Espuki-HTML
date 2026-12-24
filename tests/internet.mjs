@@ -55,6 +55,22 @@ const tests = {
     other.close();
   },
 
+  async 'should agree on keys that protect against quantum computers, or refuse the connection'() {
+    const agreed = (options) => new Promise((resolve) => {
+      const request = https.get(origin, { ...secure, agent: false, ...options }, (answer) => {
+        const { socket } = answer;
+        resolve([socket.getProtocol(), socket.getCipher().name, socket.getEphemeralKeyInfo().name].join(' '));
+        answer.resume();
+      });
+      request.on('error', () => resolve('refused'));
+    });
+    assert.equal(await agreed({}), 'TLSv1.3 TLS_AES_256_GCM_SHA384 X25519MLKEM768');
+    assert.equal(await agreed({ ecdhCurve: 'X25519MLKEM768:X25519:MLKEM1024' }), 'TLSv1.3 TLS_AES_256_GCM_SHA384 MLKEM1024');
+    assert.equal(await agreed({ ecdhCurve: 'X25519:P-256:P-384' }), 'refused');
+    assert.equal(await agreed({ ciphers: 'TLS_AES_128_GCM_SHA256' }), 'refused');
+    assert.equal(await agreed({ maxVersion: 'TLSv1.2' }), 'refused');
+  },
+
   async 'should only take messages and files from its own page'() {
     const browser = openBrowser(origin, secure);
     await browser.ask('/');
@@ -255,7 +271,7 @@ mkdirSync(kept);
 
 const [key, cert] = [join(folder, 'key.pem'), join(folder, 'cert.pem')];
 execFileSync('openssl', ['req', '-x509', '-newkey', 'ML-DSA-87', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost'], { stdio: 'pipe' });
-const rules = { minVersion: 'TLSv1.3', ecdhCurve: 'MLKEM1024', ciphers: 'TLS_AES_256_GCM_SHA384' };
+const rules = { minVersion: 'TLSv1.3', ecdhCurve: 'MLKEM1024 / X25519MLKEM768', ciphers: 'TLS_AES_256_GCM_SHA384' };
 let target = 0;
 const proxy = https.createServer({ key: readFileSync(key), cert: readFileSync(cert), ...rules }, (request, answer) => {
   const asked = http.request({ host: '127.0.0.1', port: target, path: request.url, method: request.method, headers: request.headers, agent: false }, (given) => {
@@ -276,7 +292,8 @@ const open = async () => {
   return running;
 };
 let running = await open();
-const secure = { ca: readFileSync(cert), ...rules };
+// What the browsers of today offer.
+const secure = { ca: readFileSync(cert), ecdhCurve: 'X25519MLKEM768:X25519:P-256:P-384' };
 const passed = await runTests({ [chosen]: tests[chosen] });
 running.stop();
 proxy.closeAllConnections();
