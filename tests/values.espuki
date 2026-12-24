@@ -3,13 +3,17 @@ import "../elements.espuki" only [{_ is there}].
 
 import "../values.espuki".
 
-import "json" only [{json value of _}].
+import "json" only [Json, JsonText, {json of _}, {json value of _}].
 
 Struct [$x Float64, $y Integer] → Point.
 
 Sum [$round NaturalNumber, $plain Nothing] → Form.
 
 Struct [$name U8String, $points (List of Point), $note U8String?, $visible Boolean] → Place.
+
+Bounded [$minimum 1, $maximum 6] → Level.
+
+Struct [$any Json, $written JsonText, $level Level] → Message.
 
 core {read Type $wanted from U8String $written} wanted? {
   (json value of written) match [$failed {nothing}, $succeeded {value of wanted in _}]
@@ -29,6 +33,11 @@ Struct [$should U8String, $holds Boolean] → Case.
 
 core {cases for U8String $name} (List of Case) {
   place named name → place.
+  (json from (Message [
+    $any (read Json from ((json from [name]) $text))!,
+    $written (json from place),
+    $level (Level of 2)
+  ])) $text → sent.
   [
     Case [
       $should "read back what it writes",
@@ -49,6 +58,18 @@ core {cases for U8String $name} (List of Case) {
     Case [
       $should "let only an optional field be missing",
       $holds ((read Place from "{\"name\":\"a\",\"points\":[],\"visible\":true}") is there)
+    ],
+    Case [
+      $should "leave any value as it is when the type is Json or JsonText",
+      $holds (((read Message from sent) match [$none {""}, $some {(json from _) $text}]) equals sent)
+    ],
+    Case [
+      $should "write JSON inside a value without quoting it again",
+      $holds (((json from [json of name]) $text) equals ((json from [name]) $text))
+    ],
+    Case [
+      $should "read a number with a range only when it is inside",
+      $holds (((read Level from (U8String of (length of name))) is there) and (not ((read Level from "7") is there)))
     ],
     Case [
       $should "give nothing when a field is missing",

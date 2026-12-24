@@ -63,12 +63,13 @@ can still use images, styles and data of other sites with `https:`.
 | `U8String` | a text |
 | `Boolean` | `true` or `false` |
 | `Integer`, `NaturalNumber`, `Float64` | a number |
+| a number with a range, `Bounded [...]` | a number inside the range |
 | `List of T` | an array |
 | an optional value | the value or `null`, and what the module sends can leave it out |
 | a struct | an object with its fields |
 | a sum | the name of the variant when it has no value, or an object such as `{ circle: 3 }` |
 | a map with texts as keys, only to the module | an object |
-| `Json` | any value |
+| `Json`, `JsonText` | any value |
 
 The compiler refuses a type that is not in the table. A value that the module sends with another form never reaches the
 program, and the console of the browser says so. A number with decimals is not an `Integer`.

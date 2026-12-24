@@ -1,5 +1,5 @@
 # Values of the program as JSON and back, for any type made of texts, numbers, Booleans, lists, optional values, maps with
-# texts as keys, structs and sums:
+# texts as keys, structs and sums. `Json` and `JsonText` stand for any value and go as they are:
 #
 #   json from place              {"name":"Cartago","point":{"x":9.8,"y":-83.9}}
 #   value of Place in json       the place, or nothing when the JSON does not have the form of the type
@@ -19,10 +19,21 @@ core {object of (List of (Struct [$key U8String, $value JsonText])) $members} Js
 core {json from (Type $given) $value} JsonText {
   (structure of given) match [
     $struct {
-      object of (_ map {
-        _ $name → name.
-        member (U8String of name) as (json from (value name))
-      })
+      _ → members.
+      (given equals JsonText) match [
+        $true {value},
+        $false {
+          (given equals Json) match [
+            $true {json of value},
+            $false {
+              object of (members map {
+                _ $name → name.
+                member (U8String of name) as (json from (value name))
+              })
+            }
+          ]
+        }
+      ]
     },
     $sum {
       (given equals Boolean) match [$true {json of value}, $false {json of variant value}]
@@ -30,7 +41,7 @@ core {json from (Type $given) $value} JsonText {
     $list {json of (value map {json from _})},
     $optional {value match [$none {json null}, $some {json from _}]},
     $map {object of ((entries of value) map {member (_ $key) as (json from (_ $value))})},
-    $other {(given equals JsonText) match [$true {value}, $false {json of value}]},
+    $other {json of value},
     $bounded {json of (Integer of value)},
     $block {no json for given},
     $promise {no json for given},
@@ -59,17 +70,27 @@ core {value of Type $wanted in Json $given} wanted? {
   (structure of wanted) match [
     $struct {
       _ → members.
-      members map {
-        _ → member.
-        (value of (member $type) at (U8String of (member $name)) in given) is there
-      } → found.
-      (found all {_}) match [
-        $false {nothing},
-        $true {
-          wanted (members map {
-            _ → member.
-            (member $name) (value of (member $type) at (U8String of (member $name)) in given)!
-          })
+      (wanted equals Json) match [
+        $true {given},
+        $false {
+          (wanted equals JsonText) match [
+            $true {json of given},
+            $false {
+              members map {
+                _ → member.
+                (value of (member $type) at (U8String of (member $name)) in given) is there
+              } → found.
+              (found all {_}) match [
+                $false {nothing},
+                $true {
+                  wanted (members map {
+                    _ → member.
+                    (member $name) (value of (member $type) at (U8String of (member $name)) in given)!
+                  })
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -98,7 +119,13 @@ core {value of Type $wanted in Json $given} wanted? {
       (wanted equals Boolean) match [$true {truth of given}, $false {variant of wanted in given}]
     },
     $map {no value of wanted},
-    $bounded {no value of wanted},
+    # A number outside of the range of the type is not a value of it.
+    $bounded {
+      (integer of given) match [
+        $none {nothing},
+        $some {(wanted of _) match [$value {_}, $overflow {nothing}, $underflow {nothing}]}
+      ]
+    },
     $block {no value of wanted},
     $promise {no value of wanted},
     $deferred {no value of wanted},
@@ -151,10 +178,7 @@ core {simple value of Type $wanted in Json $given} wanted? {
           (wanted equals Integer) match [
             $true {integer of given},
             $false {
-              (wanted equals Float64) match [
-                $true {float of given},
-                $false {(wanted equals Json) match [$true {given}, $false {no value of wanted}]}
-              ]
+              (wanted equals Float64) match [$true {float of given}, $false {no value of wanted}]
             }
           ]
         }
@@ -164,6 +188,6 @@ core {simple value of Type $wanted in Json $given} wanted? {
 }.
 
 core {no value of Type $wanted} wanted? {
-  assert (not (wanted equals wanted)) because "Only texts, numbers, Booleans, lists, optional values, structs, sums and `Json` can be read from JSON.".
+  assert (not (wanted equals wanted)) because "Only texts, numbers, Booleans, lists, optional values, structs, sums, `Json` and `JsonText` can be read from JSON.".
   nothing
 }.
