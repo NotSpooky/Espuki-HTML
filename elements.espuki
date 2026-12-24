@@ -12,6 +12,7 @@ Struct [$gives U8String, $takes U8String, $text Boolean] → ElementRule.
 #   "flag": a Boolean, for an attribute that is there or not.
 #   "state": a Boolean that is written as `true` or `false`, a text or a number.
 #   "number": a number.
+#   "whole": a number without decimals.
 #   "words": one text with words, or a list of them.
 #   "url": a `Url`.
 #   "html": an `HtmlText`.
@@ -67,7 +68,7 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "role" of "html shape" are "text",
     attributes "class" of "html shape" are "words",
     attributes "style" of "html shape" are "style",
-    attributes "tabindex" of "html shape" are "number",
+    attributes "tabindex" of "html shape" are "whole",
     attributes "hidden inert autofocus" of "html shape" are "flag",
     attributes "draggable spellcheck contenteditable" of "html shape" are "state",
     attributes "dir" of "html shape" are "choice" from ["ltr", "rtl", "auto"],
@@ -90,7 +91,7 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "fetchpriority" of "img" are "choice" from ["high", "low", "auto"],
     attributes "referrerpolicy" of "a area iframe img" are "text",
     attributes "crossorigin" of "audio img video" are "choice" from ["anonymous", "use-credentials"],
-    attributes "width height" of "canvas embed iframe img input object source video" are "number",
+    attributes "width height" of "canvas embed iframe img input object source video" are "whole",
     attributes "usemap" of "img object" are "text",
     attributes "coords shape" of "area" are "text",
     attributes "ismap" of "img" are "flag",
@@ -113,11 +114,13 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "name" of "button details fieldset form iframe input map object output select textarea" are "text",
     attributes "form" of "button fieldset input label meter object output progress select textarea" are "text",
     attributes "for" of "label output" are "text",
-    attributes "value" of "button data input li meter option progress select textarea" are "text",
+    attributes "value" of "button data input option select textarea" are "text",
+    attributes "value min max" of "meter progress" are "number",
+    attributes "value" of "li" are "whole",
     attributes "placeholder" of "input textarea" are "text",
-    attributes "minlength maxlength" of "input textarea" are "number",
-    attributes "size" of "input select" are "number",
-    attributes "min max" of "input meter progress" are "text",
+    attributes "minlength maxlength" of "input textarea" are "whole",
+    attributes "size" of "input select" are "whole",
+    attributes "min max" of "input" are "text",
     attributes "low high optimum" of "meter" are "number",
     attributes "step pattern list accept" of "input" are "text",
     attributes "autocomplete" of "form input select textarea" are "text",
@@ -131,7 +134,7 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "multiple" of "input select" are "flag",
     attributes "selected" of "option" are "flag",
     attributes "label" of "optgroup option" are "text",
-    attributes "rows cols" of "textarea" are "number",
+    attributes "rows cols" of "textarea" are "whole",
     attributes "wrap" of "textarea" are "choice" from ["soft", "hard"],
     attributes "novalidate" of "form" are "flag",
     attributes "formnovalidate" of "button input" are "flag",
@@ -141,11 +144,11 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "popovertarget" of "button input" are "text",
     attributes "popovertargetaction" of "button input" are "choice" from ["hide", "show", "toggle"],
     attributes "open" of "details dialog" are "flag",
-    attributes "colspan rowspan" of "td th" are "number",
+    attributes "colspan rowspan" of "td th" are "whole",
     attributes "headers" of "td th" are "text",
     attributes "scope" of "th" are "choice" from ["row", "col", "rowgroup", "colgroup"],
     attributes "abbr" of "th" are "text",
-    attributes "start" of "ol" are "number",
+    attributes "start" of "ol" are "whole",
     attributes "reversed" of "ol" are "flag",
     attributes "type" of "ol" are "choice" from ["1", "a", "A", "i", "I"],
     attributes "datetime" of "del ins time" are "text",
@@ -233,21 +236,20 @@ core {rules for U8String $name in U8String $group} (List of WrittenAttribute) {
   ((attribute rules) at ([group, name] separated by " ")) match [$none {[]}, $some {[WrittenAttribute [$name name, $rule _]]}]
 }.
 
-# The attribute that a program writes with a name for an element. It is an error when the element does not have it.
-core {attribute Symbol $name of element Symbol $tag} WrittenAttribute {
+# The attribute that a program writes with a name for an element, or none when the element does not have it. The rule of
+# the element goes before the one of all of them.
+core {attribute Symbol $name of element Symbol $tag} WrittenAttribute? {
   U8String of tag → element.
   (((rule of element tag) $gives) equals "shape") match [$true {"shape"}, $false {"html"}] → group.
   U8String of name → written.
   hyphenated written → hyphened.
-  flattened [
+  first of (flattened [
     rules for written in element,
     rules for hyphened in element,
     rules for written in group,
     rules for hyphened in group,
     rules by the start of hyphened
-  ] → found.
-  assert ((length of found) greater than 0) because "The element has no attribute with this name.".
-  found at 0
+  ])
 }.
 
 # Whether a name is the one of an attribute that answers to an event, as `onclick`.

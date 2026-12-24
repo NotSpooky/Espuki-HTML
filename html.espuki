@@ -122,7 +122,40 @@ core {part in Type $inner} Type {(item type of inner) match [$none {inner}, $som
 
 core {event in content Type $inner} Type {(event of part (part in inner)) match [$none {Never}, $some {_}]}.
 
-core {event of element with Type $given around Type $inner} Type {one event in [event in attributes given, event in content inner]}.
+# The type of the events of an element, after the checks of its attributes and its content. The type of the element needs
+# it, so a mistake is an error in the line with the element.
+core {event of element Symbol $tag with Type $given around Type $inner} Type {
+  assert ((rule of element tag) takes inner) because "The element does not take this content.".
+  assert ((attributes in given) have (needed attribute of element tag)) because "The element needs an attribute for people who cannot see it or use a mouse: `$alt` for an image, `$title` for a frame, `$href` for a link.".
+  (List of U8String) of ((attributes in given) map {problem of _ in element tag}) → problems.
+  assert (not (problems contains "name")) because "The element has no attribute with this name.".
+  assert (not (problems contains "url")) because "An attribute with an address, such as `$href`, takes a `Url`: `url \"/home\"`, or `url from _` for a text that the program gets.".
+  assert (not (problems contains "flag")) because "An attribute that is there or not, such as `$disabled`, takes a Boolean.".
+  assert (not (problems contains "whole")) because "An attribute with a size or a count, such as `$maxlength`, takes a number without decimals.".
+  assert (not (problems contains "number")) because "This attribute takes a number.".
+  assert (not (problems contains "html")) because "This attribute takes an `HtmlText`.".
+  assert (not (problems contains "style")) because "The attribute `$style` takes properties of CSS with their values, such as `[$marginTop \"4px\"]`.".
+  assert (problems all {_ equals ""}) because "This attribute takes a text.".
+  one event in [event in attributes given, event in content inner]
+}.
+
+# What is wrong with an attribute of an element: "name" when the element does not have it, its kind when the type of its
+# value is another one, or an empty text.
+core {problem of TypeMember $member in element Symbol $tag} U8String {
+  member $name → name.
+  ((name is of an event) or (name equals $key)) match [
+    $true {""},
+    $false {
+      (attribute name of element tag) match [
+        $none {"name"},
+        $some {
+          (_ $rule) $kind → kind.
+          (kind takes values of (required (member $type))) match [$true {""}, $false {kind}]
+        }
+      ]
+    }
+  ]
+}.
 
 # Whether an element with a rule can have some content.
 core {ElementRule $rule takes Type $inner} Boolean {
@@ -154,6 +187,7 @@ core {U8String $kind takes values of Type $valueType} Boolean {
     [$key "flag", $value (valueType equals Boolean)],
     [$key "state", $value (written or (valueType equals Boolean))],
     [$key "number", $value ((numbers) contains valueType)],
+    [$key "whole", $value (((numbers) contains valueType) and (not (valueType equals Float64)))],
     [$key "words", $value ((valueType equals U8String) or (valueType equals (List of U8String)))],
     [$key "url", $value (valueType equals Url)],
     [$key "html", $value (valueType equals HtmlText)],
@@ -165,7 +199,6 @@ core {U8String $kind takes values of Type $valueType} Boolean {
 # The value of an attribute as HTML writes it.
 core {text of (Type $valueType) $value for Symbol $rule} U8String? {
   U8String of rule → kind.
-  assert (kind takes values of valueType) because "The attribute does not take a value of this type.".
   ([U8String, Url, HtmlText] contains valueType) or ((numbers) contains valueType) → plain.
   plain match [
     $true {U8String of value},
@@ -240,7 +273,7 @@ core {texts of (Type $given) $attributes for element Symbol $tag} (List of Attri
         ((name is of an event) or (name equals $key)) match [
           $true {AttributeText [$name "", $text (nothing)]},
           $false {
-            attribute name of element tag → written.
+            (attribute name of element tag)! → written.
             text of (attributes name) for (Symbol from ((written $rule) $kind))! → text.
             assert (text is one of ((written $rule) $choices)) because "The attribute only takes some texts, which are in `choices`.".
             AttributeText [$name (written $name), $text text]
@@ -311,16 +344,13 @@ core {handlers sending Type $event of (Type $inner) $content} (List of (Handler 
 # `$key` tells an element from its siblings in a list whose items move.
 core {
   Symbol $tag (Type $given) $attributes (Type $inner) $content
-} (part for ((rule of element tag) $gives) sending (event of element with given around inner)) {
-  rule of element tag → rule.
-  event of element with given around inner → event.
-  assert (rule takes inner) because "The element does not take this content.".
-  assert ((attributes in given) have (needed attribute of element tag)) because "The element needs an attribute for people who cannot see it or use a mouse: `$alt` for an image, `$title` for a frame, `$href` for a link.".
+} (part for ((rule of element tag) $gives) sending (event of element tag with given around inner)) {
+  event of element tag with given around inner → event.
   answers sending event in attributes → answers.
   (inner equals HtmlText) match [$true {(U8String?) [$some (U8String of content)]}, $false {nothing}] → (U8String?) html.
   element (U8String of tag) with (texts of attributes for element tag) and key (key in attributes) answering
     (answers map {Listener [$event (_ $name), $reads ((_ $handler) $reads)]}) around (nodes of content) or html html → element.
-  (part for (rule $gives) sending event) [
+  (part for ((rule of element tag) $gives) sending event) [
     $nodes [element],
     $handlers ((answers map {_ $handler}) followed by (handlers sending event of content))
   ]
