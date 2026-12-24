@@ -90,6 +90,7 @@ export function openDocument() {
   const html = 'http://www.w3.org/1999/xhtml';
   const body = new Element('body', html);
   globalThis.document = {
+    documentElement: new Element('html', html),
     body,
     activeElement: body,
     createElement: (name) => new Element(name, html),

@@ -391,7 +391,8 @@ shell {
 }.
 
 # Shows pages in the browsers of this computer until the program ends. `view` gives the page of a state, and `change` gives
-# the state after an event, and can have effects. The page can also use the style sheets of `styles` and the files of a folder.
+# the state after an event, and can have effects. The page can also use the style sheets of `styles` and the files of a
+# folder. The system chooses the port when it is 0.
 shell {
   serve U8String $title at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view
   answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change
@@ -405,13 +406,18 @@ shell {
         $failed {throw (message of _)},
         $succeeded {
           _ → listener.
-          site title in language with styles and folder at sitePort with key → site.
-          queue (PagesNews of event) → news.
-          async {hear news for (no pages for event)}.
-          print (address of site).
-          answer connections of listener in site telling news showing {
-            show page in _ from start telling news showing view answering change
-          }.
+          listening port of listener; match [
+            $invalid {throw (message of _)},
+            $valid {
+              site title in language with styles and folder at _ with key → site.
+              queue (PagesNews of event) → news.
+              async {hear news for (no pages for event)}.
+              print (address of site).
+              answer connections of listener in site telling news showing {
+                show page in _ from start telling news showing view answering change
+              }.
+            }
+          ]
         }
       ]
     }

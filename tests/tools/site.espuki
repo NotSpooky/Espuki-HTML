@@ -1,0 +1,9 @@
+# The example of tasks at a port that the system chooses. `tests/server.mjs` uses it.
+import "../../examples/tasks.espuki" only [{first tasks}, {tasks page _}, {_ after _}].
+import "../../html.espuki" only [{url _}].
+import "../../server.espuki".
+
+shell {main} Nothing {
+  serve "Tasks" at 0 from (first tasks) showing {tasks page _} answering {(_ $state) after (_ $event)}
+    with styles [url "/tasks.css"] with files in (FilePath of "examples/files")
+}.
