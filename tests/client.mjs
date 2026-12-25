@@ -147,6 +147,29 @@ const tests = {
     await page.end();
   },
 
+  async 'should mark the element that opened a dialog until the last dialog in its place closes'() {
+    const page = open();
+    await page.settled();
+    const withId = (id) => find(page.root, (node) => node.attributes?.get('id') === id);
+    const marked = () => { const found = []; find(page.root, (node) => { if (node.attributes?.has('data-opener')) found.push(node); return false; }); return found; };
+    const show = withId('show');
+    show.dispatch('click');
+    await page.settled();
+    assert.equal(page.named('dialog').open, true);
+    assert.deepEqual(marked(), [show]);
+    withId('next').dispatch('click');
+    await page.settled();
+    assert.equal(page.named('dialog').textContent, 'Dialog 2');
+    assert.deepEqual(marked(), [show]);
+    // The key Escape: the browser closes the dialog and says so.
+    page.named('dialog').close();
+    page.named('dialog').dispatch('close', { bubbles: false });
+    await page.settled();
+    assert.equal(page.named('dialog'), undefined);
+    assert.deepEqual(marked(), []);
+    await page.end();
+  },
+
   async 'should show what the program does later by itself'() {
     const page = open();
     await page.settled();

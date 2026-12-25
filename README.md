@@ -126,6 +126,43 @@ core {name field U8String $name} (Html of NameEvent) {
 - The browser does nothing else with a link that has `$onclick`, or with a key that `on key` names.
 - Give `$key` to the items of a list that can move or go away. Then each one keeps its element, its focus and its scroll.
 
+## Dialogs and menus
+
+A `$dialog` is open while the program says so. It is above the rest of the page, which a person cannot use meanwhile, and
+the key Escape closes it. Answer to `$onclose`, so that the program knows:
+
+```espuki
+Sum [$opened Nothing, $closed Nothing, $deleted Nothing] → MenuEvent.
+
+core {task menu Boolean $isOpen} (Html of MenuEvent) {
+  group of [
+    $button [$onclick (MenuEvent [$opened nothing]), $ariaHaspopup "menu"] "Actions",
+    $dialog [$class "menu", $open isOpen, $closedby "any", $onclose (MenuEvent [$closed nothing])] [
+      $button [$onclick (MenuEvent [$deleted nothing])] "Delete"
+    ]
+  ]
+}.
+```
+
+- With `$closedby "any"`, a press outside of the dialog closes it too.
+- The element whose click or key opened a dialog has the attribute `data-opener` until the dialog closes. With these
+  styles, the menu is beside that element, on the side with enough room. A dialog that something else opened is in the
+  middle of the window:
+
+```css
+[data-opener] { anchor-name: --opener; }
+
+.menu {
+  position-anchor: --opener;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+}
+
+.menu::backdrop { background: none; }
+```
+
 ## Files
 
 `with files` gives the program the files that a person chooses, and `$ondrop` and `$onpaste` take the ones that they leave
@@ -225,7 +262,7 @@ core {event at Address $address} CounterEvent? {
 ```
 
 `serve` also takes `with styles [url "/app.css"]`, `with files in (FilePath of "files")` for the files that the page can
-use, and `in "es"` for the language of the page.
+use, and `in "es"` for the language of the page. A file `favicon.ico` in that folder is the icon of the tab.
 
 ## Who can open the pages
 
@@ -285,4 +322,5 @@ To add an element or an attribute, change its rule in `elements.espuki`. After a
 `@contract page-messages`.
 
 `tests/run.sh path/to/espuki` runs every check in a few seconds. It needs Node.js 24 or newer and OpenSSL 3.5 or newer. The tests use a small copy
-of the DOM in `tests/tools/dom.mjs`.
+of the DOM in `tests/tools/dom.mjs`. With the path of Chromium in the variable `CHROMIUM` of the environment, the menus are
+also tested in that browser, without a window.

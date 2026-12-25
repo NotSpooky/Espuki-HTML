@@ -37,10 +37,15 @@ start versions with_program versions versions
 start server with_program server site
 start long with_program long site
 start internet with_program internet internet
+if [ -n "$CHROMIUM" ]; then
+  start chromium with_program chromium menus
+else
+  start chromium echo 'skipped the check in a real browser, because the variable CHROMIUM does not have the path of one'
+fi
 wait
 
 failed=0
-for name in files embed docs refused proofs writing values client versions server long internet; do
+for name in files embed docs refused proofs writing values client versions server long internet chromium; do
   cat "$results/$name.output"
   if [ "$(cat "$results/$name.status")" != 0 ]; then
     echo "The check $name failed."

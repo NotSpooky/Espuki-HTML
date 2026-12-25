@@ -1,0 +1,64 @@
+# A page with a button in each corner, whose menu opens beside it with the styles of the README. `tests/chromium.mjs` uses
+# it in a real browser. The argument of the program is the folder with `menus.css`.
+import "../../html.espuki".
+
+import "../../server.espuki".
+
+# The open menu: the name of its button, and how many menus were in its place before.
+Struct [$button U8String, $turn NaturalNumber] → Menu.
+
+Sum [$opened U8String, $continued Nothing, $closed Nothing] → MenuEvent.
+
+core {menus page Menu? $open} (Html of MenuEvent) {
+  $main [] [
+    $h1 [] "Menus",
+    group of ("top-left top-right bottom-left bottom-right" split by " "; _ map {menu button _}),
+    open match [$none {no html}, $some {open menu _}]
+  ]
+}.
+
+core {menu button U8String $name} (Html of MenuEvent) {
+  $button [
+    $class ["corner", name],
+    $onclick (MenuEvent [$opened name]),
+    $oncontextmenu (MenuEvent [$opened name])
+  ] name
+}.
+
+core {open menu Menu $menu} (Html of MenuEvent) {
+  $dialog [
+    $key (menu $turn),
+    $class "menu",
+    $open true,
+    $closedby "any",
+    $onclose (MenuEvent [$closed nothing])
+  ] [
+    $p [] ([menu $button, U8String of (menu $turn)] separated by " "),
+    $button [$onclick (MenuEvent [$continued nothing])] "Next"
+  ]
+}.
+
+core {Menu? $open after MenuEvent $event} Menu? {
+  event match [
+    $opened {Menu [$button _, $turn 0]},
+    $continued {
+      open match [$none {nothing}, $some {_ with [$turn ((_ $turn) plus 1)!]}]
+    },
+    $closed {nothing}
+  ]
+}.
+
+core {no menu} Menu? {nothing}.
+
+core {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
+
+input {given folder} (Result of FilePath) {program arguments; folder in _}.
+
+shell {main} Nothing {
+  given folder; match [
+    $failed {throw (_ $message)},
+    $succeeded {
+      serve "Menus" at 0 from (no menu) showing {menus page _} answering {(_ $state) after (_ $event)} with styles [url "/menus.css"] with files in _
+    }
+  ]
+}.

@@ -29,7 +29,14 @@ Struct [$id NaturalNumber, $title U8String, $done Boolean] → Task.
 # What the module of the list of tasks sends.
 Struct [$id NaturalNumber, $note U8String?] → Chosen.
 
-Struct [$tasks (List of Task), $draft U8String, $next NaturalNumber, $picture Boolean] → Tasks.
+Struct [
+  $tasks (List of Task),
+  $draft U8String,
+  $next NaturalNumber,
+  $picture Boolean,
+  # The number of the dialog that is open, if there is one.
+  $dialog NaturalNumber?
+] → Tasks.
 
 Sum [
   $typed U8String,
@@ -39,6 +46,7 @@ Sum [
   $raised NaturalNumber,
   $late Nothing,
   $asked Nothing,
+  $showed (NaturalNumber?),
   $pressed Key
 ] → TaskEvent.
 
@@ -72,7 +80,18 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
     (widget (url "list.js") showing tasks sending Chosen as {TaskEvent [$toggled (_ $id)]}) when (state $picture),
     (widget (url "none.js") showing (state $draft)) when ((state $draft) equals "broken"),
     (frame of tasks before []) when ((state $draft) equals "frame"),
-    (frame of tasks before ["fail"]) when ((state $draft) equals "fail")
+    (frame of tasks before ["fail"]) when ((state $draft) equals "fail"),
+    $button [$id "show", $onclick (showing 1)] "Show",
+    (state $dialog) match [$none {no html}, $some {numbered dialog _}]
+  ]
+}.
+
+core {showing NaturalNumber? $dialog} TaskEvent {TaskEvent [$showed dialog]}.
+
+# A dialog with a button that opens the next one in its place.
+core {numbered dialog NaturalNumber $number} (Html of TaskEvent) {
+  $dialog [$key number, $open true, $onclose (showing nothing)] [
+    $button [$id "next", $onclick (showing (number plus 1)!)] (["Dialog", U8String of number] separated by " ")
   ]
 }.
 
@@ -128,6 +147,7 @@ core {Tasks $state after TaskEvent $event} Tasks {
     $raised {state raising _},
     $late {state with task "Later"},
     $asked {state},
+    $showed {state with [$dialog _]},
     $pressed {
       ((_ $name) equals "Escape") match [
         $true {state with [$draft "", $picture (not (state $picture))]},
@@ -145,7 +165,8 @@ core {first tasks} Tasks {
     ],
     $draft "",
     $next 2,
-    $picture false
+    $picture false,
+    $dialog nothing
   ]
 }.
 

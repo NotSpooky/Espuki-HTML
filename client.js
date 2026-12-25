@@ -10,6 +10,9 @@ const REPEATED = new Set(['pointermove', 'scroll', 'timeupdate', 'wheel']);
 // The events whose usual effect in the browser goes away when the program answers to them.
 const REPLACED = new Set(['contextmenu', 'dragover', 'drop', 'submit']);
 
+// The events with which a person uses a control, so a dialog that opens then belongs to it.
+const PRESSES = new Set(['click', 'contextmenu', 'dblclick', 'keydown']);
+
 // How many characters of messages go in a request, unless one alone has more, and how many bytes the program takes.
 const MESSAGES_SIZE = 200_000;
 const REQUEST_SIZE = 1_048_576;
@@ -33,6 +36,9 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   const uploading = new WeakMap();
   // The widget of each element that has one: its module, the value that it shows and what the module gave.
   const widgets = new Map();
+  // The dialogs that are open, each one with the element whose event opened it, if there is one. That element has the
+  // attribute `data-opener` meanwhile, so CSS can put the dialog beside it.
+  const openers = new Map();
   const open = new AbortController();
   let version = 0;
   let sent = 0;
@@ -42,6 +48,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   let moving = false;
   // The element that has just got the attribute `autofocus`.
   let chosen = null;
+  // The element that a person used since the page last had everything that the program wants.
+  let pressed = null;
 
   function create(description, parent) {
     if (typeof description === 'string') {
@@ -146,12 +154,28 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       const { fields } = known.get(node);
       if ('value' in fields && node.value !== fields.value) node.value = fields.value;
       if ('checked' in fields) node.checked = fields.checked;
-      if ('open' in fields && node.open !== fields.open && node.isConnected) {
-        if (fields.open) node.showModal();
-        else node.close();
-      }
     }
+    settleDialogs();
     unsettled.clear();
+    pressed = null;
+  }
+
+  // Closes dialogs before it opens others, because one that closes gives the focus back.
+  function settleDialogs() {
+    // The last one goes first. A dialog that opens in the place of another one belongs to the element that opened that one.
+    for (const [dialog, opener] of [...openers].reverse()) {
+      if (dialog.isConnected && known.get(dialog).fields.open) continue;
+      if (dialog.isConnected && dialog.open) dialog.close();
+      if (dialog.contains(pressed)) pressed = opener;
+      opener?.removeAttribute('data-opener');
+      openers.delete(dialog);
+    }
+    for (const node of unsettled) {
+      if (!known.get(node).fields.open || node.open || !node.isConnected) continue;
+      if (!openers.has(node)) openers.set(node, pressed);
+      node.showModal();
+    }
+    for (const opener of openers.values()) opener?.setAttribute('data-opener', '');
   }
 
   function pathOf(node) {
@@ -228,6 +252,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       if (hasNothing && event.type !== 'drop') return;
       if (opensLink || REPLACED.has(event.type) || typeof reads === 'object' || (given.files && event.type === 'paste')) event.preventDefault();
       if (hasNothing) return;
+      if (PRESSES.has(event.type)) pressed = node;
       if (given.files) tellFiles(node, event.type, given.files);
       else tell({ path: pathOf(node), name: event.type, ...given });
       return;

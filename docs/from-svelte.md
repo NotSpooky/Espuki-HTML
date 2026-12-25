@@ -18,6 +18,7 @@ too, so its parent gives it everything that it shows.
 | `bind:checked`, `bind:group` | `$checked` and `$onchange` |
 | a function in a property, for the parent | `(component) as {PageEvent [$part _]}` |
 | `{@render children()}` and snippets | a parameter with the type of a part |
+| `<dialog>`, and a package for menus beside a button | `$dialog` with `$open`, and the styles in "Dialogs and menus" of the README |
 | `class:done={done}` | `$class ["task", "done" when done]` |
 | `style:margin-top="4px"` | `$style [$marginTop "4px"]` |
 | `{@html content}` | `$div [] (trusted html content)` |
