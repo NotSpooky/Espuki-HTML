@@ -1,7 +1,9 @@
 # The part of HTTP/1.1 that `server.espuki` needs: a request in each connection, and its answer.
 import "algorithms" only [{_ stripped where _}, {position of _ in _}].
 
-import "optionals" only [{_ has a value}].
+import "maps" only [{last value for each key in _}].
+
+import "optionals" only [{_ has a value}, {values in _}].
 
 import "streams" only [{byte}, {byte list}, {text from _}, {utf8 bytes of _}].
 
@@ -76,15 +78,13 @@ core {lowercase U8String $text} U8String {
 }.
 
 # The name and the value of a header.
-Struct [$name U8String, $value U8String] → Header.
-
-core {header in U8String $line} Header? {
+core {header in U8String $line} (Struct [$key U8String, $value U8String])? {
   line split by ":" → parts.
   (length of parts) greater than 1; match [
     $false {nothing},
     $true {
-      Header [
-        $name (lowercase (parts at 0)),
+      [
+        $key (lowercase (parts at 0)),
         $value (trimmed ((parts without first 1) separated by ":"))
       ]
     }
@@ -96,15 +96,14 @@ core {request in U8String $start and then (byte list) $body} HttpReading {
   start split by "\r\n" → lines.
   (lines at 0) split by " " → words.
   (lines without first 1) map {header in _} → headers.
-  ((length of words) equals 3) and (headers all {_ has a value}) → written.
+  values in headers → given.
+  # Two programs can read a request with two lengths in different ways, and then one of them sees another request in it.
+  (count of given where {(_ $key) equals "content-length"}) at most 1 → hasOneSize.
+  (((length of words) equals 3) and ((length of given) equals (length of headers))) and hasOneSize → written.
   written match [
     $false {refused "400 Bad Request" because "This is not a request of HTTP."},
     $true {
-      headers fold from ((Map [$key U8String, $value U8String]) of []) {
-        _ → step.
-        (step $item)! → header.
-        (step $accumulated) with (header $name) as (header $value)
-      } → known.
+      last value for each key in given → known.
       (words at 1) split by "?" → address.
       ((known at "content-length") match [$none {0}, $some {NaturalNumber from _}]) → (NaturalNumber?) size.
       # The library takes the bodies with a length, which are the ones that browsers send.

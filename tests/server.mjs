@@ -52,15 +52,16 @@ const tests = {
     }
   },
 
-  async 'should refuse a request that is not HTTP and answer the next one'() {
-    const answer = await new Promise((resolve, reject) => {
-      const socket = connectSocket(address.port, '127.0.0.1', () => socket.write('hello\r\n\r\n'));
+  async 'should refuse what is not a request, or has two lengths, and go on'() {
+    const answerTo = (written) => new Promise((resolve, reject) => {
+      const socket = connectSocket(address.port, '127.0.0.1', () => socket.write(written));
       let text = '';
       socket.on('data', (part) => { text += part; });
       socket.on('end', () => resolve(text));
       socket.on('error', reject);
     });
-    assert.match(answer, /^HTTP\/1\.1 400 /);
+    assert.match(await answerTo('hello\r\n\r\n'), /^HTTP\/1\.1 400 /);
+    assert.match(await answerTo('POST /events/a HTTP/1.1\r\nContent-Length: 0\r\ncontent-length: 5\r\n\r\n'), /^HTTP\/1\.1 400 /);
     assert.equal((await ask('/')).status, 200);
   },
 

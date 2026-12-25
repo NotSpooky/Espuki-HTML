@@ -3,6 +3,10 @@ import "encodings" only [{bytes from hexadecimal _}, {hexadecimal text of _}].
 
 import "html.espuki" only [Url, {url _}].
 
+import "maps" only [{last value for each key in _}].
+
+import "optionals" only [{values in _}].
+
 import "streams" only [{byte}, {byte list}, {text from _}, {utf8 bytes of _}].
 
 # The parts of the path of an address and the values after its `?`: `/tasks/3?filter=open` has the parts "tasks" and "3".
@@ -35,30 +39,24 @@ core {text of address part U8String $part} U8String? {
   ]
 }.
 
-core {all of (List of (U8String?)) $texts} (List of U8String)? {
-  (texts any {_ match [$none {true}, $some {false}]}) match [$true {nothing}, $false {texts map {_!}}]
+core {all of (List of ((Type $valueType)?)) $optionals} (List of valueType)? {
+  values in optionals → found.
+  ((length of found) equals (length of optionals)) match [$true {found}, $false {nothing}]
 }.
 
 # The values that a form or an address writes as `name=value&other=value`, or none when a part is not the one of an
 # address. The last value of a name counts.
 core {values in U8String $query} (Map [$key U8String, $value U8String])? {
-  ((query split by "&") keep {not (_ equals "")}) map {
-    (_ split by "+") separated by " " → pair.
-    pair split by "=" → sides.
-    [
-      text of address part (sides at 0),
-      text of address part ((sides without first 1) separated by "=")
-    ]
-  } → pairs.
-  (all of (flattened pairs)) match [
+  all of ((query split by "&") keep {not (_ equals "")}; map {value in _}); match [$none {nothing}, $some {last value for each key in _}]
+}.
+
+core {value in U8String $pair} (Struct [$key U8String, $value U8String])? {
+  ((pair split by "+") separated by " ") split by "=" → sides.
+  (text of address part (sides at 0)) match [
     $none {nothing},
     $some {
-      _ → texts.
-      ((0 until ((length of texts) divided by 2)) fold from ((Map [$key U8String, $value U8String]) of []) {
-        _ → step.
-        ((step $item) times 2)! → place.
-        (step $accumulated) with (texts at place) as (texts at (place plus 1)!)
-      })
+      _ → name.
+      (text of address part ((sides without first 1) separated by "=")) match [$none {nothing}, $some {[$key name, $value _]}]
     }
   ]
 }.
