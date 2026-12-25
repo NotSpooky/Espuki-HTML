@@ -551,16 +551,20 @@ Struct [$name U8String, $alt Boolean, $control Boolean, $meta Boolean, $shift Bo
 # Where the pointer is, in pixels from the corner of the element and from the corner of the window, and the button.
 Struct [$x Float64, $y Float64, $windowX Float64, $windowY Float64, $button Integer] → Pointer.
 
-# What a browser says about an event.
-Sum [
-  $nothing Nothing,
-  $text U8String,
-  $checked Boolean,
-  $key Key,
-  $pointer Pointer,
-  $value Json,
-  $files (List of ChosenFile)
-] → EventDetail.
+# What a browser says about an event. Its message has the files that it sent, and the program gets the ones that arrived.
+core {DetailWith Type $fileType} Type {
+  Sum [
+    $nothing Nothing,
+    $text U8String,
+    $checked Boolean,
+    $key Key,
+    $pointer Pointer,
+    $value Json,
+    $files (List of fileType)
+  ]
+}.
+
+DetailWith ChosenFile → EventDetail.
 
 # An event that an element answers to, as `click`.
 Struct [$event U8String, $reads Reading] → Listener.

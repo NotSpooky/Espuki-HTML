@@ -8,36 +8,26 @@ import "addresses.espuki" only [Address, {address in _}].
 
 import "changes.espuki" only [NewChild, {changes from _ to _}].
 
-import "files.espuki" only [ChosenFile, {chosen file in _ from _}].
+import "files.espuki" only [SentFile, {_ from _}].
 
 import "html.espuki" only [
+  {DetailWith _},
   EventDetail,
-  Key,
   Listener,
   Node,
-  Pointer,
   Reading,
   Url,
   {Html of _},
   {no html}
 ].
 
-import "json" only [
-  Json,
-  JsonText,
-  {field _ of _},
-  {float of _},
-  {integer of _},
-  {items of _},
-  {json null},
-  {json of _},
-  {json value of _},
-  {natural number of _},
-  {text of _},
-  {truth of _}
-].
+import "json" only [Json, JsonText, {json null}, {json of _}, {json value of _}, {text of _}].
 
-import "optionals" only [{_ has a value}, {_ or _}, {first value for _ from _}].
+import "optionals" only [{_ has a value}, {_ or _}, {values in _}].
+
+import "results" only [{_ then _}].
+
+import "typed_json" only [{value of _ in _}].
 
 # --- What the browser says ---
 
@@ -54,93 +44,58 @@ Struct [
 # The browser shows a version, something happened there, or the person went to an address of the site.
 Sum [$drawn NaturalNumber, $event BrowserEvent, $visited Address] → BrowserMessage.
 
-core {Json? $value as a natural number} NaturalNumber? {value match [$none {nothing}, $some {natural number of _}]}.
+# The messages as `client.js` writes them, in the form of the module "typed_json".
+Sum [$drawn NaturalNumber, $event SentEvent, $visited U8String] → SentMessage.
 
-core {Json? $value as a text} U8String? {value match [$none {nothing}, $some {text of _}]}.
+Struct [
+  $number NaturalNumber,
+  $version NaturalNumber,
+  $path (List of NaturalNumber),
+  $name U8String,
+  $detail (DetailWith SentFile)
+] → SentEvent.
 
-core {Json? $value as a truth} Boolean? {value match [$none {nothing}, $some {truth of _}]}.
+core {(DetailWith SentFile) $sent from FilePath $folder} EventDetail? {
+  sent match [
+    $nothing {EventDetail [$nothing nothing]},
+    $text {EventDetail [$text _]},
+    $checked {EventDetail [$checked _]},
+    $key {EventDetail [$key _]},
+    $pointer {EventDetail [$pointer _]},
+    $value {EventDetail [$value _]},
+    $files {
+      _ → sentFiles.
+      values in (sentFiles map {_ from folder}) → files.
+      ((length of files) equals (length of sentFiles)) match [$true {EventDetail [$files files]}, $false {nothing}]
+    }
+  ]
+}.
 
-core {Json? $value as a number} Float64? {value match [$none {nothing}, $some {float of _}]}.
+core {no message because U8String $problem} (Result of BrowserMessage) {[$failed (ValidationError [$message problem])]}.
 
-core {Json $value as a key} Key? {
-  (field "name" of value) as a text → name.
-  ["alt", "control", "meta", "shift"] map {(field _ of value) as a truth} → held.
-  ((name has a value) and (held all {_ has a value})) match [
-    $false {nothing},
-    $true {
-      Key [
-        $name name!,
-        $alt (held at 0)!,
-        $control (held at 1)!,
-        $meta (held at 2)!,
-        $shift (held at 3)!
+core {message of SentMessage $sent from FilePath $folder} (Result of BrowserMessage) {
+  sent match [
+    $drawn {[$succeeded (BrowserMessage [$drawn _])]},
+    $visited {
+      (address in _) match [
+        $none {no message because "The page went to something that is not an address."},
+        $some {[$succeeded (BrowserMessage [$visited _])]}
       ]
-    }
-  ]
-}.
-
-core {Json $value as a pointer} Pointer? {
-  ["x", "y", "windowX", "windowY"] map {(field _ of value) as a number} → places.
-  (field "button" of value) match [$none {nothing}, $some {integer of _}] → (Integer?) button.
-  ((button has a value) and (places all {_ has a value})) match [
-    $false {nothing},
-    $true {
-      Pointer [
-        $x (places at 0)!,
-        $y (places at 1)!,
-        $windowX (places at 2)!,
-        $windowY (places at 3)!,
-        $button button!
-      ]
-    }
-  ]
-}.
-
-# The files that a person chose, which the server put in a folder, or nothing when one of them is not a file of the page.
-core {Json $value as files from FilePath $folder} (List of ChosenFile)? {
-  (items of value) match [
-    $none {nothing},
-    $some {
-      _ map {chosen file in _ from folder} → files.
-      (files all {_ has a value}) match [$true {files map {_!}}, $false {nothing}]
-    }
-  ]
-}.
-
-# The details of an event, which have a member for what the element reads. Without one that has the right form, there are
-# no details.
-core {detail in Json $value from FilePath $folder} EventDetail {
-  (field "key" of value) match [$none {nothing}, $some {_ as a key}] → (Key?) key.
-  (field "pointer" of value) match [$none {nothing}, $some {_ as a pointer}] → (Pointer?) pointer.
-  (field "files" of value) match [$none {nothing}, $some {_ as files from folder}] → ((List of ChosenFile)?) files.
-  first detail in [
-    ((field "text" of value) as a text) match [$none {nothing}, $some {EventDetail [$text _]}],
-    ((field "checked" of value) as a truth) match [$none {nothing}, $some {EventDetail [$checked _]}],
-    key match [$none {nothing}, $some {EventDetail [$key _]}],
-    pointer match [$none {nothing}, $some {EventDetail [$pointer _]}],
-    files match [$none {nothing}, $some {EventDetail [$files _]}],
-    (field "value" of value) match [$none {nothing}, $some {EventDetail [$value _]}]
-  ]
-}.
-
-core {first detail in (List of (EventDetail?)) $details} EventDetail {(first value for details from {_}) or (EventDetail [$nothing nothing])}.
-
-core {event in Json $value from FilePath $folder} BrowserEvent? {
-  (field "number" of value) as a natural number → number.
-  (field "version" of value) as a natural number → version.
-  (field "name" of value) as a text → name.
-  (field "path" of value) match [$none {nothing}, $some {items of _}] → ((List of Json)?) path.
-  path match [$none {[]}, $some {_ map {natural number of _}}] → (List of (NaturalNumber?)) steps.
-  (((number has a value) and (version has a value)) and (name has a value)) and ((length of steps) greater than 0) → complete.
-  (complete and (steps all {_ has a value})) match [
-    $false {nothing},
-    $true {
-      BrowserEvent [
-        $number number!,
-        $version version!,
-        $path (steps map {_!}),
-        $name name!,
-        $detail (detail in value from folder)
+    },
+    $event {
+      _ → event.
+      ((event $detail) from folder) match [
+        $none {no message because "The page named a file that it never sent."},
+        $some {
+          BrowserEvent [
+            $number (event $number),
+            $version (event $version),
+            $path (event $path),
+            $name (event $name),
+            $detail _
+          ] → happened.
+          [$succeeded (BrowserMessage [$event happened])]
+        }
       ]
     }
   ]
@@ -148,28 +103,8 @@ core {event in Json $value from FilePath $folder} BrowserEvent? {
 
 # The message in a value that comes from the browser. The files of the page are in a folder.
 core {
-  browser message in Json $value (with files in FilePath $folder or (FilePath of "."))
-} (Result of BrowserMessage) {
-  ((field "drawn" of value) as a natural number) match [
-    $some {[$succeeded (BrowserMessage [$drawn _])]},
-    $none {
-      (event in value from folder) match [
-        $some {[$succeeded (BrowserMessage [$event _])]},
-        $none {
-          ((field "visited" of value) as a text) match [$none {nothing}, $some {address in _}] → (Address?) visited.
-          visited match [
-            $some {[$succeeded (BrowserMessage [$visited _])]},
-            $none {
-              [
-                $failed (ValidationError [$message "The page sent something that is not a message of `client.js`."])
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}.
+  browser message in Json $given (with files in FilePath $folder or (FilePath of "."))
+} (Result of BrowserMessage) {(value of SentMessage in given) then {message of _ from folder}}.
 
 # The message in a text that comes from the browser.
 core {

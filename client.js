@@ -184,7 +184,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     return path;
   }
 
-  // What an element reads from an event.
+  // What an element reads from an event: `nothing`, or an object with one member. The files are sent before the event is.
   function detail(event, node, reads) {
     const { target } = event;
     if (reads === 'text') return { text: 'value' in target ? target.value : target.textContent };
@@ -193,7 +193,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       const box = node.getBoundingClientRect();
       return { pointer: { x: event.clientX - box.left, y: event.clientY - box.top, windowX: event.clientX, windowY: event.clientY, button: event.button } };
     }
-    if (reads === 'nothing') return {};
+    if (reads === 'nothing') return reads;
     if (reads === 'files') return { files: [...(event.dataTransfer ?? event.clipboardData ?? target).files ?? []] };
     return { key: { name: event.key, alt: event.altKey, control: event.ctrlKey, meta: event.metaKey, shift: event.shiftKey } };
   }
@@ -205,7 +205,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     }
     waiting = null;
     sent += 1;
-    send({ number: sent, version, ...happened });
+    send({ event: { number: sent, version, ...happened } });
   }
 
   // Sends some files and then tells the program about them. Meanwhile the element has the attribute `data-uploading`, and
@@ -224,7 +224,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     // One after another, so that each one gets the whole connection.
     for (const [place, file] of files.entries()) {
       const told = (part) => { parts[place] = part; show(); };
-      given.push({ name: file.name, type: file.type, ...await upload(file, told) });
+      const { id, refused } = await upload(file, told);
+      given.push(refused ? { refused: { name: file.name, problem: refused } } : { arrived: { id, name: file.name, type: file.type } });
       told(1);
     }
     uploading.set(node, uploading.get(node) - 1);
@@ -232,7 +233,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       node.removeAttribute('data-uploading');
       node.style.removeProperty('--uploaded');
     }
-    if (node.isConnected && !open.signal.aborted) tell({ path: pathOf(node), name, files: given });
+    if (node.isConnected && !open.signal.aborted) tell({ path: pathOf(node), name, detail: { files: given } });
     else console.warn('The element that asked for some files is not there any more.');
   }
 
@@ -256,7 +257,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       // Firefox only starts a drag that has some data.
       if (event.type === 'dragstart' && event.dataTransfer?.types.length === 0) event.dataTransfer.setData('text/plain', '');
       if (given.files) tellFiles(node, event.type, given.files);
-      else tell({ path: pathOf(node), name: event.type, ...given });
+      else tell({ path: pathOf(node), name: event.type, detail: given });
       return;
     }
   }
@@ -278,7 +279,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       return true;
     };
     const send = (value) => {
-      if (widgets.get(node) === widget) tell({ path: pathOf(node), name: 'message', value: value ?? null });
+      if (widgets.get(node) === widget) tell({ path: pathOf(node), name: 'message', detail: { value: value ?? null } });
     };
     try {
       const { default: draw } = await import(new URL(widget.module, document.baseURI));

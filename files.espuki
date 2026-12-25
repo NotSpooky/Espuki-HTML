@@ -4,10 +4,6 @@
 #
 # The browser sends each file to the server (`with uploads _` of `serve _`) and then the event, so every file of an event
 # is complete. The server deletes the files of a page when nobody sees the page any more, and `keep _ at _` keeps one.
-import "json" only [Json, {field _ of _}, {text of _}].
-
-import "optionals" only [{_ has a value}, {_ or _}].
-
 import "programs" only [ProgramResult, {program end}, {run _ with arguments _ and input _}].
 
 import "results" only [{failed with _}, {succeeded with _}].
@@ -63,39 +59,29 @@ core {size in file name U8String $name} NaturalNumber? {
   ]
 }.
 
-core {Json $value has text U8String $name} U8String? {(field name of value) match [$none {nothing}, $some {text of _}]}.
+# A file as the browser says it: one that it sent to the server before, with the name that the server gave to it, or why
+# it did not arrive.
+Sum [
+  $arrived (Struct [$id U8String, $name U8String, $type U8String]),
+  $refused (Struct [$name U8String, $problem UploadProblem])
+] → SentFile.
 
-# The file in a value that comes from the browser: one that arrived in the folder, or why it did not arrive.
-core {chosen file in Json $value from FilePath $folder} ChosenFile? {
-  (value has text "name") match [
-    $none {nothing},
-    $some {
-      _ → name.
-      (value has text "refused") match [
+# The file in the folder of the server, or nothing when the page never sent one with that name.
+core {SentFile $sent from FilePath $folder} ChosenFile? {
+  sent match [
+    $refused {ChosenFile [$refused _]},
+    $arrived {
+      _ → file.
+      (size in file name (file $id)) match [
+        $none {nothing},
         $some {
-          _ → problem.
-          ((problem equals "large") or (problem equals "failed")) match [
-            $false {nothing},
-            $true {
-              (problem equals "large") match [
-                $true {UploadProblem [$large nothing]},
-                $false {UploadProblem [$failed nothing]}
-              ] → known.
-              (ChosenFile [$refused [$name name, $problem known]])
-            }
-          ]
-        },
-        $none {
-          (value has text "id") or "" → id.
-          value has text "type" → type.
-          size in file name id → size.
-          ((type has a value) and (size has a value)) match [
-            $false {nothing},
-            $true {
-              ChosenFile [
-                $arrived (UploadedFile [$name name, $type type!, $size size!, $path (folder with file id)])
-              ]
-            }
+          ChosenFile [
+            $arrived (UploadedFile [
+              $name (file $name),
+              $type (file $type),
+              $size _,
+              $path (folder with file (file $id))
+            ])
           ]
         }
       ]

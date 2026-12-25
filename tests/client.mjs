@@ -22,7 +22,7 @@ function open() {
   let last = 0;
   let answered = 0;
   const page = openPage(root, (message) => {
-    if (message.number) last = message.number;
+    if (message.event) last = message.event.number;
     given.push(message);
     child.stdin.write(`${JSON.stringify(message)}\n`);
   });

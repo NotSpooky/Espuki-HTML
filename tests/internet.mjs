@@ -112,11 +112,41 @@ const tests = {
     await tab.until(() => presses(tab) === '1', 'the press');
     const thief = openBrowser(origin, secure);
     await thief.ask('/');
-    const press = JSON.stringify({ number: 9, version: 2, path: [0, 1], name: 'click' });
+    const press = JSON.stringify({ event: { number: 9, version: 2, path: [0, 1], name: 'click', detail: 'nothing' } });
     assert.equal((await thief.ask(`/events/${session}`, { method: 'POST', body: press, headers: { origin } })).status, 204);
     assert.equal((await thief.ask(`/files/${session}`, { method: 'POST', body: 'a', headers: { origin } })).status, 413);
     await pause(50);
     assert.equal(presses(tab), '1');
+    browser.close();
+  },
+
+  async 'should refuse messages that somebody made to do harm, and go on'() {
+    const browser = openBrowser(origin, secure);
+    const tab = await openTab(browser);
+    let session = '';
+    const { send } = browser.network;
+    browser.network.send = (path, options) => { session = path.split('/')[2]; return send(path, options); };
+    tab.press('0');
+    await tab.until(() => presses(tab) === '1', 'the press');
+    const event = { number: 2, version: 2, path: [0, 1], name: 'click', detail: 'nothing' };
+    const huge = '18446744073709551615';
+    const answers = async (bodies) => Promise.all(bodies.map(async (body) => (await browser.ask(`/events/${session}`, { method: 'POST', body, headers: { origin } })).status));
+    const wrong = [
+      '', '{', '[]', 'null', '"drawn"', '{"drawn":-1}', '{"drawn":1.5}', `{"drawn":${huge}0}`, '{"drawn":1,"visited":"/"}', '{"visited":"/%ff"}',
+      `${'['.repeat(100_000)}${']'.repeat(100_000)}`, '{"event":null}', '\u0000',
+      ...[{ number: -1 }, { version: '2' }, { path: 'a' }, { path: [-1] }, { name: 1 }, { detail: {} }, { detail: { text: 1 } }, { detail: { text: 'a', checked: true } },
+        { detail: { key: { name: 'a' } } }, { detail: { pointer: { x: 'a' } } }, { detail: { files: [{ arrived: { id: '../../etc/passwd', name: 'a', type: 'b' } }] } },
+        { detail: { files: [{ refused: { name: 'a', problem: 'other' } }] } }].map((change) => JSON.stringify({ event: { ...event, ...change } })),
+    ];
+    const given = await answers(wrong);
+    assert.deepEqual(wrong.filter((_, place) => given[place] !== 400), []);
+    // These have the right form and name things that are not there.
+    const strange = [{ path: [] }, { path: [Number.MAX_SAFE_INTEGER] }, { path: Array(50_000).fill(0) }, { name: 'nothing' }, { version: 999 }, { detail: { value: { a: [1] } } }, { detail: { text: 'a' } }]
+      .map((change) => JSON.stringify({ event: { ...event, ...change } }));
+    assert.deepEqual([...new Set(await answers([...strange, `{"drawn":${huge}}`, JSON.stringify({ event }).replace('"number":2', `"number":${huge}`)]))], [204]);
+    const other = await openTab(openBrowser(origin, secure));
+    other.press('0');
+    await other.until(() => presses(other) === '1', 'the press of another person');
     browser.close();
   },
 
@@ -242,8 +272,8 @@ const tests = {
     await tab.until(() => presses(tab) === '1', 'the press');
     const ids = ['../../etc/passwd', '/etc/passwd', `${'a'.repeat(32)}-1/../x`, `${'a'.repeat(32)}-01`];
     for (const [place, id] of ids.entries()) {
-      const body = JSON.stringify({ number: place + 2, version: 2, path: [0, 2], name: 'change', files: [{ name: 'a', type: 'b', id }] });
-      assert.equal((await send(`/events/${session}`, { method: 'POST', body, headers: { origin } })).status, 204);
+      const body = JSON.stringify({ event: { number: place + 2, version: 2, path: [0, 2], name: 'change', detail: { files: [{ arrived: { name: 'a', type: 'b', id } }] } } });
+      assert.equal((await send(`/events/${session}`, { method: 'POST', body, headers: { origin } })).status, 400);
     }
     await pause(100);
     assert.deepEqual(files(tab), []);
