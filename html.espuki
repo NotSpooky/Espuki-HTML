@@ -208,20 +208,12 @@ core {problem of TypeMember $member in element Symbol $tag} U8String {
 # Whether an element with a rule can have some content.
 core {ElementRule $rule takes Type $inner} Boolean {
   part in inner → content.
-  (inner equals (List of Nothing)) match [
-    $true {true},
+  (inner equals (List of Nothing)) or (((inner equals U8String) or (inner equals HtmlText)) match [
+    $true {rule $text},
     $false {
-      ((inner equals U8String) or (inner equals HtmlText)) match [
-        $true {rule $text},
-        $false {
-          ((rule $takes) equals "nothing") match [
-            $true {false},
-            $false {content equals (part for (rule $takes) sending (event in content inner))}
-          ]
-        }
-      ]
+      (not ((rule $takes) equals "nothing")) and (content equals (part for (rule $takes) sending (event in content inner)))
     }
-  ]
+  ])
 }.
 
 # The types of numbers that HTML can write.
