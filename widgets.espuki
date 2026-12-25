@@ -21,7 +21,7 @@ import "html.espuki" only [
   {element _ with _ and key _ answering _ around _ or html _}
 ].
 
-import "values.espuki" only [{json from _}, {value of _ in _}].
+import "typed_json" only [{json from _}, {value of _ in _}].
 
 # The element where a module draws, and the parts that it places. No element of `elements.espuki` has these tags.
 core {
@@ -51,7 +51,9 @@ core {
 } (Html of event) {
   {
     _ match [
-      $value {(value of sent in _) match [$none {(event?) of nothing}, $some {give of _}]},
+      $value {
+        (value of sent in _) match [$failed {(event?) of nothing}, $succeeded {give of _}]
+      },
       [$nothing, $text, $checked, $key, $pointer, $files] {nothing}
     ]
   } → (Block [$input EventDetail, $result event?]) sends.

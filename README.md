@@ -36,7 +36,7 @@ and draws a chart with JavaScript. Run them from this folder too.
 A file that only uses some names can say so: `import "html.espuki" only [{_ _ _}, {Html of _}].` has the elements, whose
 function is `{_ _ _}`, and the type of the parts.
 
-The library needs the `espuki` compiler of the commit ee35180 or a newer one.
+The library needs the `espuki` compiler of the commit c3139d8 or a newer one.
 
 If you know Svelte, read [the guide for Svelte](docs/from-svelte.md).
 
@@ -310,7 +310,6 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 | `addresses.espuki` | how to read and write the addresses of a site |
 | `files.espuki` | the files that a person sends, and `keep` |
 | `widgets.espuki` | `widget`, for the parts that a JavaScript module draws |
-| `values.espuki` | the values of any type as JSON, and back |
 | `requests.espuki` | the part of HTTP that the server needs |
 | `routes.espuki` | what each request asks for, and who can ask for it |
 | `sessions.espuki` | the pages that are open, with their connections and their files |

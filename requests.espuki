@@ -1,5 +1,5 @@
 # The part of HTTP/1.1 that `server.espuki` needs: a request in each connection, and its answer.
-import "algorithms" only [{position of _ in _}].
+import "algorithms" only [{_ stripped where _}, {position of _ in _}].
 
 import "optionals" only [{_ has a value}].
 
@@ -62,26 +62,12 @@ core {bytes of HttpAnswer $answer} (byte list) {
   (start of answer (answer $status) with ((answer $headers) followed by size)) followed by (answer $body)
 }.
 
-# A text without the spaces around it.
+# A value without the spaces and tabs around it, which are the only ones that HTTP allows there.
 core {trimmed U8String $text} U8String {
-  (List of Char) of text → characters.
-  count of characters where {_ equals " "} → spaces.
-  (spaces equals 0) match [
-    $true {text},
-    $false {
-      (first of characters) equals (" ") → before.
-      (last of characters) equals (" ") → after.
-      (before or after) match [
-        $false {text},
-        $true {
-          before match [$true {characters without first 1}, $false {characters without last 1}] → rest.
-          trimmed (U8String of rest)
-        }
-      ]
-    }
-  ]
+  U8String of (((List of Char) of text) stripped where {((List of Char) of " \t") contains _})
 }.
 
+# Header names have no difference between A and a, and HTTP only knows these letters.
 core {lowercase U8String $text} U8String {
   U8String of (((List of Char) of text) map {
     _ → letter.
