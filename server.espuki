@@ -44,6 +44,8 @@ import "routes.espuki".
 
 import "sessions.espuki".
 
+import "optionals" only [{_ or _}].
+
 import "streams".
 
 import "time".
@@ -139,7 +141,7 @@ input {
 # The messages in the body of a request, one in each line. The files of the page are in the folder of the uploads.
 core {messages in (byte list) $body with files in Uploads? $uploads} (List of BrowserMessage)? {
   uploads match [$none {FilePath of "."}, $some {_ $folder}] → folder.
-  ((text from body) match [$none {""}, $some {_}]) split by "\n"; map {browser message in _ with files in folder} → messages.
+  ((text from body) or "") split by "\n"; map {browser message in _ with files in folder} → messages.
   (messages all {_ match [$succeeded {true}, $failed {false}]}) match [
     $false {nothing},
     $true {

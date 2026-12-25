@@ -8,8 +8,6 @@ import "addresses.espuki" only [Address, {address in _}].
 
 import "changes.espuki" only [NewChild, {changes from _ to _}].
 
-import "elements.espuki" only [{_ is there}].
-
 import "files.espuki" only [ChosenFile, {chosen file in _ from _}].
 
 import "html.espuki" only [
@@ -39,6 +37,8 @@ import "json" only [
   {truth of _}
 ].
 
+import "optionals" only [{_ has a value}, {_ or _}, {first value for _ from _}].
+
 # --- What the browser says ---
 
 # An event of an element: its number, which grows by one for each event of a page, the version that the person saw, the
@@ -65,7 +65,7 @@ core {Json? $value as a number} Float64? {value match [$none {nothing}, $some {f
 core {Json $value as a key} Key? {
   (field "name" of value) as a text → name.
   ["alt", "control", "meta", "shift"] map {(field _ of value) as a truth} → held.
-  ((name is there) and (held all {_ is there})) match [
+  ((name has a value) and (held all {_ has a value})) match [
     $false {nothing},
     $true {
       Key [
@@ -82,7 +82,7 @@ core {Json $value as a key} Key? {
 core {Json $value as a pointer} Pointer? {
   ["x", "y", "windowX", "windowY"] map {(field _ of value) as a number} → places.
   (field "button" of value) match [$none {nothing}, $some {integer of _}] → (Integer?) button.
-  ((button is there) and (places all {_ is there})) match [
+  ((button has a value) and (places all {_ has a value})) match [
     $false {nothing},
     $true {
       Pointer [
@@ -102,7 +102,7 @@ core {Json $value as files from FilePath $folder} (List of ChosenFile)? {
     $none {nothing},
     $some {
       _ map {chosen file in _ from folder} → files.
-      (files all {_ is there}) match [$true {files map {_!}}, $false {nothing}]
+      (files all {_ has a value}) match [$true {files map {_!}}, $false {nothing}]
     }
   ]
 }.
@@ -123,9 +123,7 @@ core {detail in Json $value from FilePath $folder} EventDetail {
   ]
 }.
 
-core {first detail in (List of (EventDetail?)) $details} EventDetail {
-  first of details where {_ is there}; match [$none {EventDetail [$nothing nothing]}, $some {_!}]
-}.
+core {first detail in (List of (EventDetail?)) $details} EventDetail {(first value for details from {_}) or (EventDetail [$nothing nothing])}.
 
 core {event in Json $value from FilePath $folder} BrowserEvent? {
   (field "number" of value) as a natural number → number.
@@ -133,8 +131,8 @@ core {event in Json $value from FilePath $folder} BrowserEvent? {
   (field "name" of value) as a text → name.
   (field "path" of value) match [$none {nothing}, $some {items of _}] → ((List of Json)?) path.
   path match [$none {[]}, $some {_ map {natural number of _}}] → (List of (NaturalNumber?)) steps.
-  (((number is there) and (version is there)) and (name is there)) and ((length of steps) greater than 0) → complete.
-  (complete and (steps all {_ is there})) match [
+  (((number has a value) and (version has a value)) and (name has a value)) and ((length of steps) greater than 0) → complete.
+  (complete and (steps all {_ has a value})) match [
     $false {nothing},
     $true {
       BrowserEvent [
@@ -189,7 +187,7 @@ Struct [$place NaturalNumber, $reads Reading] → FoundListener.
 core {
   listener for U8String $name at (List of NaturalNumber) $path in (List of Node) $nodes after NaturalNumber $before
 } FoundListener? {
-  (first of path) match [$none {NaturalNumber of 0}, $some {_}] → place.
+  (first of path) or 0 → place.
   (((length of path) greater than 0) and (place less than (length of nodes))) match [
     $false {nothing},
     $true {
@@ -388,7 +386,7 @@ core {
 } (Drawing of event) {
   screen $shown → shown.
   changes from ((shown $html) $nodes) to (html $nodes) → changes.
-  ((changes is there) or (answered greater than (screen $answered))) and (not ((screen $drawing) is there)) → needed.
+  ((changes has a value) or (answered greater than (screen $answered))) and (not ((screen $drawing) has a value)) → needed.
   needed match [
     $false {(Drawing of event) [$screen screen, $message nothing]},
     $true {

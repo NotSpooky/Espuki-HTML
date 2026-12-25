@@ -6,9 +6,9 @@
 #
 # A struct is an object with its fields. An optional field can be missing. A variant of a sum without a value is a text
 # with its name, and another one is an object with one member, as `{"circle":3}`.
-import "elements.espuki" only [{_ is there}].
-
 import "json".
+
+import "optionals" only [{_ has a value}].
 
 import "types" only [{variants of _}].
 
@@ -75,7 +75,7 @@ core {value of Type $wanted in Json $given} wanted? {
             $false {
               members map {
                 _ → member.
-                (value of (member $type) at (U8String of (member $name)) in given) is there
+                (value of (member $type) at (U8String of (member $name)) in given) has a value
               } → found.
               (found all {_}) match [
                 $false {nothing},
@@ -97,7 +97,7 @@ core {value of Type $wanted in Json $given} wanted? {
         $none {nothing},
         $some {
           _ map {value of item in _} → found.
-          (found all {_ is there}) match [$true {found map {_!}}, $false {nothing}]
+          (found all {_ has a value}) match [$true {found map {_!}}, $false {nothing}]
         }
       ]
     },

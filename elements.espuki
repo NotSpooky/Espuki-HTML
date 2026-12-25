@@ -2,6 +2,7 @@
 #
 # An element and an attribute have the names that HTML gives them. A name with a `-` is in camelCase in the code:
 # `$ariaLabel` is `aria-label` and `$strokeWidth` is `stroke-width`.
+import "optionals" only [{_ has a value}].
 
 # What an element is: the place where it can be, the place that it is for other elements ("nothing" when it takes
 # none), and whether it can have a text.
@@ -236,12 +237,9 @@ core {hyphenated U8String $name} U8String {
 # The rule of an element that a program writes.
 core {rule of element Symbol $tag} ElementRule {
   (element rules) at (U8String of tag) → found.
-  assert (found is there) because "HTML has no element with this name, or the library leaves it out.".
+  assert (found has a value) because "HTML has no element with this name, or the library leaves it out.".
   found!
 }.
-
-# Whether an optional value is there.
-core {(Type $valueType)? $optional is there} Boolean {optional match [$none {false}, $some {true}]}.
 
 # The states and the properties for screen readers (WAI-ARIA 1.2).
 core {aria names} (List of U8String) {

@@ -13,13 +13,14 @@ import "elements.espuki" only [
   {attribute _ of element _},
   {needed attribute of element _},
   {_ is of an event},
-  {hyphenated _},
-  {_ is there}
+  {hyphenated _}
 ].
 
 import "files.espuki" only [ChosenFile].
 
 import "json" only [Json].
+
+import "optionals" only [{_ has a value}, {_ or _}, {first value for _ from _}].
 
 import "types".
 
@@ -150,7 +151,7 @@ core {event in attributes Type $given} Type {
 }.
 
 # The type of a part in the content of an element, which has one or a list of them.
-core {part in Type $inner} Type {(item type of inner) match [$none {inner}, $some {_}]}.
+core {part in Type $inner} Type {(item type of inner) or inner}.
 
 core {event in content Type $inner} Type {(event of part (part in inner)) match [$none {Never}, $some {_}]}.
 
@@ -229,10 +230,7 @@ core {U8String $kind takes values of Type $valueType} Boolean {
     ],
     [$key "url", $value (valueType equals Url)],
     [$key "html", $value (valueType equals HtmlText)],
-    [
-      $key "style",
-      $value ((fields of valueType) match [$none {false}, $some {true}])
-    ],
+    [$key "style", $value ((fields of valueType) has a value)],
     [$key "choice", $value (valueType equals U8String)]
   ]; (_ at kind)!
 }.
@@ -370,7 +368,7 @@ core {key in (Type $given) $attributes} U8String? {
   })
 }.
 
-core {first text in (List of (U8String?)) $texts} U8String? {first of texts where {_ is there}; match [$none {nothing}, $some {_}]}.
+core {first text in (List of (U8String?)) $texts} U8String? {first value for texts from {_}}.
 
 # The elements and the texts in the content of an element.
 core {nodes of (Type $inner) $content} (List of Node) {
@@ -602,7 +600,7 @@ core {
       $tag tag,
       $key key,
       # Without a type, a browser sends the form around a button at each click.
-      $attributes ((tag equals "button") and (not ((written at "type") is there)); match [$true {written with "type" as "button"}, $false {written}]),
+      $attributes ((tag equals "button") and (not ((written at "type") has a value)); match [$true {written with "type" as "button"}, $false {written}]),
       $listeners listeners,
       $children children,
       $html html,

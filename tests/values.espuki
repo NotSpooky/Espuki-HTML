@@ -1,9 +1,9 @@
 # Checks that values are the same after the way to JSON and back, and that JSON of another form gives nothing.
-import "../elements.espuki" only [{_ is there}].
-
 import "../values.espuki".
 
 import "json" only [Json, JsonText, {json of _}, {json value of _}].
+
+import "optionals" only [{_ has a value}, {_ or _}].
 
 Struct [$x Float64, $y Integer] → Point.
 
@@ -53,11 +53,11 @@ core {cases for U8String $name} (List of Case) {
     ],
     Case [
       $should "give nothing for a variant that the sum does not have, or for two of them",
-      $holds (not ((((read Form from "\"square\"") is there) or ((read Form from "{\"round\":\"1\"}") is there)) or ((read Form from "{\"round\":1,\"plain\":null}") is there)))
+      $holds (not ((((read Form from "\"square\"") has a value) or ((read Form from "{\"round\":\"1\"}") has a value)) or ((read Form from "{\"round\":1,\"plain\":null}") has a value)))
     ],
     Case [
       $should "let only an optional field be missing",
-      $holds ((read Place from "{\"name\":\"a\",\"points\":[],\"visible\":true}") is there)
+      $holds ((read Place from "{\"name\":\"a\",\"points\":[],\"visible\":true}") has a value)
     ],
     Case [
       $should "leave any value as it is when the type is Json or JsonText",
@@ -69,20 +69,20 @@ core {cases for U8String $name} (List of Case) {
     ],
     Case [
       $should "read a number with a range only when it is inside",
-      $holds (((read Level from (U8String of (length of name))) is there) and (not ((read Level from "7") is there)))
+      $holds (((read Level from (U8String of (length of name))) has a value) and (not ((read Level from "7") has a value)))
     ],
     Case [
       $should "give nothing when a field is missing",
-      $holds (not ((read Place from "{\"name\":\"a\",\"points\":[]}") is there))
+      $holds (not ((read Place from "{\"name\":\"a\",\"points\":[]}") has a value))
     ],
     Case [
       $should "give nothing when a value deep inside has another type",
-      $holds (not ((read Place from "{\"name\":\"a\",\"points\":[{\"x\":1,\"y\":\"2\"}],\"visible\":true}") is there))
+      $holds (not ((read Place from "{\"name\":\"a\",\"points\":[{\"x\":1,\"y\":\"2\"}],\"visible\":true}") has a value))
     ]
   ]
 }.
 
-core {names in (List of U8String) $arguments} (Result of U8String) {[$succeeded ((first of arguments) match [$none {"é \"<&\n"}, $some {_}])]}.
+core {names in (List of U8String) $arguments} (Result of U8String) {[$succeeded ((first of arguments) or "é \"<&\n")]}.
 
 input {given name} (Result of U8String) {program arguments; names in _}.
 

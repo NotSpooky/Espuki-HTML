@@ -1,6 +1,8 @@
 # How HTML writes the parts of a page: for a page that a server sends, a file or an email.
 import "html.espuki" only [Element, HtmlText, Node, Url, {Html of _}, {trusted html _}].
 
+import "optionals" only [{_ or _}].
+
 # What the writer knows about the elements around some nodes.
 Struct [
   # The open elements that the start of some other one would close.
@@ -95,7 +97,7 @@ core {element Element $element inside Surroundings $around} U8String {
       (tag equals "select") match [$true {(element $attributes) at "value"}, $false {around $chosen}] → chosen.
       Surroundings [$open (open elements in tag after (around $open)), $chosen chosen] → inside.
       (tag equals "textarea") match [
-        $true {escaped (((element $attributes) at "value") match [$none {""}, $some {_}])},
+        $true {escaped (((element $attributes) at "value") or "")},
         $false {
           (element $html) match [$some {_}, $none {nodes (element $children) inside inside}]
         }

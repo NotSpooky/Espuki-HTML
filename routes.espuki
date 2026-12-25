@@ -3,8 +3,6 @@ import "addresses.espuki" only [Address, {address in _}, {values in _}].
 
 import "client.espuki".
 
-import "elements.espuki" only [{_ is there}].
-
 import "encodings" only [{hexadecimal text of _}].
 
 import "files.espuki" only [Uploads].
@@ -24,6 +22,8 @@ import "requests.espuki" only [
 import "streams" only [{port number}, {utf8 bytes of _}].
 
 import "writing.espuki" only [{page _ in _ showing _ with styles _ with scripts _}].
+
+import "optionals" only [{_ has a value}, {_ or _}, {values in _}].
 
 # What a program shows, and what a browser needs to see it. `published` is the address of the site on the internet. A site
 # without one is only for the person who has its key.
@@ -105,7 +105,7 @@ Sum [
 # The browser sends the cookies of a computer to all of its ports, so their names have the port. On the internet, the
 # start of the name makes the browser refuse a cookie that another site of the same domain wrote.
 core {cookie name U8String $name of Site $site} U8String {
-  ((site $published) is there) match [
+  ((site $published) has a value) match [
     $true {"__Host-espuki-" joined with name},
     $false {["espuki", name, U8String of (Integer of (site $port))] separated by "-"}
   ]
@@ -114,7 +114,7 @@ core {cookie name U8String $name of Site $site} U8String {
 core {
   cookie U8String $name with U8String $value for Site $site lasting U8String $time
 } U8String {
-  ((site $published) is there) match [$true {"; Secure"}, $false {""}] → secure.
+  ((site $published) has a value) match [$true {"; Secure"}, $false {""}] → secure.
   [
     "set-cookie: ",
     cookie name name of site,
@@ -129,7 +129,7 @@ core {
 # The visitor who sends a request, who gets a new cookie from a secret when there is none.
 core {visitor of HttpRequest $request in Site $site or U8String $secret} Visitor {
   cookie (cookie name "visitor" of site) of request → known.
-  known match [$none {secret}, $some {_}] → proof.
+  known or secret → proof.
   Visitor [
     $name (hexadecimal text of (sha256 of (utf8 bytes of proof))),
     # 400 days, which is the most that browsers take.
@@ -216,7 +216,7 @@ core {
   (file type of path) match [
     $none {
       (address in ([path, request $query] separated by "?")) match [$none {nothing}, $some {visit of _}] → (event?) shown.
-      (shown is there) match [$true {Route [$answer (document of site for visitor)]}, $false {nothing here}]
+      (shown has a value) match [$true {Route [$answer (document of site for visitor)]}, $false {nothing here}]
     },
     $some {
       _ → type.
@@ -252,8 +252,8 @@ core {changes for HttpRequest $request of Visitor $visitor} Route {
     $some {
       Route [
         $changes [
-          $session ((values at "session") match [$none {""}, $some {_}]),
-          $version (version match [$none {0}, $some {_}]),
+          $session ((values at "session") or ""),
+          $version (version or 0),
           $address _,
           $visitor (visitor $name)
         ]
@@ -271,7 +271,7 @@ core {message in HttpRequest $request in Site $site for Visitor $visitor} Route 
       ((parts at 1) equals "events") match [
         $true {Route [$said [$session (parts at 2), $visitor (visitor $name)]]},
         $false {
-          (((parts at 1) equals "files") and ((site $uploads) is there)) match [
+          (((parts at 1) equals "files") and ((site $uploads) has a value)) match [
             $true {
               Route [
                 $upload [$session (parts at 2), $visitor (visitor $name), $uploads (site $uploads)!]
@@ -311,7 +311,7 @@ core {
   route of HttpRequest $request in Site $site with U8String $secret visiting (Block [$input Address, $result (Type $event)?]) $visit
 } Route {
   visitor of request in site or secret → visitor.
-  ((site $published) is there) or (not (((request $path) equals "/") and ((request $query) equals ("key=" joined with (site $key))))) → inside.
+  ((site $published) has a value) or (not (((request $path) equals "/") and ((request $query) equals ("key=" joined with (site $key))))) → inside.
   inside match [
     $false {
       Route [
@@ -342,7 +342,7 @@ core {
                   ]
                 },
                 $false {
-                  ((visitor $cookie) is there) match [
+                  ((visitor $cookie) has a value) match [
                     $true {refused "This site needs its cookie."},
                     $false {
                       ((request $method) equals "GET") match [

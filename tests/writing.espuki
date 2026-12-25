@@ -5,6 +5,8 @@ import "../html.espuki".
 
 import "../writing.espuki".
 
+import "optionals" only [{_ or _}].
+
 Sum [$pressed Nothing, $inner CounterEvent] → PageEvent.
 
 Sum [$added NaturalNumber] → CounterEvent.
@@ -84,7 +86,7 @@ core {report of (List of U8String) $problems} TerminalText {
 
 core {(List of U8String) $problems are none} Boolean {(length of problems) equals 0}.
 
-core {given text in (List of U8String) $arguments} (Result of U8String) {[$succeeded ((first of arguments) match [$none {"<b> & \"c\""}, $some {_}])]}.
+core {given text in (List of U8String) $arguments} (Result of U8String) {[$succeeded ((first of arguments) or "<b> & \"c\"")]}.
 
 input {given text} (Result of U8String) {program arguments; given text in _}.
 

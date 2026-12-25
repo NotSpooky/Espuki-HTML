@@ -4,9 +4,9 @@
 #
 # The browser sends each file to the server (`with uploads _` of `serve _`) and then the event, so every file of an event
 # is complete. The server deletes the files of a page when nobody sees the page any more, and `keep _ at _` keeps one.
-import "elements.espuki" only [{_ is there}].
-
 import "json" only [Json, {field _ of _}, {text of _}].
+
+import "optionals" only [{_ has a value}, {_ or _}].
 
 import "programs" only [ProgramResult, {program end}, {run _ with arguments _ and input _}].
 
@@ -86,10 +86,10 @@ core {chosen file in Json $value from FilePath $folder} ChosenFile? {
           ]
         },
         $none {
-          (value has text "id") match [$none {""}, $some {_}] → id.
+          (value has text "id") or "" → id.
           value has text "type" → type.
           size in file name id → size.
-          ((type is there) and (size is there)) match [
+          ((type has a value) and (size has a value)) match [
             $false {nothing},
             $true {
               ChosenFile [

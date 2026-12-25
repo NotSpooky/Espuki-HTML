@@ -5,7 +5,7 @@
 # keep it by their place among the ones with their tag.
 import "html.espuki" only [AttributeText, Listener, Node].
 
-import "elements.espuki" only [{_ is there}].
+import "optionals" only [{_ has a value}, {_ or _}].
 
 # A child of an element in the new version.
 Sum [
@@ -48,12 +48,12 @@ core {naming of (List of Node) $nodes} Naming {
         named
       }
     ] → named.
-    ((naming $counts) at (named $kind)) match [$none {NaturalNumber of 0}, $some {_}] → count.
+    ((naming $counts) at (named $kind)) or 0 → count.
     (named $key) match [
       $some {[named $kind, " with the key ", _] separated by ""},
       $none {[named $kind, " number ", U8String of count] separated by ""}
     ] → name.
-    assert (not (((naming $places) at name) is there)) because "Two elements with the same parent and the same tag have one `$key`.".
+    assert (not (((naming $places) at name) has a value)) because "Two elements with the same parent and the same tag have one `$key`.".
     Naming [
       $names ((naming $names) followed by [name]),
       $counts ((naming $counts) with (named $kind) as (count plus 1)!),
@@ -67,7 +67,7 @@ core {
   attributes from (Map [$key U8String, $value U8String]) $last to (Map [$key U8String, $value U8String]) $next
 } (List of AttributeText) {
   ((entries of next) keep {not ((last at (_ $key)) equals (_ $value))}) map {AttributeText [$name (_ $key), $text (_ $value)]} → set.
-  ((entries of last) keep {not ((next at (_ $key)) is there)}) map {AttributeText [$name (_ $key), $text nothing]} → gone.
+  ((entries of last) keep {not ((next at (_ $key)) has a value)}) map {AttributeText [$name (_ $key), $text nothing]} → gone.
   set followed by gone
 }.
 
