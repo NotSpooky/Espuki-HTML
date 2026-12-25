@@ -55,8 +55,17 @@ core {Choice of Type $event} Type {parts sending event}.
 # The shapes of a drawing, for `svg` and for other shapes.
 core {Shape of Type $event} Type {parts sending event}.
 
-# The type for each place of the rules.
-core {part for U8String $place sending Type $event} Type {
+# The parts of a formula, for `math` and for other parts.
+core {Formula of Type $event} Type {parts sending event}.
+
+# `mtr`, for `mtable`.
+core {FormulaRow of Type $event} Type {parts sending event}.
+
+# `mtd`, for `mtr`.
+core {FormulaCell of Type $event} Type {parts sending event}.
+
+# The types of the parts that send an event, by their places in the rules.
+core {places sending Type $event} (Map [$key U8String, $value Type]) {
   (Map [$key U8String, $value Type]) of [
     [$key "html", $value (Html of event)],
     [$key "item", $value (Item of event)],
@@ -65,9 +74,15 @@ core {part for U8String $place sending Type $event} Type {
     [$key "row", $value (Row of event)],
     [$key "cell", $value (Cell of event)],
     [$key "choice", $value (Choice of event)],
-    [$key "shape", $value (Shape of event)]
-  ]; (_ at place)!
+    [$key "shape", $value (Shape of event)],
+    [$key "formula", $value (Formula of event)],
+    [$key "formulaRow", $value (FormulaRow of event)],
+    [$key "formulaCell", $value (FormulaCell of event)]
+  ]
 }.
+
+# The type for a place of the rules.
+core {part for U8String $place sending Type $event} Type {((places sending event) at place)!}.
 
 # The types that some types give, one list after another.
 core {all types in (List of (List of Type)) $lists} (List of Type) {flattened lists}.
@@ -523,7 +538,7 @@ core {
 # The place in the rules for the type of a part.
 core {place of Type $part} U8String {
   (event of part part)! → event.
-  first of ["html", "item", "term", "tablePart", "row", "cell", "choice", "shape"] where {(part for _ sending event) equals part}; _!
+  first of (entries of (places sending event)) where {(_ $value) equals part}; _! $key
 }.
 
 # What a program wants to know about an event.

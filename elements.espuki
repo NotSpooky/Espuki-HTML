@@ -1,8 +1,8 @@
-# The rules of the elements and the attributes of HTML and SVG, which `html.espuki` applies while a program is compiled.
+# The rules of the elements and the attributes of HTML, SVG and MathML Core, which `html.espuki` applies while a program is compiled.
 #
 # An element and an attribute have the names that HTML gives them. A name with a `-` is in camelCase in the code:
 # `$ariaLabel` is `aria-label` and `$strokeWidth` is `stroke-width`.
-import "optionals" only [{_ has a value}].
+import "optionals" only [{_ has a value}, {_ or _}].
 
 # What an element is: the place where it can be, the place that it is for other elements ("nothing" when it takes
 # none), and whether it can have a text.
@@ -53,12 +53,20 @@ core {element rules} (Map [$key U8String, $value ElementRule]) {
     elements "svg" give "html" and take "shape",
     elements "circle clipPath defs ellipse g image line linearGradient marker mask path pattern polygon polyline radialGradient rect stop symbol use" give "shape" and take "shape",
     elements "desc text textPath tspan" give "shape" and take "shape" with text true,
-    elements "foreignObject" give "shape" and take "html"
+    elements "foreignObject" give "shape" and take "html",
+    elements "math" give "html" and take "formula",
+    elements "mrow mfrac msqrt mroot mstyle merror mpadded mphantom msub msup msubsup munder mover munderover mmultiscripts semantics" give "formula" and take "formula",
+    elements "mi mn mo mtext ms annotation" give "formula" and take "nothing" with text true,
+    elements "mspace mprescripts" give "formula" and take "nothing",
+    elements "mtable" give "formula" and take "formulaRow",
+    elements "mtr" give "formulaRow" and take "formulaCell",
+    elements "mtd" give "formulaCell" and take "formula"
   ])
 }.
 
 # The rules of some attributes for some elements, whose keys are the element and the attribute, as in `img alt`. The
-# element is `html` for the attributes of every element and `shape` for the ones of every shape.
+# element is `html` for the attributes of every element, `shape` for the ones of every shape and `formula` for the ones of
+# every part of a formula.
 core {
   attributes U8String $names of U8String $tags are U8String $kind (from (List of U8String) $choices or [])
 } (List of (entry of AttributeRule)) {
@@ -75,15 +83,15 @@ core {
 
 core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
   (Map [$key U8String, $value AttributeRule]) of (flattened [
-    attributes "id title lang slot part nonce accesskey popover" of "html shape" are "text",
-    attributes "role" of "html shape" are "text",
-    attributes "class" of "html shape" are "words",
-    attributes "style" of "html shape" are "style",
-    attributes "tabindex" of "html shape" are "whole",
-    attributes "hidden inert autofocus" of "html shape" are "flag",
-    attributes "draggable spellcheck contenteditable" of "html shape" are "state",
-    attributes "dir" of "html shape" are "choice" from ["ltr", "rtl", "auto"],
-    attributes "translate" of "html shape" are "choice" from ["yes", "no"],
+    attributes "id title lang slot part nonce accesskey popover" of "html shape formula" are "text",
+    attributes "role" of "html shape formula" are "text",
+    attributes "class" of "html shape formula" are "words",
+    attributes "style" of "html shape formula" are "style",
+    attributes "tabindex" of "html shape formula" are "whole",
+    attributes "hidden inert autofocus" of "html shape formula" are "flag",
+    attributes "draggable spellcheck contenteditable" of "html shape formula" are "state",
+    attributes "dir" of "html shape formula" are "choice" from ["ltr", "rtl", "auto"],
+    attributes "translate" of "html shape formula" are "choice" from ["yes", "no"],
     attributes "enterkeyhint" of "html" are "choice" from ["enter", "done", "go", "next", "previous", "search", "send"],
     attributes "inputmode" of "html" are "choice" from ["none", "text", "decimal", "numeric", "tel", "search", "email", "url"],
     attributes "href" of "a area" are "url",
@@ -199,7 +207,22 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "patternUnits patternContentUnits patternTransform" of "pattern" are "text",
     attributes "maskUnits maskContentUnits" of "mask" are "text",
     attributes "clipPathUnits" of "clipPath" are "text",
-    attributes "markerWidth markerHeight markerUnits orient refX refY" of "marker symbol" are "text"
+    attributes "markerWidth markerHeight markerUnits orient refX refY" of "marker symbol" are "text",
+    attributes "display" of "math" are "choice" from ["block", "inline"],
+    attributes "displaystyle" of "math formula" are "state",
+    attributes "scriptlevel" of "math formula" are "text",
+    # A letter alone is in italics without it.
+    attributes "mathvariant" of "mi" are "choice" from ["normal"],
+    attributes "form" of "mo" are "choice" from ["prefix", "infix", "postfix"],
+    attributes "stretchy symmetric largeop movablelimits fence separator" of "mo" are "state",
+    attributes "lspace rspace minsize maxsize" of "mo" are "text",
+    attributes "linethickness" of "mfrac" are "text",
+    attributes "width height depth" of "mspace mpadded" are "text",
+    attributes "lspace voffset" of "mpadded" are "text",
+    attributes "accent" of "mover munderover" are "state",
+    attributes "accentunder" of "munder munderover" are "state",
+    attributes "columnspan rowspan" of "mtd" are "whole",
+    attributes "encoding" of "annotation" are "text"
   ])
 }.
 
@@ -268,7 +291,7 @@ core {rules by the start of U8String $name} (List of WrittenAttribute) {
   ]
 }.
 
-# The rule for a name in a group of the rules, which is an element or `html` or `shape`, or none.
+# The rule for a name in a group of the rules, which is an element or `html`, `shape` or `formula`, or none.
 core {rules for U8String $name in U8String $group} (List of WrittenAttribute) {
   ((attribute rules) at ([group, name] separated by " ")) match [$none {[]}, $some {[WrittenAttribute [$name name, $rule _]]}]
 }.
@@ -277,7 +300,13 @@ core {rules for U8String $name in U8String $group} (List of WrittenAttribute) {
 # the element goes before the one of all of them.
 core {attribute Symbol $name of element Symbol $tag} WrittenAttribute? {
   U8String of tag → element.
-  (((rule of element tag) $gives) equals "shape") match [$true {"shape"}, $false {"html"}] → group.
+  (rule of element tag) $gives → gives.
+  (Map [$key U8String, $value U8String]) of [
+    [$key "shape", $value "shape"],
+    [$key "formula", $value "formula"],
+    [$key "formulaRow", $value "formula"],
+    [$key "formulaCell", $value "formula"]
+  ]; (_ at gives) or "html" → group.
   U8String of name → written.
   hyphenated written → hyphened.
   first of (flattened [

@@ -84,6 +84,8 @@ A component says in its type where it can go:
 | `Cell of Event` | `$td`, `$th` | `$tr` |
 | `Choice of Event` | `$option`, `$optgroup` | `$select`, `$datalist`, `$optgroup` |
 | `Shape of Event` | the ones of SVG | `$svg` and the shapes that hold others |
+| `Formula of Event` | the ones of MathML | `$math` and the parts that hold others |
+| `FormulaRow of Event`, `FormulaCell of Event` | `$mtr`, `$mtd` | `$mtable`, `$mtr` |
 
 `Event` is the type of what the part sends. A part of `Never` sends nothing and goes anywhere.
 

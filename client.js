@@ -2,7 +2,10 @@
 // the other side of the messages (`@contract page-messages`). `client.espuki` holds this file as a text, which
 // `tests/run.sh` checks.
 
-const SVG = 'http://www.w3.org/2000/svg';
+const HTML = 'http://www.w3.org/1999/xhtml';
+
+// The elements inside of these ones are of the same language.
+const NAMESPACES = { svg: 'http://www.w3.org/2000/svg', math: 'http://www.w3.org/1998/Math/MathML' };
 
 // The events that say the same again and again: the page only sends the newest one, once the program saw the one before.
 const REPEATED = new Set(['pointermove', 'scroll', 'timeupdate', 'wheel']);
@@ -58,8 +61,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       return text;
     }
     const { tag, attributes, listeners, children, html } = description;
-    const inDrawing = parent.namespaceURI === SVG && parent.localName !== 'foreignObject';
-    const node = tag === 'svg' || inDrawing ? document.createElementNS(SVG, tag) : document.createElement(tag);
+    const namespace = NAMESPACES[tag] ?? (parent.localName === 'foreignObject' ? HTML : parent.namespaceURI);
+    const node = document.createElementNS(namespace, tag);
     known.set(node, { parent, children: [], listeners: {}, fields: {} });
     if (tag === WIDGET || tag === PART) node.style.display = 'block';
     if (tag === WIDGET) widgets.set(node, {});

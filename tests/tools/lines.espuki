@@ -77,6 +77,7 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
     ((length of tasks) equals 0) match [$true {$p [] "Nothing to do."}, $false {$ul [] (tasks map {task row _})}],
     $button [$id "later", $onclick (TaskEvent [$asked nothing])] "Add one later",
     ($svg [$viewBox "0 0 10 10"] [$circle [$cx 5, $cy 5, $r 4, $strokeWidth "2"] []]) when (state $picture),
+    ($math [] [$msup [] [$mi [] "x", $mn [] "2"]]) when (state $picture),
     (widget (url "list.js") showing tasks sending Chosen as {TaskEvent [$toggled (_ $id)]}) when (state $picture),
     (widget (url "none.js") showing (state $draft)) when ((state $draft) equals "broken"),
     (frame of tasks before []) when ((state $draft) equals "frame"),

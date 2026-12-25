@@ -137,13 +137,15 @@ const tests = {
     await page.end();
   },
 
-  async 'should draw the shapes of a drawing in its namespace'() {
+  async 'should make the parts of drawings and formulas in their namespaces'() {
     const page = open();
     await page.settled();
     page.escape();
     await page.settled();
     assert.equal(page.named('circle').namespaceURI, 'http://www.w3.org/2000/svg');
     assert.equal(page.named('circle').attributes.get('stroke-width'), '2');
+    assert.equal(page.named('mi').namespaceURI, 'http://www.w3.org/1998/Math/MathML');
+    assert.equal(page.named('form').namespaceURI, 'http://www.w3.org/1999/xhtml');
     await page.end();
   },
 

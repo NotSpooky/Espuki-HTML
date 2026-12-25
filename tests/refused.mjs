@@ -37,6 +37,8 @@ const mistakes = [
   ['a row outside of the parts of a table', '$table [] [$tr [] [$td [] "a"]]', /does not take this content/, '$table [] [$thead [] [$tr [] [$th [] "a"]]]'],
   ['an option outside of a list of options', '$div [] [$option [] "a"]', /does not take this content/, '$select [$ariaLabel "a"] [$option [] "a"]'],
   ['a shape outside of a drawing', '$div [] [$circle [$r 1] []]', /does not take this content/, '$svg [] [$circle [$r 1] []]'],
+  ['a part of a formula outside of it', '$div [] [$mi [] "x"]', /does not take this content/, '$math [] [$mi [] "x"]'],
+  ['an element of HTML in a formula', '$math [] [$mrow [] [$span [] "x"]]', /does not take this content/, '$math [] [$mrow [] [$mtext [] "x"]]'],
   ['a term outside of a list of terms', '$ul [] [$dt [] "a"]', /does not take this content/, '$dl [] [$dt [] "a", $dd [] "b"]'],
   ['a text as HTML', '$div [] (HtmlText of "<b>a</b>")', /./, '$div [] (trusted html "<b>a</b>")'],
   ['an event of another type', '$button [$onclick 1] "a"', /./, '$button [$onclick (Pressed [$saved (nothing)])] "a"', 'Pressed'],
