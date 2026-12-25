@@ -84,14 +84,16 @@ export async function openBrowser() {
       const isSeen = (node) => { const box = node.getBoundingClientRect(); return box.width > 0 && box.height > 0 && getComputedStyle(node).visibility !== 'hidden'; };
       const nodes = what.startsWith('css=') ? [...document.querySelectorAll(what.slice(4))]
         : [...document.querySelectorAll('button, a, input, textarea, select, summary, label, [role], [contenteditable], li, option')].filter((node) => [node.getAttribute('aria-label'), node.title, node.placeholder, node.textContent?.trim()].includes(what));
-      const places = nodes.filter(isSeen).map((node) => {
+      const placeOf = (node) => {
         node.scrollIntoViewIfNeeded?.();
         const box = node.getBoundingClientRect();
         const over = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
         return { x: box.x + box.width / 2, y: box.y + box.height / 2, left: box.x, top: box.y, width: box.width, height: box.height, isCovered: !(over && (node.contains(over) || over.contains(node))) };
-      });
-      const free = places.filter(({ isCovered }) => !isCovered);
-      return (free.length > 0 ? free : places).at(what.startsWith('css=') ? 0 : -1) ?? null;
+      };
+      const seen = nodes.filter(isSeen);
+      if (!what.startsWith('css=')) seen.reverse();
+      const node = seen.find((node) => !placeOf(node).isCovered) ?? seen[0];
+      return node ? placeOf(node) : null;
     })()`);
     const until = async (code, what = code, time = 5000) => {
       for (const end = Date.now() + time; Date.now() < end; await pause(30)) if (await run(code)) return;
@@ -125,10 +127,15 @@ export async function openBrowser() {
         await send('Input.setInterceptDrags', { enabled: true });
         await mouse('mouseMoved', start.x, start.y);
         await mouse('mousePressed', start.x, start.y);
+        let hasEntered = false;
         for (let step = 1; step <= steps; step += 1) {
           const [x, y] = [start.x + (end.x - start.x) * step / steps, start.y + (end.y - start.y) * step / steps];
-          if (dragged) await drop('dragOver', x, y);
-          else await mouse('mouseMoved', x, y, { button: 'left', buttons: 1 });
+          if (dragged) {
+            // The browser gives no `dragover` to a page that the drag did not enter.
+            if (!hasEntered) await drop('dragEnter', x, y);
+            hasEntered = true;
+            await drop('dragOver', x, y);
+          } else await mouse('mouseMoved', x, y, { button: 'left', buttons: 1 });
           await pause(15);
         }
         if (dragged) await drop('drop', end.x, end.y);
