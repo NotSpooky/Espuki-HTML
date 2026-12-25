@@ -15,6 +15,7 @@ too, so its parent gives it everything that it shows.
 | `{#await}` | a `Sum` in the state: waiting, ready or failed |
 | `onclick={() => add(1)}` | `$onclick (Event [$added 1])` |
 | `bind:value` | `$value` and `$oninput (with text {...})` |
+| `bind:value` of a `<select>` with objects | `(chosen among items)`, `(with one of items {...})` and `(options for items named by {...})` |
 | `bind:checked`, `bind:group` | `$checked` and `$onchange` |
 | a function in a property, for the parent | `(component) as {PageEvent [$part _]}` |
 | `{@render children()}` and snippets | a parameter with the type of a part |

@@ -123,6 +123,8 @@ core {name field U8String $name} (Html of NameEvent) {
 - The program says the value of a field. If it does not accept what the person typed, the field goes back to the value of
   the program. Nothing changes in the field while the person is still typing.
 - A form never loads another page, and a `$button` only sends its form with `$type "submit"`.
+- The options of a `$select` can stand for values of any type:
+  `$select [$value (size among sizes), $onchange (with one of sizes {FormEvent [$chose _]})] (options for sizes named by {title of _})`.
 - The browser does nothing else with a link that has `$onclick`, or with a key that `on key` names.
 - Give `$key` to the items of a list that can move or go away. Then each one keeps its element, its focus and its scroll.
 

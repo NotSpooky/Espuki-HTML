@@ -453,6 +453,38 @@ core {(Block [$input (Type $read), $result (Type $event)]) $give for Reading $re
 # Sends an event with the text of the field, as `$oninput (with text {TodoEvent [$typed _]})`.
 core {with text (Block [$input U8String, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$text nothing])}.
 
+# A `$select` for values of any type. The page knows each one by its position in the list:
+#
+#   $select [$value (kind among kinds), $onchange (with one of kinds {FormEvent [$chose _]})] (options for kinds named by {title of _})
+core {
+  options for (List of (Type $itemType)) $items named by (Block [$input itemType, $result U8String]) $name
+} (List of (Choice of Never)) {items numbered; map {$option [$value (_ $index)] (name of (_ $item))}}.
+
+# The position of a value in a list, or nothing when the list does not have it.
+core {(Type $itemType) $chosen among (List of itemType) $items} NaturalNumber? {
+  (first of (items numbered) where {(_ $item) equals chosen}) match [$none {nothing}, $some {_ $index}]
+}.
+
+# Sends an event with the value that the person chose.
+core {
+  with one of (List of (Type $itemType)) $items (Block [$input itemType, $result (Type $event)]) $give
+} (Handler of event) {
+  {
+    _ match [
+      $text {
+        (NaturalNumber from _) match [
+          $none {(event?) of nothing},
+          $some {
+            (first of (items without first _)) match [$none {(event?) of nothing}, $some {give of _}]
+          }
+        ]
+      },
+      [$nothing, $checked, $key, $pointer, $value, $files] {nothing}
+    ]
+  } → (Block [$input EventDetail, $result event?]) sends.
+  (Handler of event) [$reads (Reading [$text nothing]), $sends sends]
+}.
+
 # Sends an event with whether the box is checked.
 core {with checked (Block [$input Boolean, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$checked nothing])}.
 

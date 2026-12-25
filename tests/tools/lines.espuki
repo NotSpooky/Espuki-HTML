@@ -82,6 +82,10 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
     (frame of tasks before []) when ((state $draft) equals "frame"),
     (frame of tasks before ["fail"]) when ((state $draft) equals "fail"),
     $button [$id "show", $onclick (showing 1)] "Show",
+    $select [
+      $ariaLabel "First",
+      $onchange (with one of tasks {TaskEvent [$raised (_ $id)]})
+    ] (options for tasks named by {_ $title}),
     (state $dialog) match [$none {no html}, $some {numbered dialog _}]
   ]
 }.

@@ -255,6 +255,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       if (opensLink || REPLACED.has(event.type) || typeof reads === 'object' || (given.files && event.type === 'paste')) event.preventDefault();
       if (hasNothing) return;
       if (PRESSES.has(event.type)) pressed = node;
+      // Firefox only starts a drag that has some data.
+      if (event.type === 'dragstart' && event.dataTransfer?.types.length === 0) event.dataTransfer.setData('text/plain', '');
       if (given.files) tellFiles(node, event.type, given.files);
       else tell({ path: pathOf(node), name: event.type, ...given });
       return;

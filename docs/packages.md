@@ -43,6 +43,8 @@ export default function (element, places, send) {
 - `update` gets each new value, and `remove` runs when the widget leaves the page. Both can be missing.
 - The function can be `async`. The widget gets the newest value once it is ready.
 - The page never changes what is inside the element, and the focus, the scroll and the animations are of the module.
+- A module can also draw nothing and listen to the element around its own, for what the library has no event for, such as
+  the size of a table or the first row in sight. It never changes that element, and it stops listening in `remove`.
 - The element is a block without a height, so give one to it in CSS: `.map espuki-widget { height: 20rem; }`.
 
 A browser does not know the packages of npm, so put the module and its packages in one file, which goes with the other

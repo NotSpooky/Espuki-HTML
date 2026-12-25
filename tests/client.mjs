@@ -147,6 +147,27 @@ const tests = {
     await page.end();
   },
 
+  async 'should give the program the value of the option that a person chooses'() {
+    const page = open();
+    await page.settled();
+    const select = page.named('select');
+    assert.deepEqual(select.childNodes.map((option) => option.textContent), ['Write <b>', 'Read']);
+    select.value = '1';
+    select.dispatch('change');
+    await page.settled();
+    assert.equal(page.named('span').textContent, 'Read');
+    // An option that the list does not have.
+    const { warn } = console;
+    const said = [];
+    console.warn = (problem) => said.push(problem);
+    page.named('select').value = '7';
+    page.named('select').dispatch('change');
+    await page.until(() => said.length === 1, 'the program refuses the option');
+    console.warn = warn;
+    assert.equal(page.named('span').textContent, 'Read');
+    await page.end();
+  },
+
   async 'should mark the element that opened a dialog until the last dialog in its place closes'() {
     const page = open();
     await page.settled();
