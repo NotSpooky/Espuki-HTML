@@ -55,7 +55,10 @@ export async function openBrowser() {
     const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
     const send = (method, params) => call(method, params, sessionId);
     const problems = [];
+    // What the browser drags, when an element has the attribute `draggable`. The mouse gives no events meanwhile.
+    let dragged = null;
     hearing.set(sessionId, ({ method, params }) => {
+      if (method === 'Input.dragIntercepted') dragged = params.data;
       if (method === 'Runtime.exceptionThrown') problems.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
       if (method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(params.type)) problems.push(`${params.type}: ${params.args.map((part) => part.value ?? part.description).join(' ')}`);
       if (method === 'Log.entryAdded' && ['error', 'warning'].includes(params.entry.level)) problems.push(`${params.entry.level}: ${params.entry.text} ${params.entry.url ?? ''}`);
@@ -114,10 +117,20 @@ export async function openBrowser() {
       async hover(what) { const place = typeof what === 'string' ? await where(what) : what; await mouse('mouseMoved', place.x, place.y); await pause(120); },
       async drag(from, to, steps = 12) {
         const [start, end] = [typeof from === 'string' ? await where(from) : from, typeof to === 'string' ? await where(to) : to];
+        const drop = (type, x, y) => send('Input.dispatchDragEvent', { type, x, y, data: dragged });
+        dragged = null;
+        await send('Input.setInterceptDrags', { enabled: true });
         await mouse('mouseMoved', start.x, start.y);
         await mouse('mousePressed', start.x, start.y);
-        for (let step = 1; step <= steps; step += 1) { await mouse('mouseMoved', start.x + (end.x - start.x) * step / steps, start.y + (end.y - start.y) * step / steps, { button: 'left', buttons: 1 }); await pause(15); }
+        for (let step = 1; step <= steps; step += 1) {
+          const [x, y] = [start.x + (end.x - start.x) * step / steps, start.y + (end.y - start.y) * step / steps];
+          if (dragged) await drop('dragOver', x, y);
+          else await mouse('mouseMoved', x, y, { button: 'left', buttons: 1 });
+          await pause(15);
+        }
+        if (dragged) await drop('drop', end.x, end.y);
         await mouse('mouseReleased', end.x, end.y);
+        await send('Input.setInterceptDrags', { enabled: false });
         await pause(150);
       },
       async wheel(x, y, deltaY) { await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY }); await pause(200); },
