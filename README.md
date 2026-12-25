@@ -106,7 +106,9 @@ that only the running program knows has an assertion, which stops the program wh
 ## Events and fields
 
 `$onclick` and the other attributes of events take the value that the program gets. To read something from the event, use
-`with text`, `with checked`, `with key` or `with pointer`. `event on key "Enter"` only answers to that key.
+`with text`, `with checked`, `with key` or `with pointer`. `event on key "Enter"` only answers to that key, without others
+like Shift. A combination has its own name, as `"Shift+Enter"` or `"Control+b"`, and a list answers to several keys:
+`$onkeydown [saved on key "Enter", left on key "Escape"]`.
 
 ```espuki
 Sum [$typed U8String, $accepted Nothing, $left Nothing] → NameEvent.
@@ -128,6 +130,8 @@ core {name field U8String $name} (Html of NameEvent) {
 - The options of a `$select` can stand for values of any type:
   `$select [$value (size among sizes), $onchange (with one of sizes {FormEvent [$chose _]})] (options for sizes named by {title of _})`.
 - The browser does nothing else with a link that has `$onclick`, or with a key that `on key` names.
+- `$autofocus true` gives the focus to an element when it appears. With `$autoselect true` too, the text of the field is
+  selected, so that the person can write another one in its place.
 - Give `$key` to the items of a list that can move or go away. Then each one keeps its element, its focus and its scroll.
 
 ## Dialogs and menus

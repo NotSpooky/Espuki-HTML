@@ -22,6 +22,7 @@ writeFileSync(join(folder, 'menus.css'), `${menu}
 .top-left, .bottom-left { left: 20px; }
 .top-right, .bottom-right { right: 20px; }
 .menu { box-sizing: border-box; width: 300px; height: 200px; }
+.in-line { display: inline; }
 `);
 const { line, stop } = await start(program, folder);
 const browser = await openBrowser();
@@ -63,6 +64,25 @@ const tests = {
     // A press outside of the menu.
     await page.click({ x: 400, y: 500 });
     await isClosed();
+  },
+
+  async 'should select the text of a field that gets the focus, and tell a key from a combination with it'() {
+    await page.click('Rename');
+    await page.until("document.activeElement.localName === 'input'", 'the field gets the focus');
+    await page.type('New');
+    const isSaid = (key) => page.until(`document.querySelector('output').textContent === '${key}'`, `the program gets ${key}`);
+    assert.equal(await page.run("document.querySelector('input').value"), 'New');
+    await page.press('Enter', { shift: true });
+    await isSaid('Shift and Enter');
+    await page.press('Enter');
+    await isSaid('Enter');
+    await page.press('Escape');
+    await page.until("!document.querySelector('dialog')", 'the dialog closes');
+  },
+
+  async 'should let the styles of a site say what a part of a widget is'() {
+    const display = "(() => { const part = document.createElement('espuki-part'); document.body.append(part); const box = getComputedStyle(part).display; part.className = 'in-line'; const line = getComputedStyle(part).display; part.hidden = true; part.className = ''; const none = getComputedStyle(part).display; part.remove(); return [box, line, none]; })()";
+    assert.deepEqual(await page.run(display), ['block', 'inline', 'none']);
   },
 
   async 'should find no problem in the page'() {

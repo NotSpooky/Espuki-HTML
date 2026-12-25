@@ -1,5 +1,5 @@
-# A page with a button in each corner, whose menu opens beside it with the styles of the README. `tests/chromium.mjs` uses
-# it in a real browser. The argument of the program is the folder with `menus.css`.
+# A page with a button in each corner, whose menu opens beside it with the styles of the README, and a dialog with a field that
+# answers to two keys. `tests/chromium.mjs` uses it in a real browser. The argument of the program is the folder with `menus.css`.
 import "../../html.espuki".
 
 import "../../server.espuki".
@@ -7,13 +7,19 @@ import "../../server.espuki".
 # The open menu: the name of its button, and how many menus were in its place before.
 Struct [$button U8String, $turn NaturalNumber] → Menu.
 
-Sum [$opened U8String, $continued Nothing, $closed Nothing] → MenuEvent.
+# The menu, whether the dialog is open, and the last of the two keys.
+Struct [$open Menu?, $hasField Boolean, $key U8String] → Menus.
 
-core {menus page Menu? $open} (Html of MenuEvent) {
+Sum [[$opened, $pressed] U8String, [$continued, $asked, $closed] Nothing] → MenuEvent.
+
+core {menus page Menus $menus} (Html of MenuEvent) {
   $main [] [
     $h1 [] "Menus",
     group of ("top-left top-right bottom-left bottom-right" split by " "; _ map {menu button _}),
-    open match [$none {no html}, $some {open menu _}]
+    (menus $open) match [$none {no html}, $some {open menu _}],
+    $button [$id "ask", $onclick (MenuEvent [$asked nothing])] "Rename",
+    $output [] (menus $key),
+    (field dialog) when (menus $hasField)
   ]
 }.
 
@@ -38,17 +44,36 @@ core {open menu Menu $menu} (Html of MenuEvent) {
   ]
 }.
 
-core {Menu? $open after MenuEvent $event} Menu? {
-  event match [
-    $opened {Menu [$button _, $turn 0]},
-    $continued {
-      open match [$none {nothing}, $some {_ with [$turn ((_ $turn) plus 1)!]}]
-    },
-    $closed {nothing}
+core {field dialog} (Html of MenuEvent) {
+  $dialog [$open true, $onclose (MenuEvent [$closed nothing])] [
+    $button [] "Another one",
+    $input [
+      $ariaLabel "Name",
+      $value "Old name",
+      $autofocus true,
+      $autoselect true,
+      $onkeydown [
+        (MenuEvent [$pressed "Enter"]) on key "Enter",
+        (MenuEvent [$pressed "Shift and Enter"]) on key "Shift+Enter"
+      ]
+    ] []
   ]
 }.
 
-core {no menu} Menu? {nothing}.
+core {Menus $menus after MenuEvent $event} Menus {
+  event match [
+    $opened {menus with [$open (Menu [$button _, $turn 0])]},
+    $continued {
+      (menus $open) match [$none {nothing}, $some {_ with [$turn ((_ $turn) plus 1)!]}] → (Menu?) next.
+      menus with [$open next]
+    },
+    $asked {menus with [$hasField true]},
+    $pressed {menus with [$key _]},
+    $closed {menus with [$open nothing, $hasField false]}
+  ]
+}.
+
+core {no menus} Menus {Menus [$open nothing, $hasField false, $key ""]}.
 
 core {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
 
@@ -58,7 +83,7 @@ shell {main} Nothing {
   given folder; match [
     $failed {throw (_ $message)},
     $succeeded {
-      serve "Menus" at 0 from (no menu) showing {menus page _} answering {(_ $state) after (_ $event)} with styles [url "/menus.css"] with files in _
+      serve "Menus" at 0 from (no menus) showing {menus page _} answering {(_ $state) after (_ $event)} with styles [url "/menus.css"] with files in _
     }
   ]
 }.

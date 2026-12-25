@@ -91,6 +91,8 @@ class Element extends Node {
 
   focus() { globalThis.document.activeElement = this; }
 
+  select() { this.selected = this.value; }
+
   getBoundingClientRect() { return { left: 10, top: 20 }; }
 
   hear(event, isGoingDown) { for (const [name, hear, capture] of this.#heard) if (name === event.type && capture === isGoingDown) hear(event); }
@@ -110,7 +112,9 @@ class Element extends Node {
 export function openDocument() {
   const html = 'http://www.w3.org/1999/xhtml';
   const body = new Element('body', html);
+  globalThis.CSSStyleSheet = class { replaceSync() {} };
   globalThis.document = {
+    adoptedStyleSheets: [],
     documentElement: new Element('html', html),
     title: 'Tasks',
     baseURI: new URL('../files/', import.meta.url).href,

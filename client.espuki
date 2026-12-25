@@ -33,7 +33,7 @@ const PART = 'espuki-part';
 export function openPage(root, send, upload = async () => ({ refused: 'failed' })) {
   const { document } = globalThis;
   // What the page knows about each node: its parent, its children, what it answers to and the values of its fields.
-  const known = new WeakMap([[root, { children: [], listeners: {}, fields: {} }]]);
+  const known = new WeakMap([[root, { children: [], listeners: [], fields: {} }]]);
   const heard = new Set();
   // The fields that the person or the program changed since they last had the values that the program wants.
   const unsettled = new Set();
@@ -45,6 +45,10 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   // attribute `data-opener` meanwhile, so CSS can put the dialog beside it.
   const openers = new Map();
   const open = new AbortController();
+  // Widgets and their parts are boxes, unless a style of the site says something else.
+  const boxes = new CSSStyleSheet();
+  boxes.replaceSync(`:where(${WIDGET}, ${PART}):where(:not([hidden])) { display: block; }`);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, boxes];
   let version = 0;
   let sent = 0;
   let answered = 0;
@@ -65,13 +69,13 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     const { tag, attributes, listeners, children, html } = description;
     const namespace = NAMESPACES[tag] ?? (parent.localName === 'foreignObject' ? HTML : parent.namespaceURI);
     const node = document.createElementNS(namespace, tag);
-    known.set(node, { parent, children: [], listeners: {}, fields: {} });
-    if (tag === WIDGET || tag === PART) node.style.display = 'block';
+    known.set(node, { parent, children: [], listeners: [], fields: {} });
     if (tag === WIDGET) widgets.set(node, {});
     listen(node, listeners);
     for (const [name, value] of Object.entries(attributes)) setAttribute(node, name, value);
     if (html !== undefined) node.innerHTML = html;
     setChildren(node, children.map((child) => ({ added: child })), []);
+    settleField(node);
     return node;
   }
 
@@ -96,13 +100,13 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
 
   function allowDrop(event) {
     for (let node = event.target; node && node !== root; node = node.parentNode) {
-      if (known.get(node)?.listeners?.drop !== undefined) event.preventDefault();
+      if (known.get(node)?.listeners?.some(([name]) => name === 'drop')) event.preventDefault();
     }
   }
 
   function listen(node, listeners) {
     known.get(node).listeners = listeners;
-    for (const name of Object.keys(listeners)) {
+    for (const [name] of listeners) {
       if (!heard.has(name)) root.addEventListener(name, hear, { capture: true, passive: false, signal: open.signal });
       // Without an answer to this one, the browser refuses a drop.
       if (name === 'drop' && !heard.has(name)) root.addEventListener('dragover', allowDrop, open);
@@ -152,14 +156,16 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     return true;
   }
 
+  function settleField(node) {
+    const { fields } = known.get(node);
+    if ('value' in fields && node.value !== fields.value) node.value = fields.value;
+    if ('checked' in fields) node.checked = fields.checked;
+  }
+
   // Gives the fields the values that the program wants, once it has seen everything that the person did.
   function settle() {
     if (composing || answered < sent) return;
-    for (const node of unsettled) {
-      const { fields } = known.get(node);
-      if ('value' in fields && node.value !== fields.value) node.value = fields.value;
-      if ('checked' in fields) node.checked = fields.checked;
-    }
+    for (const node of unsettled) settleField(node);
     settleDialogs();
     unsettled.clear();
     pressed = null;
@@ -189,6 +195,19 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     return path;
   }
 
+  // The name of the keys that are down, as `Shift+Enter`. A character has no `Shift`, because it is what the keys write.
+  function pressedKeys(event) {
+    const others = [['Alt', event.altKey], ['Control', event.ctrlKey], ['Meta', event.metaKey], ['Shift', event.shiftKey && [...event.key].length > 1]];
+    return [...others.flatMap(([name, isDown]) => (isDown ? [name] : [])), event.key].join('+');
+  }
+
+  // Whether an element with some listeners answers to an event. The keys that an input method uses are not for the program.
+  function suits(event, [name, reads]) {
+    if (name !== event.type) return false;
+    if (reads === 'keys') return !event.isComposing;
+    return typeof reads !== 'object' || (!event.isComposing && reads.key === pressedKeys(event));
+  }
+
   // What an element reads from an event: `nothing`, or an object with one member. The files are sent before the event is.
   function detail(event, node, reads) {
     const { target } = event;
@@ -199,6 +218,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       return { pointer: { x: event.clientX - box.left, y: event.clientY - box.top, windowX: event.clientX, windowY: event.clientY, button: event.button } };
     }
     if (reads === 'nothing') return reads;
+    if (typeof reads === 'object') return { pressed: reads.key };
     if (reads === 'files') return { files: [...(event.dataTransfer ?? event.clipboardData ?? target).files ?? []] };
     return { key: { name: event.key, alt: event.altKey, control: event.ctrlKey, meta: event.metaKey, shift: event.shiftKey } };
   }
@@ -247,8 +267,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     if (moving) return;
     if (known.get(event.target)?.fields !== undefined) unsettled.add(event.target);
     for (let node = event.target; node && node !== root; node = event.bubbles ? node.parentNode : null) {
-      const reads = known.get(node)?.listeners?.[event.type];
-      if (reads === undefined || (typeof reads === 'object' && reads.key !== event.key)) continue;
+      const [, reads] = known.get(node)?.listeners.find((listener) => suits(event, listener)) ?? [];
+      if (reads === undefined) continue;
       const opensLink = event.type === 'click' && node.localName === 'a';
       // With these keys, a click on a link opens it in another place.
       if (opensLink && (event.ctrlKey || event.metaKey || event.shiftKey)) return;
@@ -359,8 +379,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       }
       // The program sends a version again when it does not know whether it arrived.
       if (message.version <= version) return;
+      const focused = document.activeElement;
       if (message.children !== undefined) {
-        const focused = document.activeElement;
         moving = true;
         try {
           setChildren(root, message.children, known.get(root).children);
@@ -374,6 +394,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       version = message.version;
       answered = message.answered;
       settle();
+      // The field got the focus from the page or from a dialog that opened.
+      if (document.activeElement !== focused && document.activeElement?.hasAttribute('autoselect')) document.activeElement.select();
       send({ drawn: version });
       if (waiting !== null && answered === sent) tell(waiting);
       settleWidgets();
@@ -382,6 +404,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     // Leaves `root` empty, for another page.
     close() {
       open.abort();
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== boxes);
       root.replaceChildren();
       known.get(root).children = [];
       settleWidgets();

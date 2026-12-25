@@ -18,9 +18,13 @@ import "elements.espuki" only [
 
 import "files.espuki" only [ChosenFile].
 
+import "algorithms" only [{_ starts with _}].
+
 import "json" only [Json].
 
 import "optionals" only [{_ has a value}, {_ or _}, {first value for _ from _}].
+
+import "texts" only [{_ has the text _}].
 
 import "types".
 
@@ -107,8 +111,10 @@ core {events of blocks (List of Type) $blocks} (List of Type) {
   })
 }.
 
-# The type of the events that a handler sends, or nothing for any other type.
-core {event of handler Type $handler} Type? {first of (events of blocks (types of $sends in handler))}.
+# The type of the events that a handler or a list of them sends, or nothing for any other type.
+core {event of handler Type $handler} Type? {
+  first of (events of blocks (types of $sends in ((item type of handler) or handler)))
+}.
 
 # The type of the events of a part, or nothing for any other type.
 core {event of part Type $part} Type? {
@@ -299,15 +305,21 @@ core {U8String $value is a style} Boolean {
 # An answer of an element to an event with a name, as `click`.
 core {Answer of Type $event} Type {Struct [$name U8String, $handler (Handler of event)]}.
 
-# The answer that an attribute as `$onclick` gives, if its value is there. The value is an event or a `Handler`.
+# The answers that an attribute as `$onclick` gives, if its value is there. The value is an event, a `Handler` or a list of
+# them.
 core {answer to U8String $name sending Type $event with (Type $valueType) $value} (List of (Answer of event)) {
   required valueType → required.
   (required equals valueType) match [
     $false {value match [$none {[]}, $some {answer to name sending event with _}]},
     $true {
       (event of handler valueType) match [
-        $some {[(Answer of event) [$name name, $handler value]]},
-        $none {[(Answer of event) [$name name, $handler (event always value)]]}
+        $none {[(Answer of event) [$name name, $handler (event always value)]]},
+        $some {
+          (item type of valueType) match [
+            $none {[(Answer of event) [$name name, $handler value]]},
+            $some {value map {(Answer of event) [$name name, $handler _]}}
+          ]
+        }
       ]
     }
   ]
@@ -408,7 +420,8 @@ core {handlers sending Type $event of (Type $inner) $content} (List of (Handler 
 #
 # Tags and attributes have the names of HTML, with the ones that have a `-` in camelCase: `$ariaLabel`. An attribute
 # takes the type of its rule in `elements.espuki`, or an optional value, which leaves it out when it is missing. An
-# attribute of an event, as `$onclick`, takes the event that the program gets, or a `Handler` (`with text _`).
+# attribute of an event, as `$onclick`, takes the event that the program gets, a `Handler` (`with text _`), or a list of
+# handlers, of which the first one that the event suits answers.
 # `$key` tells an element from its siblings in a list whose items move.
 core {Symbol $tag (Type $given) $attributes (Type $inner) $content} (part for ((rule of element tag) $gives) sending (event of element tag with given around inner)) {
   event of element tag with given around inner → event.
@@ -486,7 +499,7 @@ core {
           }
         ]
       },
-      [$nothing, $checked, $key, $pointer, $value, $files] {nothing}
+      [$nothing, $checked, $key, $pressed, $pointer, $value, $files] {nothing}
     ]
   } → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$text nothing]), $sends sends]
@@ -505,9 +518,23 @@ core {with pointer (Block [$input Pointer, $result (Type $event)]) $give} (Handl
 # an element, with `$ondrop`. The files arrive before the event does (`files.espuki`).
 core {with files (Block [$input (List of ChosenFile), $result (Type $event)]) $give} (Handler of event) {give for (Reading [$files nothing])}.
 
-# Sends an event only for the key with a name, as `$onkeydown ((TodoEvent [$added (nothing)]) on key "Enter")`. The
-# browser does nothing else with that key.
+# The keys that change another one, in the order of their names in a combination.
+core {keys with others} (List of U8String) {["Alt", "Control", "Meta", "Shift"]}.
+
+# Whether a text is the name of a key, or of a combination as `Control+Enter`. A character is what the keys write, so it has
+# no `Shift`: `A` and not `Shift+a`.
+core {U8String $name is of a key} Boolean {
+  (keys with others) keep {(name split by "+") contains _} → others.
+  others map {_ joined with "+"}; separated by "" → start.
+  U8String of (((List of Char) of name) without first (length of ((List of Char) of start))) → key.
+  ((name starts with start) and (not (key equals ""))) and ((key equals "+") or (not (key has the text "+"))) → isWhole.
+  isWhole and (not ((others contains "Shift") and ((length of ((List of Char) of key)) equals 1)))
+}.
+
+# Sends an event only for a key or a combination, as `$onkeydown ((TodoEvent [$added (nothing)]) on key "Enter")`. The
+# browser does nothing else with it. An element can answer to several ones: `[saved on key "Enter", left on key "Escape"]`.
 core {(Type $event) $sent on key U8String $name} (Handler of event) {
+  assert (name is of a key) because "A key has the name that browsers give it, such as `Enter`, after the others of a combination in this order: `Alt+Control+Meta+Shift+Enter`. A character has no `Shift`.".
   {sent} → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$key name]), $sends sends]
 }.
@@ -542,7 +569,7 @@ Sum [
   $checked Nothing,
   # Any key.
   $keys Nothing,
-  # Only that the key has this name. The browser does nothing else with the key.
+  # Only the key or the combination with this name. The browser does nothing else with it.
   $key U8String,
   # Where the pointer is.
   $pointer Nothing,
@@ -565,6 +592,8 @@ core {DetailWith Type $fileType} Type {
     $text U8String,
     $checked Boolean,
     $key Key,
+    # The name of a key or a combination that an element answers to.
+    $pressed U8String,
     $pointer Pointer,
     $value Json,
     $files (List of fileType)

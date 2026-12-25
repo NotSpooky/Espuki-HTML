@@ -89,6 +89,8 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "style" of "html shape formula" are "style",
     attributes "tabindex" of "html shape formula" are "whole",
     attributes "hidden inert autofocus" of "html shape formula" are "flag",
+    # Not of HTML: the page selects the text of the field when it gives it the focus.
+    attributes "autoselect" of "input textarea" are "flag",
     attributes "draggable spellcheck contenteditable" of "html shape formula" are "state",
     attributes "dir" of "html shape formula" are "choice" from ["ltr", "rtl", "auto"],
     attributes "translate" of "html shape formula" are "choice" from ["yes", "no"],

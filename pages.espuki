@@ -61,6 +61,7 @@ core {(DetailWith SentFile) $sent from FilePath $folder} EventDetail? {
     $text {EventDetail [$text _]},
     $checked {EventDetail [$checked _]},
     $key {EventDetail [$key _]},
+    $pressed {EventDetail [$pressed _]},
     $pointer {EventDetail [$pointer _]},
     $value {EventDetail [$value _]},
     $files {
@@ -115,13 +116,11 @@ core {
 
 # --- The answers of a page ---
 
-# A listener of a page and its place among all of them.
-Struct [$place NaturalNumber, $reads Reading] → FoundListener.
-
-# The listener for an event of an element, which is at a path in some nodes. `before` counts the listeners before them.
+# The place among all the listeners of a page of the first one that an event of an element suits. The element is at a path in
+# some nodes, and `before` counts the listeners before them.
 core {
-  listener for U8String $name at (List of NaturalNumber) $path in (List of Node) $nodes after NaturalNumber $before
-} FoundListener? {
+  listener for U8String $name with EventDetail $detail at (List of NaturalNumber) $path in (List of Node) $nodes after NaturalNumber $before
+} NaturalNumber? {
   (first of path) or 0 → place.
   (((length of path) greater than 0) and (place less than (length of nodes))) match [
     $false {nothing},
@@ -137,13 +136,13 @@ core {
           element $listeners → listeners.
           ((length of path) equals 1) match [
             $false {
-              listener for name at (path without first 1) in (element $children) after (earlier plus (length of listeners))!
+              listener for name with detail at (path without first 1) in (element $children) after (earlier plus (length of listeners))!
             },
             $true {
-              first of (listeners numbered) where {((_ $item) $event) equals name}; match [
-                $none {nothing},
-                $some {FoundListener [$place (earlier plus (_ $index))!, $reads ((_ $item) $reads)]}
-              ]
+              first of (listeners numbered) where {
+                (_ $item) → listener.
+                ((listener $event) equals name) and (detail suits (listener $reads))
+              }; match [$none {nothing}, $some {(earlier plus (_ $index))!}]
             }
           ]
         }
@@ -161,23 +160,16 @@ core {EventDetail $detail suits Reading $reads} Boolean {
     $pointer {reads equals (Reading [$pointer nothing])},
     $value {reads equals (Reading [$value nothing])},
     $files {reads equals (Reading [$files nothing])},
-    $key {
-      (reads equals (Reading [$keys nothing])) or (reads equals (Reading [$key (_ $name)]))
-    }
+    $key {reads equals (Reading [$keys nothing])},
+    $pressed {reads equals (Reading [$key _])}
   ]
 }.
 
 # The event of the program that an event of the browser stands for, if the page answers to it.
 core {answer of (Html of (Type $event)) $html to BrowserEvent $happened} event? {
-  listener for (happened $name) at (happened $path) in (html $nodes) after 0; match [
+  listener for (happened $name) with (happened $detail) at (happened $path) in (html $nodes) after 0; match [
     $none {nothing},
-    $some {
-      _ → listener.
-      ((happened $detail) suits (listener $reads)) match [
-        $true {(((html $handlers) at (listener $place)) $sends) of (happened $detail)},
-        $false {nothing}
-      ]
-    }
+    $some {(((html $handlers) at _) $sends) of (happened $detail)}
   ]
 }.
 
@@ -213,7 +205,8 @@ core {Reading $reads as json} JsonText {
   ]
 }.
 
-core {(List of Listener) $listeners as json} JsonText {object with (listeners map {member (_ $event) as ((_ $reads) as json)})}.
+# The name of each event with what the element reads from it.
+core {(List of Listener) $listeners as json} JsonText {json of (listeners map {json of [json of (_ $event), (_ $reads) as json]})}.
 
 # A node: a text, or an object for an element.
 core {Node $node as json} JsonText {

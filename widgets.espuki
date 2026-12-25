@@ -54,7 +54,7 @@ core {
       $value {
         (value of sent in _) match [$failed {(event?) of nothing}, $succeeded {give of _}]
       },
-      [$nothing, $text, $checked, $key, $pointer, $files] {nothing}
+      [$nothing, $text, $checked, $key, $pressed, $pointer, $files] {nothing}
     ]
   } → (Block [$input EventDetail, $result event?]) sends.
   Reading [$value nothing] → reads.

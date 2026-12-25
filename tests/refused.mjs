@@ -41,6 +41,8 @@ const mistakes = [
   ['an element of HTML in a formula', '$math [] [$mrow [] [$span [] "x"]]', /does not take this content/, '$math [] [$mrow [] [$mtext [] "x"]]'],
   ['a term outside of a list of terms', '$ul [] [$dt [] "a"]', /does not take this content/, '$dl [] [$dt [] "a", $dd [] "b"]'],
   ['a text as HTML', '$div [] (HtmlText of "<b>a</b>")', /./, '$div [] (trusted html "<b>a</b>")'],
+  ['a key with another name in a combination', '$button [$onkeydown ((Pressed [$saved (nothing)]) on key "Ctrl+Enter")] "a"', /name that browsers give/, '$button [$onkeydown ((Pressed [$saved (nothing)]) on key "Control+Enter")] "a"', 'Pressed'],
+  ['a character with Shift', '$button [$onkeydown [(Pressed [$saved (nothing)]) on key "Shift+a"]] "a"', /name that browsers give/, '$button [$onkeydown [(Pressed [$saved (nothing)]) on key "A", (Pressed [$saved (nothing)]) on key "Alt+Shift+Enter"]] "a"', 'Pressed'],
   ['an event of another type', '$button [$onclick 1] "a"', /./, '$button [$onclick (Pressed [$saved (nothing)])] "a"', 'Pressed'],
   ['a component with other events', '$div [] [other]', /./, '$div [] [(other) as {Pressed [$chosen _]}]', 'Pressed'],
   ['a class that is not a text', '$div [$class ["a", 2]] "a"', /./, '$div [$class ["a", "b" when (true)]] "a"'],

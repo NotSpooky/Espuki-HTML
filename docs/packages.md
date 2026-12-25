@@ -85,6 +85,7 @@ export default function (element, wanted, send, place) {
 }
 ```
 
+- A part is a block, as the widget is. For one in a line of text, use CSS: `.map espuki-part { display: inline; }`.
 - The program goes on changing the parts and answering to their events, also the ones of other widgets inside them.
 - `place` gives `false` when there is no part with that name. It can move a part again at any time, and a part that has not
   been placed is not in the page.
