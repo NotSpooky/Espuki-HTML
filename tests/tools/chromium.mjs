@@ -77,18 +77,21 @@ export async function openBrowser() {
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
       return result.value;
     };
-    // The middle of what a person would press: an element with this name, label or text, or a CSS selector after `css=`.
+    // The middle of what a person would press: an element with this name, label or text, or a CSS selector after `css=`. One
+    // that something else covers is only for when there is no other.
     const find = (what) => run(`(() => {
       const what = ${JSON.stringify(what)};
       const isSeen = (node) => { const box = node.getBoundingClientRect(); return box.width > 0 && box.height > 0 && getComputedStyle(node).visibility !== 'hidden'; };
       const nodes = what.startsWith('css=') ? [...document.querySelectorAll(what.slice(4))]
         : [...document.querySelectorAll('button, a, input, textarea, select, summary, label, [role], [contenteditable], li, option')].filter((node) => [node.getAttribute('aria-label'), node.title, node.placeholder, node.textContent?.trim()].includes(what));
-      const node = nodes.filter(isSeen).at(what.startsWith('css=') ? 0 : -1);
-      if (!node) return null;
-      node.scrollIntoViewIfNeeded?.();
-      const box = node.getBoundingClientRect();
-      const over = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2, left: box.x, top: box.y, width: box.width, height: box.height, isCovered: !(over && (node.contains(over) || over.contains(node))) };
+      const places = nodes.filter(isSeen).map((node) => {
+        node.scrollIntoViewIfNeeded?.();
+        const box = node.getBoundingClientRect();
+        const over = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2, left: box.x, top: box.y, width: box.width, height: box.height, isCovered: !(over && (node.contains(over) || over.contains(node))) };
+      });
+      const free = places.filter(({ isCovered }) => !isCovered);
+      return (free.length > 0 ? free : places).at(what.startsWith('css=') ? 0 : -1) ?? null;
     })()`);
     const until = async (code, what = code, time = 5000) => {
       for (const end = Date.now() + time; Date.now() < end; await pause(30)) if (await run(code)) return;
