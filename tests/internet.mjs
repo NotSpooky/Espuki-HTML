@@ -224,7 +224,7 @@ const tests = {
     assert.equal(readFileSync(join(arrived, names.find((name) => name.endsWith('-1000'))), 'utf8'), 'a'.repeat(1000));
 
     const place = tab.all('div').find((node) => node.getAttribute('class') === 'place');
-    assert.equal(place.dispatch('dragover').defaultPrevented, true);
+    for (const drag of ['dragenter', 'dragover']) assert.equal(place.dispatch(drag).defaultPrevented, true);
     assert.equal(place.dispatch('drop', { dataTransfer: { files: [file('c.txt', 5)] } }).defaultPrevented, true);
     await tab.until(() => files(tab)[0] === 'c.txt text/plain 5', 'the file on the element');
     assert.equal(place.dispatch('drop', { dataTransfer: { files: [] } }).defaultPrevented, true);

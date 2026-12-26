@@ -13,6 +13,9 @@ const REPEATED = new Set(['pointermove', 'scroll', 'timeupdate', 'wheel']);
 // The events whose usual effect in the browser goes away when the program answers to them.
 const REPLACED = new Set(['contextmenu', 'dragover', 'drop', 'submit']);
 
+// The events of something that a person drags over an element: when it gets there, and while it stays.
+const DRAGS = ['dragenter', 'dragover'];
+
 // The events with which a person uses a control, so a dialog that opens then belongs to it.
 const PRESSES = new Set(['click', 'contextmenu', 'dblclick', 'keydown']);
 
@@ -106,8 +109,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     known.get(node).listeners = listeners;
     for (const [name] of listeners) {
       if (!heard.has(name)) root.addEventListener(name, hear, { capture: true, passive: false, signal: open.signal });
-      // Without an answer to this one, the browser refuses a drop.
-      if (name === 'drop' && !heard.has(name)) root.addEventListener('dragover', allowDrop, open);
+      // The browser refuses a drop on an element that did not answer to the last one of these.
+      if (name === 'drop' && !heard.has(name)) for (const drag of DRAGS) root.addEventListener(drag, allowDrop, open);
       heard.add(name);
     }
   }
