@@ -151,6 +151,9 @@ core {request in (byte list) $arrived} HttpReading {
   ]
 }.
 
+# A request for the code that does not need its cookies. When that code fails, the report of the failure shows the request.
+core {HttpRequest $request without cookies} HttpRequest {request with [$headers ((request $headers) without "cookie")]}.
+
 # The value of a cookie of a request.
 core {cookie U8String $name of HttpRequest $request} U8String? {
   ((request $headers) at "cookie") match [

@@ -1,0 +1,17 @@
+# A site whose code fails for an address with more than two parts, which `tests/failures.mjs` uses.
+import "../../addresses.espuki" only [Address].
+
+import "../../html.espuki".
+
+import "../../server.espuki".
+
+core {visit of Address $address} (Address?) {
+  assert ((length of (address $parts)) at most 2) because "The address has more than two parts.".
+  address
+}.
+
+core {page of Address $address} (Html of Address) {$main [] [$p [] ((address $parts) separated by "/")]}.
+
+shell {main} Nothing {
+  serve "Failing" at 0 from (Address [$parts [], $query []]) showing {page of _} answering {_ $event} visiting {visit of _}
+}.

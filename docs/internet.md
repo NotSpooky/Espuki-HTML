@@ -112,11 +112,11 @@ not give certificates of ML-DSA yet.
 
 ## Who the visitor is
 
-Each browser gets a cookie with a secret, which only goes through HTTPS and which no script can read. The program never
-sees it. It gets `$visitor` in the page of each turn: a text that is always the same for one browser, made from the secret
-with SHA-256. To let a person enter, check their password and save the `$visitor` with their account in the database. When
-a page opens, look for its `$visitor` there. Somebody who reads the database cannot enter with that text. To leave,
-delete it.
+Each browser gets a cookie with a secret, which only goes through HTTPS and which no script can read. The code of your
+program never sees it, and neither do the reports of its failures. It gets `$visitor` in the page of each turn: a text
+that is always the same for one browser, made from the secret with SHA-256. To let a person enter, check their password
+and save the `$visitor` with their account in the database. When a page opens, look for its `$visitor` there. Somebody
+who reads the database cannot enter with that text. To leave, delete it.
 
 `visiting` gives the first event of a page, so the state can have the account from the start.
 

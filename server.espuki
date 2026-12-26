@@ -37,6 +37,7 @@ import "requests.espuki" only [
   {bytes of _},
   {refusal _ because _},
   {request in _},
+  {_ without cookies},
   {start of answer _ with _}
 ].
 
@@ -427,8 +428,12 @@ shell {
                 $failed {throw (message of _)},
                 $succeeded {
                   _ → secret.
-                  (route of request in site with secret visiting visit) match [
+                  visitor of request in site or secret → visitor.
+                  (route of (request without cookies) in site for visitor visiting visit) match [
                     $answer {send (bytes of _) to browser connection},
+                    $document {
+                      send (bytes of (document of site for visitor with secret)) to browser connection
+                    },
                     $file {send file (_ $path) as (_ $type) to connection},
                     $changes {
                       answer connection for the changes of (_ $session) of (_ $visitor) from version (_ $version) at (_ $address) telling news keeping it grace milliseconds showing show
@@ -508,6 +513,8 @@ shell {
         $failed {throw (message of _)},
         $succeeded {
           _ → key.
+          # The reports of failures show the site, which has the key.
+          hide key in error messages.
           listen at "127.0.0.1" port sitePort; match [
             $failed {throw (message of _)},
             $succeeded {

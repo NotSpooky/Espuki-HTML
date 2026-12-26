@@ -84,14 +84,16 @@ core {greeting of Site $site} TerminalText {
   TerminalText of (words separated by "")
 }.
 
-# The person who uses a browser: a text that the program can keep, and the cookie that proves it, when the browser does
-# not have one. Nobody can get the cookie from the text.
-Struct [$name U8String, $cookie U8String?] → Visitor.
+# The person who uses a browser, without the secrets of the cookies that prove it: a name that the program can keep,
+# whether the browser needs a cookie, and whether the person can use the site. Nobody can get the cookie from the name.
+Struct [$name U8String, $isNew Boolean, $canEnter Boolean] → Visitor.
 
 # What a request asks for. The pages have a name made of the one of the page and the visitor, so a page is only
 # for its visitor.
 Sum [
   $answer HttpAnswer,
+  # The page before its first version.
+  $document Nothing,
   # The changes of a page from now on: of one that the browser had, with the version that it shows, or of a new one, which
   # starts at an address.
   $changes (Struct [$session U8String, $version NaturalNumber, $address Address, $visitor U8String]),
@@ -126,22 +128,18 @@ core {
   ] separated by ""
 }.
 
-# The visitor who sends a request, who gets a new cookie from a secret when there is none.
+# The visitor who sends a request. The browser of a new one gets a cookie with the secret.
 core {visitor of HttpRequest $request in Site $site or U8String $secret} Visitor {
   cookie (cookie name "visitor" of site) of request → known.
-  known or secret → proof.
   Visitor [
-    $name (hexadecimal text of (sha256 of (utf8 bytes of proof))),
-    # 400 days, which is the most that browsers take.
-    $cookie (known match [
-      $some {nothing},
-      $none {cookie "visitor" with secret for site lasting "; Max-Age=34560000"}
-    ])
+    $name (hexadecimal text of (sha256 of (utf8 bytes of (known or secret)))),
+    $isNew (not (known has a value)),
+    $canEnter (request can enter site)
   ]
 }.
 
-# The page before its first version, which `client.js` fills.
-core {document of Site $site for Visitor $visitor} HttpAnswer {
+# The page before its first version, which `client.js` fills, with a cookie from the secret for a new visitor.
+core {document of Site $site for Visitor $visitor with U8String $secret} HttpAnswer {
   (site $uploads) match [$none {nothing}, $some {(_ $limit)}] → (NaturalNumber?) limit.
   page (site $title) in (site $language) showing ($div [$id "espuki-page", $dataUploads limit] []) with styles (site $styles) with scripts [url "/client.js"] → document.
   answer "200 OK" with (U8String of document) as "text/html" and headers ([
@@ -162,7 +160,11 @@ core {document of Site $site for Visitor $visitor} HttpAnswer {
       "frame-ancestors 'none'"
     ] separated by "; ",
     "referrer-policy: no-referrer"
-  ] followed by ((visitor $cookie) match [$none {[]}, $some {[_]}]))
+  ] followed by ((visitor $isNew) match [
+    # 400 days, which is the most that browsers take.
+    $true {[cookie "visitor" with secret for site lasting "; Max-Age=34560000"]},
+    $false {[]}
+  ]))
 }.
 
 # The type of a file for the end of its name.
@@ -210,13 +212,13 @@ core {file type of U8String $path} U8String? {
 
 # What there is at a path that is not one of the server: a file of the folder, or the page when it has something there.
 core {
-  place of HttpRequest $request in Site $site for Visitor $visitor visiting (Block [$input Address, $result (Type $event)?]) $visit
+  place of HttpRequest $request in Site $site visiting (Block [$input Address, $result (Type $event)?]) $visit
 } Route {
   request $path → path.
   (file type of path) match [
     $none {
       (address in ([path, request $query] separated by "?")) match [$none {nothing}, $some {visit of _}] → (event?) shown.
-      (shown has a value) match [$true {Route [$answer (document of site for visitor)]}, $false {nothing here}]
+      (shown has a value) match [$true {Route [$document nothing]}, $false {nothing here}]
     },
     $some {
       _ → type.
@@ -306,11 +308,11 @@ core {HttpRequest $request can enter Site $site} Boolean {
 core {refused U8String $reason} Route {Route [$answer (refusal "403 Forbidden" because reason)]}.
 
 # What a request asks for. In a site for one person, a browser gets the key as a cookie from the address with the key, and
-# then the address without it, so the key does not stay in the history. `secret` is for a new visitor.
+# then the address without it, so the key does not stay in the history. `visit` is code of the program that uses the
+# library, and the report of a failure there shows what this function received, so the request has no cookies here.
 core {
-  route of HttpRequest $request in Site $site with U8String $secret visiting (Block [$input Address, $result (Type $event)?]) $visit
+  route of HttpRequest $request in Site $site for Visitor $visitor visiting (Block [$input Address, $result (Type $event)?]) $visit
 } Route {
-  visitor of request in site or secret → visitor.
   ((site $published) has a value) or (not (((request $path) equals "/") and ((request $query) equals ("key=" joined with (site $key))))) → inside.
   inside match [
     $false {
@@ -319,7 +321,7 @@ core {
       ]
     },
     $true {
-      (request can enter site) match [
+      (visitor $canEnter) match [
         $false {refused "Open the address that the program printed, which has its key."},
         $true {
           (request is sent by site) match [
@@ -335,14 +337,14 @@ core {
                     },
                     $false {
                       ((request $path) equals "/") match [
-                        $true {Route [$answer (document of site for visitor)]},
-                        $false {place of request in site for visitor visiting visit}
+                        $true {Route [$document nothing]},
+                        $false {place of request in site visiting visit}
                       ]
                     }
                   ]
                 },
                 $false {
-                  ((visitor $cookie) has a value) match [
+                  (visitor $isNew) match [
                     $true {refused "This site needs its cookie."},
                     $false {
                       ((request $method) equals "GET") match [

@@ -35,6 +35,7 @@ start client with_program client lines
 start versions with_program versions versions
 start server with_program server site
 start long with_program long site
+start failures with_program failures failing
 start internet with_program internet internet
 if [ -n "$CHROMIUM" ]; then
   start chromium with_program chromium menus
@@ -44,7 +45,7 @@ fi
 wait
 
 failed=0
-for name in files embed docs refused proofs writing client versions server long internet chromium; do
+for name in files embed docs refused proofs writing client versions server long failures internet chromium; do
   cat "$results/$name.output"
   if [ "$(cat "$results/$name.status")" != 0 ]; then
     echo "The check $name failed."
