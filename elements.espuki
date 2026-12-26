@@ -3,6 +3,7 @@
 # An element and an attribute have the names that HTML gives them. A name with a `-` is in camelCase in the code:
 # `$ariaLabel` is `aria-label` and `$strokeWidth` is `stroke-width`.
 import "optionals" only [{_ has a value}, {_ or _}].
+import "texts" only [{lowercase of _}].
 
 # What an element is: the place where it can be, the place that it is for other elements ("nothing" when it takes
 # none), and whether it can have a text.
@@ -249,12 +250,9 @@ core {event names} (List of U8String) {
 core {hyphenated U8String $name} U8String {
   ((List of Char) of name) map {
     _ → character.
-    U8String of ((List of Char) of [character]) → letter.
     (character at least "A") and (character at most "Z"); match [
-      $true {
-        "-" joined with (U8String of ((List of Char) of [(Char of ((NaturalNumber of character) plus 32)!)!]))
-      },
-      $false {letter}
+      $true {"-" joined with (lowercase of character)},
+      $false {U8String of character}
     ]
   }; separated by ""
 }.

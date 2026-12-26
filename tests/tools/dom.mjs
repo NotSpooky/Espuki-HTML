@@ -141,6 +141,25 @@ export function seen(node) {
   return `<${[node.localName, ...attributes].join(' ')}>${node.childNodes.map(seen).join('')}</${node.localName}>`;
 }
 
+// Waits until a check gives true, or says after some seconds what did not happen and what the page shows then.
+export async function until(root, isTrue, what) {
+  for (let turn = 0; turn < 800; turn += 1) {
+    if (isTrue()) return;
+    await new Promise((resolve) => { setTimeout(resolve, 5); });
+  }
+  assert.fail(`This did not happen: ${what}. The page: ${seen(root)}`);
+}
+
+// All the nodes inside another one, and itself, for which a check gives true.
+export function findAll(node, check) {
+  return [...check(node) ? [node] : [], ...[...node.childNodes].flatMap((child) => findAll(child, check))];
+}
+
+// The elements with a name, such as `button`, inside a node.
+export function all(root, name) {
+  return findAll(root, (node) => node.localName === name);
+}
+
 // The first node inside another one, or itself, for which a check gives true.
 export function find(node, check) {
   if (check(node)) return node;

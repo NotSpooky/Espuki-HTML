@@ -8,7 +8,7 @@ import { createInterface } from 'node:readline';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { connect } from '../../client.js';
-import { find, openDocument, seen } from './dom.mjs';
+import { all, openDocument, until } from './dom.mjs';
 
 // Runs a program in the folder of the library, and gives it with the first line that it prints.
 export async function start(program, ...given) {
@@ -151,24 +151,13 @@ export function openBrowser(origin, secure = {}) {
     const root = openDocument();
     for (const [name, value] of Object.entries(attributes)) root.setAttribute(name, value);
     connect(root);
-    const all = (name) => {
-      const found = [];
-      find(root, (node) => { if (node.localName === name) found.push(node); return false; });
-      return found;
-    };
     return {
       root,
-      all,
-      press(text) { return all('button').concat(all('a')).find((node) => node.textContent === text).dispatch('click'); },
+      all: (name) => all(root, name),
+      press(text) { return all(root, 'button').concat(all(root, 'a')).find((node) => node.textContent === text).dispatch('click'); },
       back() { entries.pop(); globalThis.location.href = entries.at(-1); goBack(); },
       type(field, text) { field.value = text; field.dispatch('input'); },
-      async until(isTrue, what) {
-        for (let turn = 0; turn < 800; turn += 1) {
-          if (isTrue()) return;
-          await new Promise((resolve) => { setTimeout(resolve, 5); });
-        }
-        assert.fail(`This did not happen: ${what}. The page: ${seen(root)}`);
-      },
+      until: (isTrue, what) => until(root, isTrue, what),
     };
   }
 

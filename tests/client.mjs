@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { openPage } from '../client.js';
-import { find, openDocument, seen } from './tools/dom.mjs';
+import { all, find, findAll, openDocument, until as waitUntil } from './tools/dom.mjs';
 
 const program = process.argv[2];
 assert(program, 'Write the path of the program.');
@@ -31,18 +31,8 @@ function open() {
     if (held) arrived.push(JSON.parse(line));
     else receive(JSON.parse(line));
   });
-  const until = async (isTrue, what) => {
-    for (let turn = 0; turn < 500; turn += 1) {
-      if (isTrue()) return;
-      await new Promise((resolve) => { setTimeout(resolve, 5); });
-    }
-    assert.fail(`This did not happen: ${what}. The page: ${seen(root)}`);
-  };
-  const named = (name, place = 0) => {
-    const found = [];
-    find(root, (node) => { if (node.localName === name) found.push(node); return false; });
-    return found[place];
-  };
+  const until = (isTrue, what) => waitUntil(root, isTrue, what);
+  const named = (name, place = 0) => all(root, name)[place];
   return {
     root,
     given,
@@ -174,7 +164,7 @@ const tests = {
     const page = open();
     await page.settled();
     const withId = (id) => find(page.root, (node) => node.attributes?.get('id') === id);
-    const marked = () => { const found = []; find(page.root, (node) => { if (node.attributes?.has('data-opener')) found.push(node); return false; }); return found; };
+    const marked = () => findAll(page.root, (node) => node.attributes?.has('data-opener'));
     const show = withId('show');
     show.dispatch('click');
     await page.settled();
@@ -224,8 +214,7 @@ const tests = {
     const page = open();
     await page.settled();
     for (let turn = 0; turn < 300; turn += 1) {
-      const buttons = [];
-      find(page.root, (node) => { if (node.localName === 'button') buttons.push(node); return false; });
+      const buttons = all(page.root, 'button');
       const choice = random(10);
       if (choice < 4) {
         page.type(['a', 'b c', '<i>', 'á', ''][random(5)]);
@@ -241,9 +230,7 @@ const tests = {
     await page.settled();
     const drawn = page.given.filter(({ drawn: version }) => version).at(-1).drawn;
     assert(drawn > 20);
-    const titles = [];
-    find(page.root, (node) => { if (node.localName === 'span') titles.push(node.textContent); return false; });
-    assert.equal(page.named('h1').textContent, `Tasks: ${titles.length}`, `seed ${seed}`);
+    assert.equal(page.named('h1').textContent, `Tasks: ${all(page.root, 'span').length}`, `seed ${seed}`);
     await page.end();
   },
 
@@ -284,7 +271,7 @@ const tests = {
 
     const [read] = page.named('article').childNodes;
     const card = read.childNodes[0];
-    find(card, (node) => { if (node.localName === 'button') node.dispatch('click'); return false; });
+    all(card, 'button')[0].dispatch('click');
     await page.until(() => boxes()[0][1] === 'Card Read done', 'the program answers to an event inside a part');
     assert.equal(page.named('article').childNodes[0].childNodes[0], card);
     await page.until(() => calls.length === 2, 'the widget of the changed part draws');
@@ -310,7 +297,7 @@ const tests = {
     await page.until(() => page.named('espuki-widget')?.hasAttribute('data-failed'), 'the module fails');
     console.error = error;
     assert.equal(page.named('espuki-widget').textContent, 'Card Write <b> doneCard Read');
-    find(page.named('espuki-widget').childNodes[1], (node) => { if (node.localName === 'button') node.dispatch('click'); return false; });
+    all(page.named('espuki-widget').childNodes[1], 'button')[0].dispatch('click');
     await page.until(() => page.named('espuki-widget').textContent === 'Card Write <b> doneCard Read done', 'the program answers');
     await page.end();
   },

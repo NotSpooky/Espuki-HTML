@@ -33,6 +33,17 @@ async function openTab(browser) {
   await tab.until(() => presses(tab) === '0', 'the first page');
   return tab;
 }
+// A page whose button the person pressed once. `session` gives the name of the page in its last message to the server.
+async function openPressed() {
+  const browser = openBrowser(origin, secure);
+  const tab = await openTab(browser);
+  let session = '';
+  const { send } = browser.network;
+  browser.network.send = (path, options) => { session = path.split('/')[2]; return send(path, options); };
+  tab.press('0');
+  await tab.until(() => presses(tab) === '1', 'the press');
+  return { browser, tab, session: () => session };
+}
 const waits = () => !globalThis.document.documentElement.hasAttribute('data-disconnected');
 
 const tests = {
@@ -85,10 +96,7 @@ const tests = {
   },
 
   async 'should open a new page when the person writes more than a request can have'() {
-    const browser = openBrowser(origin, secure);
-    const tab = await openTab(browser);
-    tab.press('0');
-    await tab.until(() => presses(tab) === '1', 'the press');
+    const { browser, tab } = await openPressed();
     const { error } = console;
     const problems = [];
     console.error = (problem) => problems.push(problem);
@@ -103,34 +111,22 @@ const tests = {
   },
 
   async 'should not let another browser use a page, even with its name'() {
-    const browser = openBrowser(origin, secure);
-    const tab = await openTab(browser);
-    let session = '';
-    const { send } = browser.network;
-    browser.network.send = (path, options) => { session = path.split('/')[2]; return send(path, options); };
-    tab.press('0');
-    await tab.until(() => presses(tab) === '1', 'the press');
+    const { browser, tab, session } = await openPressed();
     const thief = openBrowser(origin, secure);
     await thief.ask('/');
     const press = JSON.stringify({ event: { number: 9, version: 2, path: [0, 1], name: 'click', detail: 'nothing' } });
-    assert.equal((await thief.ask(`/events/${session}`, { method: 'POST', body: press, headers: { origin } })).status, 204);
-    assert.equal((await thief.ask(`/files/${session}`, { method: 'POST', body: 'a', headers: { origin } })).status, 413);
+    assert.equal((await thief.ask(`/events/${session()}`, { method: 'POST', body: press, headers: { origin } })).status, 204);
+    assert.equal((await thief.ask(`/files/${session()}`, { method: 'POST', body: 'a', headers: { origin } })).status, 413);
     await pause(50);
     assert.equal(presses(tab), '1');
     browser.close();
   },
 
   async 'should refuse messages that somebody made to do harm, and go on'() {
-    const browser = openBrowser(origin, secure);
-    const tab = await openTab(browser);
-    let session = '';
-    const { send } = browser.network;
-    browser.network.send = (path, options) => { session = path.split('/')[2]; return send(path, options); };
-    tab.press('0');
-    await tab.until(() => presses(tab) === '1', 'the press');
+    const { browser, tab, session } = await openPressed();
     const event = { number: 2, version: 2, path: [0, 1], name: 'click', detail: 'nothing' };
     const huge = '18446744073709551615';
-    const answers = async (bodies) => Promise.all(bodies.map(async (body) => (await browser.ask(`/events/${session}`, { method: 'POST', body, headers: { origin } })).status));
+    const answers = async (bodies) => Promise.all(bodies.map(async (body) => (await browser.ask(`/events/${session()}`, { method: 'POST', body, headers: { origin } })).status));
     const wrong = [
       '', '{', '[]', 'null', '"drawn"', '{"drawn":-1}', '{"drawn":1.5}', `{"drawn":${huge}0}`, '{"drawn":1,"visited":"/"}', '{"visited":"/%ff"}',
       `${'['.repeat(100_000)}${']'.repeat(100_000)}`, '{"event":null}', '\u0000',
@@ -151,10 +147,7 @@ const tests = {
   },
 
   async 'should go on with the same page after the connection ends'() {
-    const browser = openBrowser(origin, secure);
-    const tab = await openTab(browser);
-    tab.press('0');
-    await tab.until(() => presses(tab) === '1', 'the press');
+    const { browser, tab } = await openPressed();
     const button = tab.all('button')[0];
     browser.streams[0].cut();
     assert(!waits());
@@ -198,10 +191,7 @@ const tests = {
   },
 
   async 'should open a new page when the program started again or forgot the page'() {
-    const browser = openBrowser(origin, secure);
-    const tab = await openTab(browser);
-    tab.press('0');
-    await tab.until(() => presses(tab) === '1', 'the press');
+    const { browser, tab } = await openPressed();
     running.stop();
     await tab.until(() => !waits(), 'the page without a program');
     running = await open();
@@ -263,17 +253,11 @@ const tests = {
   },
 
   async 'should not take the path of another file as an uploaded one'() {
-    const browser = openBrowser(origin, secure);
-    const tab = await openTab(browser);
-    let session = '';
-    const { send } = browser.network;
-    browser.network.send = (path, options) => { session = path.split('/')[2]; return send(path, options); };
-    tab.press('0');
-    await tab.until(() => presses(tab) === '1', 'the press');
+    const { browser, tab, session } = await openPressed();
     const ids = ['../../etc/passwd', '/etc/passwd', `${'a'.repeat(32)}-1/../x`, `${'a'.repeat(32)}-01`];
     for (const [place, id] of ids.entries()) {
       const body = JSON.stringify({ event: { number: place + 2, version: 2, path: [0, 2], name: 'change', detail: { files: [{ arrived: { name: 'a', type: 'b', id } }] } } });
-      assert.equal((await send(`/events/${session}`, { method: 'POST', body, headers: { origin } })).status, 400);
+      assert.equal((await browser.network.send(`/events/${session()}`, { method: 'POST', body, headers: { origin } })).status, 400);
     }
     await pause(100);
     assert.deepEqual(files(tab), []);
