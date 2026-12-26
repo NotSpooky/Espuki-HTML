@@ -1,8 +1,13 @@
 # Pages in a desktop window
 
 An app made with [espuki-tauri](../../espuki-tauri/README.md) can show the same components in its window. The program of
-the app keeps the page, and the messages go through the window. Copy the files of this library to the folder `backend`
-of the app, next to `tauri.espuki`, and `client.js` to the folder `ui`.
+the app keeps the page, and the messages go through the window. List both libraries in the folder of the app, and copy
+`client.js` of the same commit to its folder `ui`:
+
+```sh
+espuki library add . html <address or path of espuki-html> <commit>
+espuki library add . tauri <address or path of espuki-tauri> <commit>
+```
 
 `ui/index.html` has an empty element, `<div id="page"></div>`, and this is `ui/main.js`:
 
@@ -22,14 +27,14 @@ await invoke('open');
 `backend/main.espuki` starts a new page each time that the window opens or loads its page again:
 
 ```espuki
-import "html.espuki".
+import "html:html.espuki".
 import "json" only [{json null}].
-import "pages.espuki" only [
+import "html:pages.espuki" only [
   BrowserMessage, {News of _}, {browser message in _}, {browser news for _ with _}, {empty screen for _}, {last news for _},
   {page hearing _ for visitor _},
   {keep page _ of _ seen until _ hearing _ showing _ visiting _ changing _ telling _}
 ].
-import "tauri.espuki".
+import "tauri:tauri.espuki".
 
 Sum [$added Integer] → CounterEvent.
 

@@ -33,6 +33,15 @@ Save it in this folder and run it with `espuki run counter.espuki`. It prints th
 `examples/tasks.espuki` has forms, a list whose items change, addresses and styles, and `examples/photos.espuki` takes files
 and draws a chart with JavaScript. Run them from this folder too.
 
+A project in another folder lists the library, and then names it in its imports, as in `import "html:html.espuki".`:
+
+```sh
+espuki library add . html <address or path of this repository> <commit>
+```
+
+The command writes the version in `libraries.espuki`, and copies the library to `.espuki/libraries`, which Git does not
+need. After cloning the project, `espuki library fetch .` makes the copies again.
+
 A file that only uses some names can say so: `import "html.espuki" only [{_ _ _}, {Html of _}].` has the elements, whose
 function is `{_ _ _}`, and the type of the parts.
 
