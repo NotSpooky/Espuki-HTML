@@ -22,7 +22,7 @@ import "algorithms" only [{_ starts with _}].
 
 import "json" only [Json].
 
-import "optionals" only [{_ has a value}, {_ or _}, {first value for _ from _}].
+import "optionals" only [{_ has a value}, {_ or _}, {first value for _ from _}, {values in _}].
 
 import "texts" only [{_ has the text _}].
 
@@ -225,6 +225,16 @@ core {ElementRule $rule takes Type $inner} Boolean {
 # The types of numbers that HTML can write.
 core {numbers} (List of Type) {[Integer, NaturalNumber, Float64, LargeInteger]}.
 
+# Whether a type has a text, a number or an optional one of them for each property of CSS.
+core {Type $properties are styles} Boolean {
+  (fields of properties) match [
+    $none {false},
+    $some {
+      (_ map {(numbers followed by [U8String]) contains (required (_ $type))}) all {_}
+    }
+  ]
+}.
+
 # Whether an attribute of a kind of `elements.espuki` takes the values of a type.
 core {U8String $kind takes values of Type $valueType} Boolean {
   (valueType equals U8String) or (numbers contains valueType) → written.
@@ -243,7 +253,7 @@ core {U8String $kind takes values of Type $valueType} Boolean {
     ],
     [$key "url", $value (valueType equals Url)],
     [$key "html", $value (valueType equals HtmlText)],
-    [$key "style", $value ((fields of valueType) has a value)],
+    [$key "style", $value (valueType are styles)],
     [$key "choice", $value (valueType equals U8String)]
   ]; (_ at kind)!
 }.
@@ -276,15 +286,21 @@ core {boolean text of Boolean $value for Symbol $rule} U8String? {
   ]
 }.
 
-# CSS properties with their values, as `[$color "red", $marginTop "4px"]`, in the form of the attribute `style`.
+# CSS properties with their values, as `[$color "red", $marginTop "4px"]`, in the form of the attribute `style`. A property
+# whose optional value is missing is left out.
 # `$varGap "4px"` sets the variable `--gap`.
 core {style of (Type $given) $properties} U8String {
-  (attributes in given) map {
+  values in ((attributes in given) map {
     _ $name → name.
-    (text of (properties name) for $text)! → value.
-    assert (value is a style) because "The value of a CSS property in the attribute `style` has no `;`, `{`, `}`, `\\` or quotation marks. The other ones go in a file of styles.".
-    [css name name, value] separated by ":"
-  }; separated by ";"
+    (text of (properties name) for $text) match [
+      $none {(U8String?) of nothing},
+      $some {
+        _ → value.
+        assert (value is a style) because "The value of a CSS property in the attribute `style` has no `;`, `{`, `}`, `\\` or quotation marks. The other ones go in a file of styles.".
+        [css name name, value] separated by ":"
+      }
+    ]
+  }); separated by ";"
 }.
 
 core {css name Symbol $name} U8String {

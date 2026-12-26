@@ -24,6 +24,7 @@ const mistakes = [
   ['a text for a number', '$progress [$ariaLabel "a", $value "1"] []', /takes a number/, '$progress [$ariaLabel "a", $value 0.5] []'],
   ['a number for a word', '$button [$type 1] "a"', /takes a text/, '$button [$type "reset"] "a"'],
   ['a text for the styles', '$p [$style "color: red"] "a"', /properties of CSS/, '$p [$style [$color "red"]] "a"'],
+  ['a style that is neither a text nor a number', '$p [$style [$color true]] "a"', /properties of CSS/, '$p [$style [$color "red", $order 2]] "a"'],
   ['a word that the attribute does not take', '$button [$type "sumbit"] "a"', /only takes some words/, '$button [$type "submit"] "a"'],
   ['a text for an address', '$a [$href "/a"] "a"', /Url/, '$a [$href (url "/a")] "a"'],
   ['an address that runs code', '$a [$href (url "javascript:alert(1)")] "a"', /address/, '$a [$href (url "https://example.com/")] "a"'],

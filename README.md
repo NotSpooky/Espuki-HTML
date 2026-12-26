@@ -54,7 +54,7 @@ core {greeting for U8String $name} (Html of Never) {
 - The attributes are `[]` when there are none.
 - The content is a text, a part, a list of parts, or `[]`. Texts inside a list need `text`, because all the items of a
   list in Espuki have one type.
-- An attribute with an optional value is not there when the value is missing. One that is there or not, such as
+- An attribute or a style with an optional value is not there when the value is missing. One that is there or not, such as
   `$disabled`, takes a Boolean.
 - `$class` takes a text or a list of them: `$class ["task", "done" when (task $done)]`.
 - `$style` takes CSS properties: `$style [$marginTop "4px", $varGap "2px"]`, where `$varGap` is the variable `--gap`.
