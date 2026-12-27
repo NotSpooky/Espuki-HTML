@@ -28,6 +28,6 @@ shell {main} Nothing {
   document gets object "createElement" with (js "span") → word.
   (page) gets object "element" → element.
   element runs "append" with ((js word) and (js place)).
-  answer a widget showing ClockFace with {_ match [$shown {word sets "textContent" to (js (accepted _))}, $called {}]}.
+  answer a widget showing ClockFace with {word sets "textContent" to (js (accepted _))}.
   tick 0 in place.
 }.

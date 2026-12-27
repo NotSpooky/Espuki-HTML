@@ -22,9 +22,12 @@ Struct [[$x, $y] Float64] → Point.
 
 Sum [$plot Plot, $press Point, $frame Float64] → GardenEvent.
 
-core {frames} PageFunction {page function "frame"}.
+# What the browser calls: a listener of presses, and before each picture.
+Sum [[$press, $frame] Nothing] → GardenCall.
 
-core {presses} PageFunction {page function "press"}.
+core {presses} PageFunction {page function for (GardenCall [$press nothing])}.
+
+core {frames} PageFunction {page function for (GardenCall [$frame nothing])}.
 
 core {empty garden} Garden {Garden [$color "", $flowers [], $isMoving false]}.
 
@@ -128,18 +131,16 @@ core {frame at Float64 $time} GardenEvent {GardenEvent [$frame time]}.
 
 core {press at Float64 $x and Float64 $y} GardenEvent {GardenEvent [$press (Point [$x x, $y y])]}.
 
-core {PageCall $call is for PageFunction $function} Boolean {(call $function) equals function}.
-
 # Puts the event of a call from the page in the queue.
-shell {tell (Queue of GardenEvent) $events about PageCall $call} Nothing {
-  (call is for (presses)) match [
-    $true {
-      lend ((call $values) gets object "0") to {
+shell {tell (Queue of GardenEvent) $events about (WidgetCall of GardenCall) $made} Nothing {
+  (made $call) match [
+    $press {
+      lend ((made $values) gets object "0") to {
         _ → press.
         put (press at (press gets number "offsetX") and (press gets number "offsetY")) in events.
       }
     },
-    $false {put (frame at ((call $values) gets number "0")) in events}
+    $frame {put (frame at ((made $values) gets number "0")) in events}
   ]
 }.
 
@@ -151,7 +152,7 @@ shell {main} Nothing {
   canvas sets "height" to (js 200.0).
   element runs "append" with (js canvas).
   queue GardenEvent → events.
-  answer a widget showing Plot with {_ match [$shown {put (shown _) in events}, $called {tell events about _}]}.
+  answer a widget showing Plot hearing GardenCall with {_ match [$shown {put (shown _) in events}, $called {tell events about _}]}.
   place the part "colors" in element before canvas.
   canvas runs "addEventListener" with [js "pointerdown", js (presses)].
   canvas gets object "getContext" with (js "2d") → context.

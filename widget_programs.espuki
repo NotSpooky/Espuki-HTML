@@ -1,10 +1,12 @@
 # What a program needs to draw a widget of a page. The program is the module of the widget: `espuki build --target
 # wasm32-unknown-unknown garden.espuki garden.wasm` writes `garden.js`, whose function `client.js` calls (`docs/packages.md`).
 #
-#   answer a widget showing Garden with {...}    runs a block for the first value, for each new one, and for the calls of the functions
-#                                                that the program gave to the page
-#   send picked to the page                      an event for the page, as `sending Picked as {...}` of `widget` has it
-#   place the part "colors" in corner            puts a part of the page at the end of an element, or `before` something in it
+#   answer a widget showing Plot hearing GardenCall with {...}    runs a block for the first value, for each new one, and for each call
+#                                                                 of a function that the program gave to the page
+#   js (page function for (GardenCall [$plant 7]))                such a function, which brings this value to the block
+#   send picked to the page                                       an event for the page, as `sending Picked as {...}` of `widget` has it
+#   place the part "colors" in corner                             puts a part of the page at the end of an element, or `before`
+#                                                                 something in it
 #
 # The types say how the values go to JSON and come back, as in the page, so both sides can import the same types. The program ends with
 # its widget.
@@ -16,13 +18,20 @@ import "results" only [{_ then _}].
 
 import "typed_json" only [{json from _}, {value of _ in _}].
 
-# What the page tells to the program of a widget: the value to show, or a call of a function that the program gave to it.
-core {WidgetNews of Type $given} Type {Sum [$shown given, $called PageCall]}.
+# A call of a function that the program gave to the page: the value that the function stands for, and the array with what the page gave to
+# the function, such as the event. The page takes the array back when the block ends.
+core {WidgetCall of Type $call} Type {Struct [$call call, $values JavaScriptObject]}.
 
-# The function of the page that brings a new value. The start of its name keeps it apart from the ones of the program.
+# What the page tells to the program of a widget: the value to show, or a call.
+core {WidgetNews of Type $given and Type $call} Type {Sum [$shown given, $called (WidgetCall of call)]}.
+
+# A function for the page that stands for a value. The same value always gives the same function, so a listener can go away again.
+core {page function for (Type $call) $wanted} PageFunction {page function ((json from wanted) $text)}.
+
+# The function of the page that brings a new value. No value has this text as its JSON.
 core {updates of the widget} PageFunction {page function "widget.update"}.
 
-core {PageCall $call has a new value} Boolean {(call $function) equals (updates of the widget)}.
+core {PageCall $made has a new value} Boolean {(made $function) equals (updates of the widget)}.
 
 # A value of the page to give it back to the page.
 core {argument of JavaScriptValue $value} JavaScriptArgument {
@@ -37,38 +46,64 @@ core {argument of JavaScriptValue $value} JavaScriptArgument {
 
 shell {give back the object in JavaScriptValue $value} Nothing {value match [$object {give back _}, [$nothing, $truth, $number, $text] {}]}.
 
-core {news of a value U8String $text for Type $given} (Result of (WidgetNews of given)) {
-  (json value of text) then {value of given in _} → read.
-  read match [
-    $failed {[$failed _]},
-    $succeeded {[$succeeded ((WidgetNews of given) [$shown _])]}
-  ]
-}.
+# The value of a type that a text of JSON has.
+core {value of Type $wanted in the text U8String $text} (Result of wanted) {(json value of text) then {value of wanted in _}}.
 
-core {PageCall $call for a widget showing Type $given} (WidgetNews of given) {(WidgetNews of given) [$called call]}.
-
-# The news of a value that the page gives, or an exception that says what is wrong with it.
-shell {news of JavaScriptValue $value for Type $given} (WidgetNews of given) {
+# The first value or a new one, or an exception that says what is wrong with it.
+shell {value of Type $given from the page JavaScriptValue $value} given {
   (browser) gets object "JSON" → converter.
   converter gets text "stringify" with (argument of value) → text.
   give back converter.
   give back the object in value.
-  (news of a value text for given) match [$failed {throw (_ $message)}, $succeeded {_}]
+  (value of given in the text text) match [$failed {throw (_ $message)}, $succeeded {_}]
+}.
+
+core {news of the value (Type $given) $value beside Type $call} (WidgetNews of given and call) {(WidgetNews of given and call) [$shown value]}.
+
+core {news of PageCall $made for (Type $call) $known beside Type $given} (WidgetNews of given and call) {
+  (WidgetNews of given and call) [$called ((WidgetCall of call) [$call known, $values (made $values)])]
+}.
+
+core {name of the function in PageCall $made} U8String {U8String of (made $function)}.
+
+core {no function U8String $name} U8String {
+  [
+    "The program answers to no function of the page with the name `",
+    name,
+    "`. `page function for _` makes them, with values of the type after `hearing`."
+  ] separated by ""
 }.
 
 # Runs a block for what the page tells. The first value comes at once.
 shell {
-  answer a widget showing Type $given with (ShellBlock [$input (WidgetNews of given), $result Nothing]) $answer
+  answer a widget showing Type $given hearing Type $call with (ShellBlock [$input (WidgetNews of given and call), $result Nothing]) $answer
 } Nothing {
   answer page calls with {
-    _ → call.
-    (call has a new value) match [
-      $true {answer of (news of ((call $values) gets "0") for given)},
-      $false {answer of (call for a widget showing given)}
+    _ → made.
+    (made has a new value) match [
+      $true {
+        value of given from the page ((made $values) gets "0") → value.
+        answer of (news of the value value beside call)
+      },
+      $false {
+        name of the function in made → name.
+        (value of call in the text name) match [
+          $failed {throw (no function name)},
+          $succeeded {answer of (news of made for _ beside given)}
+        ]
+      }
     ]
   }.
   (page) sets "update" to (js (updates of the widget)).
-  answer of (news of ((page) gets "value") for given)
+  value of given from the page ((page) gets "value") → first.
+  answer of (news of the value first beside call)
+}.
+
+# The same for a program that gives no functions to the page: the block gets each value.
+shell {
+  answer a widget showing Type $given with (ShellBlock [$input given, $result Nothing]) $answer
+} Nothing {
+  answer a widget showing given hearing Nothing with {_ match [$shown {answer of _}, $called {throw (no function "null")}]}
 }.
 
 # Sends a value to the page of the widget.

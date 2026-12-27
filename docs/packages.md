@@ -160,6 +160,8 @@ Struct [$presses NaturalNumber] → Pressed.
 
 Struct [$words U8String, $presses NaturalNumber] → Dial.
 Sum [$label Label, $press Nothing] → DialNews.
+# What the browser calls.
+Sum [$pressed Nothing] → DialCall.
 
 core {Dial $dial after DialNews $news} Dial {
   news match [$label {dial with [$words (_ $words)]}, $press {dial with [$presses ((dial $presses) plus 1)!]}]
@@ -172,6 +174,7 @@ core {presses of Dial $dial after DialNews $news} Pressed? {
 core {shown Label $label} DialNews {DialNews [$label label]}.
 core {press} DialNews {DialNews [$press nothing]}.
 core {empty dial} Dial {Dial [$words "", $presses 0]}.
+core {presses} PageFunction {page function for (DialCall [$pressed nothing])}.
 
 # Lives until the widget goes away, which ends the program.
 shell {live as Dial $dial with (Queue of DialNews) $news in JavaScriptObject $element} Nothing {
@@ -190,27 +193,29 @@ shell {live as Dial $dial with (Queue of DialNews) $news in JavaScriptObject $el
 shell {main} Nothing {
   (page) gets object "element" → element.
   queue DialNews → news.
-  answer a widget showing Label with {
+  answer a widget showing Label hearing DialCall with {
     _ match [
       $shown {put (shown _) in news},
-      $called {put (press) in news}
+      $called {(_ $call) match [$pressed {put (press) in news}]}
     ]
   }.
-  element runs "addEventListener" with [js "click", js (page function "pressed")].
+  element runs "addEventListener" with [js "click", js (presses)].
   live as (empty dial) with news in element.
 }.
 ```
 
-- `answer a widget showing _ with {...}` runs its block for the first value, for each new one, and for each call of a function that
-  the program gave to the page, as `js (page function "pressed")`. The `$function` of the call says which one it was. A program
-  calls it once, before it gives a function to the page. The block runs at once until its first wait, so it can call
-  `preventDefault` of an event.
+- `answer a widget showing _ hearing _ with {...}` runs its block for the first value, for each new one, and for each call of a
+  function that the program gave to the page. `page function for _` makes such a function from a value of the type after `hearing`,
+  such as `DialCall [$pressed nothing]` or `ShopCall [$plant 7]`. The block gets that value in the `$call`, and what the browser gave,
+  such as the event, in the `$values`. So the compiler finds a call that the block forgets.
+- A program calls it once, before it gives a function to the page. The block runs at once until its first wait, so it can call
+  `preventDefault` of an event. A program without functions for the page leaves `hearing _` out, and its block gets each value.
 - The program ends with its widget: its pictures and its waits stop, its memory goes away, and an event of `window` that it listened to
   does nothing any more.
 - A program that has to do something at its end, such as stop a sound, gives the page a function for it:
-  `(page) sets "remove" to (js (page function "gone"))`. Then the program has to end itself after that call, for example by closing
+  `(page) sets "remove" to (js (page function for (DialCall [$gone nothing])))`. Then the program has to end itself after that call, for example by closing
   the queue where `main` waits.
-- `lend ((call $values) gets object "0") to {...}` gives the event back to the page after the block. The page keeps an object of
+- `lend ((_ $values) gets object "0") to {...}` gives the event back to the page after the block. The page keeps an object of
   which the program says nothing until the program ends, so a game needs this for each event.
 - `place the part "colors" in corner` puts a part of the page at the end of an element, and `place the part "colors" in corner before
   canvas` before something in it.
@@ -222,7 +227,8 @@ shell {main} Nothing {
 - A failed assertion ends only the program of that widget, also when it comes later. Its report is on the console, what it drew stays
   as it was, and the page shows what it has for a module that fails.
 - The browser asks for `dial.js` and `dial.wasm` again in each document, unless their names have a hash of the program, as in
-  `files/dial.3f2a9c1b7d4e6f80.wasm` ([files that never change](responses.md)).
+  `files/dial.3f2a9c1b7d4e6f80.wasm` ([files that never change](responses.md)). Compressed files are about a quarter as large, and
+  [the proxy](internet.md#the-proxy) can send them.
 
 `examples/garden.espuki` has a canvas with movement and a part of the page inside.
 
