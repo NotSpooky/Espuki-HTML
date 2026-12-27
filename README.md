@@ -87,7 +87,7 @@ A component says in its type where it can go:
 | --- | --- | --- |
 | `Html of Event` | most of them | `$div`, `$p`, `$li`, `$td` and the others |
 | `Item of Event` | `$li` | `$ul`, `$ol`, `$menu` |
-| `Term of Event` | `$dt`, `$dd` | `$dl` |
+| `Term of Event` | `$dt`, `$dd`, and a `$div` around them | `$dl` |
 | `TablePart of Event` | `$caption`, `$thead`, `$tbody`, `$tfoot` | `$table` |
 | `Row of Event` | `$tr` | `$thead`, `$tbody`, `$tfoot` |
 | `Cell of Event` | `$td`, `$th` | `$tr` |

@@ -7,8 +7,9 @@ import "optionals" only [{_ has a value}, {_ or _}].
 import "texts" only [{lowercase of _}].
 
 # What an element is: the place where it can be, the place that it is for other elements ("nothing" when it takes
-# none), and whether it can have a text.
-Struct [$gives U8String, $takes U8String, $text Boolean] → ElementRule.
+# none), whether it can have a text, and another place whose elements it can hold together, if there is one. Then it goes where
+# they go.
+Struct [$gives U8String, $takes U8String, $text Boolean, $groups U8String?] → ElementRule.
 
 # What the value of an attribute can be, and the texts that it accepts when they are only some:
 #   "text": a text or a number.
@@ -27,10 +28,13 @@ Struct [$kind U8String, $choices (List of U8String)] → AttributeRule.
 core {entry of Type $valueType} Type {Struct [$key U8String, $value valueType]}.
 
 core {
-  elements U8String $tags give U8String $gives and take U8String $takes (with text Boolean $text or false)
+  elements U8String $tags give U8String $gives and take U8String $takes (with text Boolean $text or false) (and group U8String? $groups or nothing)
 } (List of (entry of ElementRule)) {
   (tags split by " ") map {
-    (entry of ElementRule) [$key _, $value (ElementRule [$gives gives, $takes takes, $text text])]
+    (entry of ElementRule) [
+      $key _,
+      $value (ElementRule [$gives gives, $takes takes, $text text, $groups groups])
+    ]
   }
 }.
 
@@ -38,12 +42,14 @@ core {
 # and `body` are around every page. The element `html` says what is around the page.
 core {element rules} (Map [$key U8String, $value ElementRule]) {
   (Map [$key U8String, $value ElementRule]) of (flattened [
-    elements "a abbr address article aside audio b bdi bdo blockquote button canvas cite code data del details dfn dialog div em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup i ins kbd label legend main map mark meter nav object output p picture pre progress q rp rt ruby s samp search section small span strong sub summary sup time u var video" give "html" and take "html" with text true,
+    elements "a abbr address article aside audio b bdi bdo blockquote button canvas cite code data del details dfn dialog em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup i ins kbd label legend main map mark meter nav object output p picture pre progress q rp rt ruby s samp search section small span strong sub summary sup time u var video" give "html" and take "html" with text true,
+    # In a list of terms, around a term with its descriptions.
+    elements "div" give "html" and take "html" with text true and group "term",
     elements "area br embed hr iframe img input source textarea track wbr" give "html" and take "nothing",
-      # What is around the page: its attributes are the ones of the element `html`, and its content goes in the `head`.
-      elements "html" give "html" and take "head",
-      elements "title" give "head" and take "nothing" with text true,
-      elements "meta link" give "head" and take "nothing",
+    # What is around the page: its attributes are the ones of the element `html`, and its content goes in the `head`.
+    elements "html" give "html" and take "head",
+    elements "title" give "head" and take "nothing" with text true,
+    elements "meta link" give "head" and take "nothing",
     elements "ul ol menu" give "html" and take "item",
     elements "li" give "item" and take "html" with text true,
     elements "dl" give "html" and take "term",
@@ -103,14 +109,14 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "enterkeyhint" of "html" are "choice" from ["enter", "done", "go", "next", "previous", "search", "send"],
     attributes "inputmode" of "html" are "choice" from ["none", "text", "decimal", "numeric", "tel", "search", "email", "url"],
     # Not of HTML: the status of the first answer of a server, when the page is there to say that something is wrong.
-      attributes "status" of "html" are "whole" from ["200", "400", "403", "404", "409", "410", "422", "429", "500", "503"],
-      attributes "name property content media" of "meta" are "text",
-      attributes "type sizes media as" of "link" are "text",
-      attributes "crossorigin" of "link" are "choice" from ["anonymous", "use-credentials"],
-      attributes "href" of "a area link" are "url",
-      attributes "download hreflang target" of "a area" are "text",
-      attributes "hreflang" of "link" are "text",
-      attributes "rel" of "a area link" are "words",
+    attributes "status" of "html" are "whole" from ["200", "400", "403", "404", "409", "410", "422", "429", "500", "503"],
+    attributes "name property content media" of "meta" are "text",
+    attributes "type sizes media as" of "link" are "text",
+    attributes "crossorigin" of "link" are "choice" from ["anonymous", "use-credentials"],
+    attributes "href" of "a area link" are "url",
+    attributes "download hreflang target" of "a area" are "text",
+    attributes "hreflang" of "link" are "text",
+    attributes "rel" of "a area link" are "words",
     attributes "src" of "audio embed iframe img input source track video" are "url",
     attributes "poster" of "video" are "url",
     attributes "data" of "object" are "url",

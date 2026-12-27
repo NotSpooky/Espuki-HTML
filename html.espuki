@@ -74,7 +74,8 @@ core {FormulaCell of Type $event} Type {parts sending event}.
 # The types of the parts that send an event, by their places in the rules.
 core {places sending Type $event} (Map [$key U8String, $value Type]) {
   (Map [$key U8String, $value Type]) of [
-    [$key "html", $value (Html of event)], [$key "head", $value (Head of event)],
+    [$key "html", $value (Html of event)],
+    [$key "head", $value (Head of event)],
     [$key "item", $value (Item of event)],
     [$key "term", $value (Term of event)],
     [$key "tablePart", $value (TablePart of event)],
@@ -182,7 +183,7 @@ core {event in content Type $inner} Type {(event of part (part in inner)) match 
 # The type of the events of an element, after the checks of its attributes and its content. The type of the element needs
 # it, so a mistake is an error in the line with the element.
 core {event of element Symbol $tag with Type $given around Type $inner} Type {
-  assert ((rule of element tag) takes inner) because "The element does not take this content.".
+  assert ((rule of element tag around inner) takes inner) because "The element does not take this content.".
   assert ((attributes in given) have (needed attribute of element tag)) because "The element needs an attribute for people who cannot see it or use a mouse: `$alt` for an image, `$title` for a frame, `$href` for a link.".
   (List of U8String) of ((attributes in given) map {problem of _ in element tag}) → problems.
   assert (not (problems contains "name")) because "The element has no attribute with this name.".
@@ -210,6 +211,19 @@ core {problem of TypeMember $member in element Symbol $tag} U8String {
           (kind takes values of (required (member $type))) match [$true {""}, $false {kind}]
         }
       ]
+    }
+  ]
+}.
+
+# The rule of an element with some content. One that can hold the elements of another place together, such as a `$div` with terms,
+# has their rule then.
+core {rule of element Symbol $tag around Type $inner} ElementRule {
+  rule of element tag → rule.
+  (rule $groups) match [
+    $none {rule},
+    $some {
+      _ → place.
+      ((part in inner) equals (part for place sending (event in content inner))) match [$true {rule with [$gives place, $takes place]}, $false {rule}]
     }
   ]
 }.
@@ -442,12 +456,12 @@ core {handlers sending Type $event of (Type $inner) $content} (List of (Handler 
 # attribute of an event, as `$onclick`, takes the event that the program gets, a `Handler` (`with text _`), or a list of
 # handlers, of which the first one that the event suits answers.
 # `$key` tells an element from its siblings in a list whose items move.
-core {Symbol $tag (Type $given) $attributes (Type $inner) $content} (part for ((rule of element tag) $gives) sending (event of element tag with given around inner)) {
+core {Symbol $tag (Type $given) $attributes (Type $inner) $content} (part for ((rule of element tag around inner) $gives) sending (event of element tag with given around inner)) {
   event of element tag with given around inner → event.
   answers sending event in attributes → answers.
   (inner equals HtmlText) match [$true {U8String of content}, $false {nothing}] → (U8String?) html.
   element (U8String of tag) with (texts of attributes for element tag) and key (key in attributes) answering (answers map {Listener [$event (_ $name), $reads ((_ $handler) $reads)]}) around (nodes of content) or html html → element.
-  (part for ((rule of element tag) $gives) sending event) [
+  (part for ((rule of element tag around inner) $gives) sending event) [
     $nodes [element],
     $handlers ((answers map {_ $handler}) followed by (handlers sending event of content))
   ]
