@@ -331,6 +331,8 @@ Show this widget only for whole addresses with `https://`, because `new URL(addr
 - The server of the program does not load the picture. It only gives the document of the frame, and only to a frame of its own pages.
 - The pointer goes through the frame, so the element around it gets the presses, the wheel and the fingers, and the page still hears the
   keys. Put a `title` or a link on that element. The menu of the browser to save a picture is not there.
+- The button had the keyboard, and it goes away. When the page listens to keys, give the focus to the element around the frame, with
+  `tabindex="-1"`. In a line of text, that element needs `display: inline-block`, or its focus ring is broken in two.
 - A frame that moves to another place of the page loads its picture again.
 - When a tool puts the module and its packages in one file, leave this script out of it, as with
   `npx esbuild outside.js --bundle --format=esm --external:/outside-picture.js --outfile=files/outside.js`.
