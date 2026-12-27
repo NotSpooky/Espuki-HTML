@@ -85,7 +85,7 @@ core {cut request} HttpReading {
 
 core {late request} HttpAnswer {refusal "408 Request Timeout" because "The request took too long."}.
 
-core {done} HttpAnswer {answer "204 No Content" with "" as "text/plain" and headers []}.
+core {done giving (List of U8String) $cookies} HttpAnswer {answer "204 No Content" with "" as "text/plain" and headers cookies}.
 
 # What arrived of a request after some more bytes: all the bytes, and what they are.
 Struct [$bytes (byte list), $reading HttpReading] → Arrival.
@@ -163,9 +163,6 @@ core {messages in (byte list) $body with files in Uploads? $uploads} (List of Br
 core {wrong messages} HttpAnswer {
   refusal "400 Bad Request" because "The page sent something that is not a message of `client.js`."
 }.
-
-# The page ended, or belongs to the visitor that the browser was before. The browser opens a new one.
-core {no page any more} HttpAnswer {refusal "410 Gone" because "The page is not there any more."}.
 
 core {too large} HttpAnswer {refusal "413 Content Too Large" because "The body is too long."}.
 
@@ -341,11 +338,11 @@ shell {
 
 core {least of NaturalNumber $first and NaturalNumber $second} NaturalNumber {(first less than second) match [$true {first}, $false {second}]}.
 
-# The secret of the new visitor that the browser of a page becomes, or nothing when the program did not ask for one.
+# The cookie of the new visitor that the browser of a page becomes, or nothing when the program did not ask for one.
 shell {
-  secret for the new visitor of U8String $name from (Queue of (PagesNews of (Type $event))) $news
-} U8String? {
-  deferred (U8String?) → collected.
+  cookie for the new visitor of U8String $name from (Queue of (PagesNews of (Type $event))) $news
+} VisitorCookie? {
+  deferred (VisitorCookie?) → collected.
   put (collecting name answering collected for event) in news.
   await (promise of collected)
 }.
@@ -353,18 +350,19 @@ shell {
 # Gives the browser of a page the cookie of its new visitor. The page keeps the secret, so a browser that did not get the answer
 # can ask again. The other pages of the browser load again as the new visitor.
 shell {
-  answer SystemStream $connection for the new visitor of U8String $name in Site $site for Visitor $visitor telling (Queue of (PagesNews of (Type $event))) $news
+  answer SystemStream $connection for the new visitor of U8String $name in Site $site telling (Queue of (PagesNews of (Type $event))) $news
 } Nothing {
-  (secret for the new visitor of name from news) → secret.
-  send (bytes of (answer for the new visitor of visitor with secret in site)) to browser connection.
-  secret match [$none {nothing}, $some {put (renewed name for event) in news}].
+  cookie for the new visitor of name from news → cookie.
+  # It is empty when the browser has the cookie already.
+  send (bytes of (done giving (header for cookie in site at (moment now)))) to browser connection.
+  cookie match [$none {nothing}, $some {put (renewed name for event) in news}].
 }.
 
 # Answers a browser that asks for the document of a page, which starts here, so the document has its first version. A page whose
 # program goes to another address before it shows anything sends the browser there. When the code of the program throws, or too
 # many pages wait for a browser and no code of the program runs, the browser gets its content from the changes of a new page.
 shell {
-  answer SystemStream $connection with the page at Address $address of Site $site for Visitor $visitor with U8String $secret telling (Queue of (PagesNews of (Type $event))) $news keeping it NaturalNumber $grace milliseconds showing (ShellBlock [$input (NewPage of event), $result (OpenPage of event)?]) $show
+  answer SystemStream $connection with the page at Address $address of Site $site for Visitor $visitor giving (List of U8String) $cookies telling (Queue of (PagesNews of (Type $event))) $news keeping it NaturalNumber $grace milliseconds showing (ShellBlock [$input (NewPage of event), $result (OpenPage of event)?]) $show
 } Nothing {
   new secret; match [
     $failed {throw (message of _)},
@@ -374,13 +372,13 @@ shell {
       new page session of visitor at address through nothing or first for screens → opened.
       (show of opened) match [
         $none {
-          send (bytes of (document of site for visitor with secret without content)) to browser connection
+          send (bytes of (document of site giving cookies without content)) to browser connection
         },
         $some {
           _ → page.
           (take from screens) match [
             $none {
-              send (bytes of (document of site for visitor with secret without content)) to browser connection
+              send (bytes of (document of site giving cookies without content)) to browser connection
             },
             $some {
               _ → screen.
@@ -388,13 +386,14 @@ shell {
                 $some {
                   _ → destination.
                   # A person who enters in the first event of a page, as one who comes back from another site, gets the new cookie here.
-                  (secret for the new visitor of (opened $name) from news) → newSecret.
-                  send (bytes of (going to (destination $address) for (visitor renewed when newSecret) with (newSecret or secret) from site)) to browser connection.
+                  cookie for the new visitor of (opened $name) from news → cookie.
+                  cookie match [$none {cookies}, $some {header for cookie in site at (moment now)}] → given.
+                  send (bytes of (going to (destination $address) giving given)) to browser connection.
                   end page.
-                  newSecret match [$none {nothing}, $some {put (renewed (opened $name) for event) in news}].
+                  cookie match [$none {nothing}, $some {put (renewed (opened $name) for event) in news}].
                 },
                 $none {
-                  send (bytes of (document of site for visitor with secret showing ((newest page of screen) $nodes) of page session at (moment now))) to browser connection.
+                  send (bytes of (document of site giving cookies showing ((newest page of screen) $nodes) of page session at (moment now))) to browser connection.
                   async {
                     wait (least of grace and (time to join)) milliseconds.
                     put (left (opened $name) after connection 0 for event) in news.
@@ -503,7 +502,7 @@ core {NaturalNumber $size fits in the messages} Boolean {size at most (body limi
 
 # Gives a page what its browser says in the body of a request.
 shell {
-  hear NaturalNumber $size bytes for U8String $name in SystemStream $connection after (byte list) $before with files in Uploads? $uploads telling (Queue of (PagesNews of (Type $event))) $news
+  hear NaturalNumber $size bytes for U8String $name in SystemStream $connection after (byte list) $before with files in Uploads? $uploads giving (List of U8String) $cookies telling (Queue of (PagesNews of (Type $event))) $news
 } Nothing {
   (result of (async {body of size bytes in connection after before}) within (request time) milliseconds) match [
     $failed {send (bytes of (late request)) to browser connection},
@@ -517,7 +516,7 @@ shell {
               _ → messages.
               deferred Boolean → taken.
               put (said messages in name answering taken for event) in news.
-              (await (promise of taken)) match [$true {done}, $false {no page any more}] → answer.
+              (await (promise of taken)) match [$true {done giving cookies}, $false {no page any more}] → answer.
               send (bytes of answer) to browser connection.
             }
           ]
@@ -564,7 +563,7 @@ shell {
                             $nothing {send (bytes of _) to browser connection},
                             $file {send response _ to connection},
                             $document {
-                              answer connection with the page at (wanted $address) of site for visitor with secret telling news keeping it grace milliseconds showing show
+                              answer connection with the page at (wanted $address) of site for visitor giving (header for (first cookie of visitor with secret secret) in site at (moment now)) telling news keeping it grace milliseconds showing show
                             }
                           ]
                         }
@@ -578,12 +577,12 @@ shell {
                       (size fits in the messages) match [
                         $false {send (bytes of (too large)) to browser connection},
                         $true {
-                          hear size bytes for name in connection after before with files in (site $uploads) telling news
+                          hear size bytes for name in connection after before with files in (site $uploads) giving (header for (cookie to give again for request in site at (moment now)) in site at (moment now)) telling news
                         }
                       ].
                     },
                     $renewal {
-                      answer connection for the new visitor of (name of page (_ $session) for (visitor $name)) in site for visitor telling news
+                      answer connection for the new visitor of (name of page (_ $session) for (visitor $name)) in site telling news
                     },
                     $upload {
                       _ → asked.

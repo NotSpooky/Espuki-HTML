@@ -5,7 +5,12 @@ import "../../addresses.espuki" only [Address].
 
 import "../../html.espuki".
 
-import "../../pages.espuki" only [{Page of _}, {Turn of _ and _}, {renew the visitor of _ with _}].
+import "../../pages.espuki" only [
+  {Page of _},
+  {Turn of _ and _},
+  {renew the visitor of _ lasting _ with _},
+  {renew the visitor of _ with _}
+].
 
 import "../../server.espuki".
 
@@ -18,7 +23,7 @@ Struct [$place U8String, $visitor U8String, $name U8String?, $presses NaturalNum
 
 Sum [
   $opened U8String,
-  [$entered, $enteredLater, $refused, $failed, $left, $pressed] Nothing
+  [$entered, $enteredBriefly, $enteredLater, $refused, $failed, $left, $pressed] Nothing
 ] → TabEvent.
 
 core {event at Address $address} TabEvent {TabEvent [$opened ((address $parts) separated by "/")]}.
@@ -30,6 +35,7 @@ core {tab page Tab $tab} (Html of TabEvent) {
     $p [] (tab $place),
     $button [$onclick (TabEvent [$pressed nothing])] (U8String of (tab $presses)),
     $button [$onclick (TabEvent [$entered nothing])] "Enter",
+    $button [$onclick (TabEvent [$enteredBriefly nothing])] "Enter briefly",
     $button [$onclick (TabEvent [$enteredLater nothing])] "Enter later",
     $button [$onclick (TabEvent [$refused nothing])] "Enter wrong",
     $button [$onclick (TabEvent [$failed nothing])] "Fail",
@@ -43,12 +49,14 @@ core {(Turn of Tab and TabEvent) $turn done with Accounts $accounts} Tab {
   (turn $event) match [
     $opened {Tab [$place _, $visitor visitor, $name (accounts at visitor), $presses 0]},
     $pressed {tab with [$presses ((tab $presses) plus 1)!]},
-    [$entered, $enteredLater, $refused, $failed, $left] {tab}
+    [$entered, $enteredBriefly, $enteredLater, $refused, $failed, $left] {tab}
   ]
 }.
 
 # What the shell has to do for an event of a page.
-Sum [[$enter, $enterLater, $refuse, $fail, $leave, $again, $none] Nothing] → Errand.
+Sum [
+  [$enter, $enterBriefly, $enterLater, $refuse, $fail, $leave, $again, $none] Nothing
+] → Errand.
 
 core {errand of (Turn of Tab and TabEvent) $turn with Accounts $accounts} Errand {
   (turn $event) match [
@@ -63,6 +71,7 @@ core {errand of (Turn of Tab and TabEvent) $turn with Accounts $accounts} Errand
       ]
     },
     $entered {Errand [$enter nothing]},
+    $enteredBriefly {Errand [$enterBriefly nothing]},
     $enteredLater {Errand [$enterLater nothing]},
     $refused {Errand [$refuse nothing]},
     $failed {Errand [$fail nothing]},
@@ -105,9 +114,17 @@ shell {
 } Nothing {
   errand match [
     $enter {
-      renew the visitor of page with {
+      renew the visitor of page lasting 604_800 with {
         _ → visitor.
         keep (visitor unless broken isBroken) as "Ana" in kept.
+        url "/account"
+      }
+    },
+    # The browser forgets the cookie after three seconds without events.
+    $enterBriefly {
+      renew the visitor of page lasting 3 with {
+        _ → visitor.
+        keep visitor as "Ana" in kept.
         url "/account"
       }
     },

@@ -47,9 +47,10 @@ const waits = () => !globalThis.document.documentElement.hasAttribute('data-disc
 const tests = {
   async 'should give each browser a cookie that proves who it is, and its name to the program'() {
     const browser = openBrowser(origin, secure);
-    assert.equal((await browser.ask('/changes?at=%2F')).status, 403);
+    const lost = await browser.ask('/changes?at=%2F');
+    assert.deepEqual([lost.headers['content-type'], lost.text, lost.headers['set-cookie']], ['text/event-stream; charset=utf-8', 'data: {"stranger":true}\n\n', undefined]);
     const { headers } = await browser.ask('/');
-    assert.match(headers['set-cookie'][0], /^__Host-espuki-visitor=[0-9a-f]{32}; HttpOnly; SameSite=Lax; Path=\/; Secure; Max-Age=\d+$/);
+    assert.match(headers['set-cookie'][0], /^__Host-espuki-visitor=[0-9a-f]{32}; HttpOnly; SameSite=Lax; Path=\/; Secure$/);
     assert.equal((await browser.ask('/')).headers['set-cookie'], undefined);
     const tab = await openTab(browser);
     const name = tab.all('p')[0].textContent;

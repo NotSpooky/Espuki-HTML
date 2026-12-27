@@ -352,6 +352,32 @@ const tests = {
     await Promise.all([tab.close(), other.close()]);
   },
 
+  async 'should keep an account while the person uses the page, and show nobody once the browser forgot the cookie'() {
+    const tab = await browser.page(accountSite.line.replace('Open ', ''));
+    const cookie = async () => (await tab.send('Network.getCookies')).cookies.find(({ name }) => name.startsWith('espuki-visitor-'));
+    const shows = (name, presses) => tab.until(`document.querySelector('[data-joined] h1')?.textContent === '${name}' && document.querySelector('button').textContent === '${presses}'`, `${name} with ${presses}`);
+    await shows('Nobody', 0);
+    assert.equal((await cookie()).session, true);
+    await tab.click('Enter briefly');
+    await shows('Ana', 0);
+    assert.equal((await cookie()).session, false);
+    for (let turn = 0; turn < 5; turn += 1) {
+      await tab.pause(1000);
+      await tab.click(String(turn));
+      await shows('Ana', turn + 1);
+    }
+    await tab.pause(3500);
+    assert.equal(await cookie(), undefined);
+    await tab.click('5');
+    await shows('Nobody', 0);
+    assert.equal(await tab.run('location.pathname'), '/account');
+    assert.equal((await cookie()).session, true);
+    await tab.click('0');
+    await shows('Nobody', 1);
+    assert.deepEqual(problemsOf(tab).filter((problem) => !problem.includes('410')), []);
+    await tab.close();
+  },
+
   async 'should find no problem in the page'() {
     assert.deepEqual(problemsOf(page), []);
   },

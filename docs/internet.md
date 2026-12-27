@@ -4,7 +4,10 @@ A program shows its pages to everybody when `serve` knows its public address:
 
 ```espuki
 import "html.espuki".
-import "pages.espuki" only [PageMoment, {Page of _}, {Turn of _ and _}, {renew the visitor of _ with _}, {send _ to _}].
+import "pages.espuki" only [
+  PageMoment, {Page of _}, {Turn of _ and _}, {renew the visitor of _ lasting _ with _},
+  {renew the visitor of _ with _}, {send _ to _}
+].
 import "server.espuki".
 
 Struct [$visitor U8String, $presses NaturalNumber] → Greeting.
@@ -200,8 +203,9 @@ text. `visiting` gives the first event of a page, so the state can have the acco
 
 ### Entering and leaving
 
-A browser keeps its secret for 400 days. Give it another one each time that a person enters or leaves. Otherwise, a copy that
-somebody took of the cookie works again when the person enters again. `renew the visitor of _ with _` does it:
+Give the browser another secret each time that a person enters or leaves. Otherwise, a copy that somebody took of the cookie works
+again when the person enters again. `renew the visitor of _ with _` does it, and `lasting` says for how many seconds the browser
+keeps the cookie of an account:
 
 ```espuki
 Struct [$visitor U8String, $account U8String] → Session.
@@ -212,7 +216,8 @@ core {session of U8String $account for U8String $visitor} Session {Session [$vis
 shell {
   enter U8String $account in (Page of PageEvent) $page saving (ShellBlock [$input Session, $result Nothing]) $save
 } Nothing {
-  renew the visitor of page with {
+  # Seven days.
+  renew the visitor of page lasting 604_800 with {
     _ → visitor.
     save of (session of account for visitor).
     url "/"
@@ -234,14 +239,26 @@ the block gives is the one that the browser loads as the new visitor. When the b
 - In the first event of a page, as at the address where another site sends a person who entered there, the answer is "303 See
   Other" with the new cookie. In a page that is open, `client.js` asks for the cookie, and asks again when the network loses the
   answer.
-- A browser that never gets the cookie leaves a session that nobody can use, and the person enters again. Give each session an end
-  in the database, and delete the ones that are over.
+- A browser that never gets the cookie leaves a session that nobody can use, and the person enters again.
 - The other tabs of the browser load again as the new visitor, and lose what the person was writing there. When the browser never
   gets the cookie, they load again after 10 seconds. Until then, their pages can still send events, and their state can have an
   account that left already. So look for the `$visitor` in the database again before you change or show something that only the
   account may.
 - To give a long session another secret near its end, do the same in the first event of a page, with the address of that page. Save
   the new session, and let the one before work for 30 seconds more, because other tabs can still be asking with it.
+
+### How long the cookie lasts
+
+A browser forgets the cookie of a guest when it closes. It keeps the one of an account for the seconds of `lasting`, up to 400
+days. That time starts again while the person uses the site, so somebody who comes back on the last of seven days has seven more.
+Somebody who leaves is a guest again, because the example renews their visitor without `lasting`.
+
+- The privacy policy of a site can name the cookie `__Host-espuki-visitor`, which is the only one of the library, and these times.
+  Browsers that open the tabs of the last time again also keep the cookies of guests for that.
+- Give each session an end in the database too, because somebody with a copy of the cookie does not have to forget it. Use the same
+  time, start it again when a page opens, and delete the sessions that are over.
+- When the cookie ends while a page is open, or the person deletes it, the page loads again as the one of a guest. That happens the
+  next time that the person does something there, or when the page connects again.
 
 ### The network address
 

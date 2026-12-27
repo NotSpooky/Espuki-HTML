@@ -23,7 +23,8 @@ async function enterSite() {
   await browser.ask(entrance);
   await browser.ask('/');
   const [cookie] = [...browser.cookies.keys()].filter((key) => key.startsWith('espuki-visitor-'));
-  const secret = () => browser.cookies.get(cookie);
+  // A cookie that the browser keeps for some time also says how long and since when.
+  const secret = () => browser.cookies.get(cookie).split('.')[0];
   return {
     ...browser,
     cookie,
@@ -79,7 +80,7 @@ const tests = {
     assert.deepEqual([answer.status, answer.headers.location], [303, '/account']);
     const given = answer.headers['set-cookie'].filter((line) => line.startsWith(browser.cookie));
     assert.equal(given.length, 1);
-    assert.match(given[0], /; HttpOnly; SameSite=Lax; Path=\/; Max-Age=34560000$/);
+    assert.match(given[0], /; HttpOnly; SameSite=Lax; Path=\/; Max-Age=604800$/);
     assert.notEqual(browser.secret(), before);
     assert.equal(await nameFor(browser, browser.copy(), '/account'), 'Ana');
   },
@@ -213,6 +214,69 @@ const tests = {
     release();
     await tab.until(() => browser.outside.length > 0, 'the browser goes to the address');
     assert.equal(await nameFor(browser), 'Ana');
+  },
+
+  async 'should let a guest keep the cookie until the browser closes, and an account for its time'() {
+    const browser = openBrowser(origin);
+    await browser.ask(entrance);
+    const given = ({ headers }) => (headers['set-cookie'] ?? []).filter((line) => line.startsWith('espuki-visitor-')).map((line) => line.replace(/^[^=]+=/, ''));
+    const [guest] = given(await browser.ask('/'));
+    assert.match(guest, /^[0-9a-f]{32}; HttpOnly; SameSite=Lax; Path=\/$/);
+    assert.deepEqual(given(await browser.ask('/')), []);
+    const [account] = given(await browser.ask('/back'));
+    const [, secret, since] = /^([0-9a-f]{32})\.604800\.(\d{13}); HttpOnly; SameSite=Lax; Path=\/; Max-Age=604800$/.exec(account);
+    assert(Math.abs(Date.now() - since) < 10_000);
+    const cookie = [...browser.cookies.keys()].find((key) => key.startsWith('espuki-visitor-'));
+    const tab = await browser.openTab('/account');
+    const say = async (value, session = sessionOf(tab)) => {
+      if (value) browser.cookies.set(cookie, value);
+      return given(await browser.ask(`/events/${session}`, { method: 'POST', body: '{"drawn":1}', headers: { origin } }));
+    };
+    // The time starts again after a hundredth of it, which is 6,048 seconds.
+    assert.deepEqual(await say(), []);
+    assert.deepEqual(await say(`${secret}.604800.${Date.now() - 6_000_000}`), []);
+    const [again] = await say(`${secret}.604800.${Date.now() - 6_060_000}`);
+    const [, same, later] = /^([0-9a-f]{32})\.604800\.(\d{13}); .*; Max-Age=604800$/.exec(again);
+    assert.equal(same, secret);
+    assert(later >= since);
+    // Only the page of this visitor gives it, so an answer that comes late cannot take the place of the cookie of a new one.
+    const old = `${secret}.604800.1`;
+    assert.deepEqual(await say(old, '0'.repeat(32)), []);
+    browser.cookies.set(cookie, old);
+    const answer = await browser.ask('/account');
+    assert.deepEqual([given(answer), /<h1>(.*?)<\/h1>/.exec(answer.text)[1]], [[], 'Ana']);
+    // Somebody can write anything in their own cookie.
+    for (const changed of [`${secret}.a.b`, `${secret}.604800`, `${secret}.604800.99999999999999999999`, `${secret}.18446744073709551615.18446744073709551615`, `${secret}.1.2.3`]) {
+      assert.deepEqual([changed, await say(changed)], [changed, []]);
+      assert.equal(await nameFor(browser, [...browser.cookies].map((pair) => pair.join('=')).join('; ')), 'Ana');
+    }
+  },
+
+  async 'should load the document again when the browser lost the cookie of an open page'() {
+    for (const act of [(tab) => tab.press('0'), (tab, stream) => stream.cut()]) {
+      const browser = await enterSite();
+      const tab = await browser.openTab('/account');
+      browser.cookies.delete(browser.cookie);
+      act(tab, browser.streams.at(-1));
+      await tab.until(() => browser.outside.length > 0, 'the browser loads the document again');
+      const { length } = browser.streams;
+      await pause(2000);
+      assert.deepEqual([browser.outside, browser.streams.length], [[`${origin}/account`], length]);
+      assert.equal(await nameFor(browser), 'Nobody');
+      assert.match(browser.secret(), /^[0-9a-f]{32}$/);
+    }
+  },
+
+  async 'should not load documents for ever in a browser that takes no cookies'() {
+    const browser = await enterSite();
+    const { error } = console;
+    const problems = [];
+    console.error = (problem) => problems.push(problem);
+    browser.openTab('/', () => browser.cookies.delete(browser.cookie)).catch(() => {});
+    await pause(2500);
+    console.error = error;
+    assert.deepEqual([browser.outside.length, browser.streams.length, problems.length], [0, 1, 1]);
+    assert.match(problems[0], /needs the cookie of its site/);
   },
 
   async 'should leave the browser as it was when the program refuses'() {

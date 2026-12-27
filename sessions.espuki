@@ -46,8 +46,14 @@ input {new secret} (Result of U8String or SystemError) {random list of 16 bytes;
 # The text that a program has for the visitor whose cookie has a secret. Nobody can get the secret from it.
 core {visitor with secret U8String $secret} U8String {hexadecimal text of (sha256 of (utf8 bytes of secret))}.
 
-# A visitor that a browser becomes. The browser can get the secret once the program saved what belongs to the visitor.
-Struct [$secret U8String, $isSaved Boolean] → NewVisitor.
+# The cookie of a visitor: the secret, and how many seconds the browser keeps it. Without them, it keeps it until it closes.
+Struct [$secret U8String, $seconds NaturalNumber?] → VisitorCookie.
+
+# The cookie of a browser that came without one.
+core {cookie of a guest with secret U8String $secret} VisitorCookie {VisitorCookie [$secret secret, $seconds nothing]}.
+
+# A visitor that a browser becomes. The browser can get the cookie once the program saved what belongs to the visitor.
+Struct [$cookie VisitorCookie, $isSaved Boolean] → NewVisitor.
 
 # The time that a browser has to come for its new visitor before its other pages load again without it.
 core {time to become a visitor} NaturalNumber {10000}.
@@ -119,8 +125,8 @@ core {PagesNews of Type $event} Type {
     ]),
     # The program makes a new visitor of the browser of a page.
     $renewing VisitorRequest,
-    # The browser of a page comes for the secret of its new visitor. There is none before the program saved what belongs to it.
-    $collecting (Struct [$name U8String, $secret (Deferred of (U8String?))]),
+    # The browser of a page comes for the cookie of its new visitor. There is none before the program saved what belongs to it.
+    $collecting (Struct [$name U8String, $cookie (Deferred of (VisitorCookie?))]),
     # The browser of a page with a name has another visitor from now on.
     $renewed U8String,
     # The answer is whether the page can have the file.
@@ -164,8 +170,8 @@ core {ended U8String $name for Type $event} (PagesNews of event) {(PagesNews of 
 core {renewing VisitorRequest $asked for Type $event} (PagesNews of event) {(PagesNews of event) [$renewing asked]}.
 
 core {
-  collecting U8String $name answering (Deferred of (U8String?)) $secret for Type $event
-} (PagesNews of event) {(PagesNews of event) [$collecting [$name name, $secret secret]]}.
+  collecting U8String $name answering (Deferred of (VisitorCookie?)) $cookie for Type $event
+} (PagesNews of event) {(PagesNews of event) [$collecting [$name name, $cookie cookie]]}.
 
 core {renewed U8String $name for Type $event} (PagesNews of event) {(PagesNews of event) [$renewed name]}.
 
@@ -265,25 +271,42 @@ core {(OpenPage of (Type $event)) $page without Upload $upload} (OpenPage of eve
 
 core {
   (OpenPage of (Type $event)) $page before the visitor with secret U8String $secret
-} (OpenPage of event) {page with [$newVisitor (NewVisitor [$secret secret, $isSaved false])]}.
+} (OpenPage of event) {
+  page with [
+    $newVisitor (NewVisitor [$cookie (cookie of a guest with secret secret), $isSaved false])
+  ]
+}.
 
 # Whether the program saved what belongs to the last visitor that a page asked for.
 core {(OpenPage of (Type $event)) $page expects U8String $visitor} Boolean {
-  (page $newVisitor) match [$none {false}, $some {(visitor with secret (_ $secret)) equals visitor}]
+  (page $newVisitor) match [
+    $none {false},
+    $some {(visitor with secret ((_ $cookie) $secret)) equals visitor}
+  ]
 }.
 
-core {(OpenPage of (Type $event)) $page with its new visitor saved} (OpenPage of event) {
-  (page $newVisitor) match [$none {page}, $some {page with [$newVisitor (_ with [$isSaved true])]}]
+core {
+  (OpenPage of (Type $event)) $page with its new visitor saved for NaturalNumber? $seconds seconds
+} (OpenPage of event) {
+  (page $newVisitor) match [
+    $none {page},
+    $some {
+      _ → before.
+      page with [
+        $newVisitor (NewVisitor [$cookie ((before $cookie) with [$seconds seconds]), $isSaved true])
+      ]
+    }
+  ]
 }.
 
-# The secret that the browser of a page gets, or nothing when no visitor waits for it.
-core {secret for the page U8String $name in (Pages of (Type $event)) $open} U8String? {
+# The cookie that the browser of a page gets, or nothing when no visitor waits for it.
+core {cookie for the page U8String $name in (Pages of (Type $event)) $open} VisitorCookie? {
   (open at name) match [
     $none {nothing},
     $some {
       (_ $newVisitor) match [
         $none {nothing},
-        $some {(_ $isSaved) match [$true {_ $secret}, $false {nothing}]}
+        $some {(_ $isSaved) match [$true {_ $cookie}, $false {nothing}]}
       ]
     }
   ]
@@ -433,7 +456,12 @@ shell {
                   _ → page.
                   page expects (saved $visitor) → isExpected.
                   complete (saved $isExpected) with isExpected.
-                  isExpected match [$true {open and name showing (page with its new visitor saved)}, $false {open}]
+                  isExpected match [
+                    $true {
+                      open and name showing (page with its new visitor saved for (saved $seconds) seconds)
+                    },
+                    $false {open}
+                  ]
                 }
               ]
             }
@@ -442,7 +470,7 @@ shell {
         },
         $collecting {
           _ → asked.
-          complete (asked $secret) with (secret for the page (asked $name) in open).
+          complete (asked $cookie) with (cookie for the page (asked $name) in open).
           hear news for open with files in uploads
         },
         $renewed {

@@ -749,7 +749,7 @@ export function connect(root) {
       messages.splice(0, count);
       if (status >= 400) {
         // The program does not know something that the person did, so what the page shows can be wrong. The page can also have
-        // ended (410), as when the browser became another visitor in another tab.
+        // ended (410), as when the browser became another visitor in another tab or lost its cookie.
         if (status !== 410) console.error(`The program refused what the page said, with the status ${status}. A new page opens.`);
         startAgain();
       }
@@ -831,6 +831,12 @@ export function connect(root) {
     goTo(url.href);
   }
 
+  // The document can be about to go away for another one, as for an address that makes a new visitor of the browser, and loading
+  // this one again would stop that.
+  function loadAgain() {
+    setTimeout(() => location.reload(), isLeaving ? 10_000 : 0);
+  }
+
   function receive(message) {
     if (message.address !== undefined) {
       // The program sends it again when the browser comes back.
@@ -841,9 +847,20 @@ export function connect(root) {
       return;
     }
     if (message.missing) {
-      // The server says what it has there. The document can be about to go away for another one, as for an address that makes a
-      // new visitor of the browser, and loading this one again would stop that.
-      setTimeout(() => location.reload(), isLeaving ? 10_000 : 0);
+      // The server says what it has there.
+      loadAgain();
+      return;
+    }
+    if (message.stranger) {
+      // The cookie of the page ended or the person deleted it, and a document brings another one. A browser that takes no cookies
+      // never joined a page, and would load documents for ever.
+      source.close();
+      if (root.hasAttribute('data-joined')) {
+        loadAgain();
+      } else {
+        document.documentElement.setAttribute('data-disconnected', '');
+        console.error('The page needs the cookie of its site, and the browser did not keep it.');
+      }
       return;
     }
     page.receive(message);

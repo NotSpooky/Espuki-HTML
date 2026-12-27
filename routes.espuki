@@ -31,9 +31,9 @@ import "writing.espuki" only [
 
 import "optionals" only [{_ has a value}, {_ or _}, {values in _}].
 
-import "pages.espuki" only [Destination, {Screen of _}, {as a new visitor}].
+import "pages.espuki" only [Destination, {Screen of _}, {as a new visitor}, {message for a stranger}].
 
-import "sessions.espuki" only [{visitor with secret _}].
+import "sessions.espuki" only [VisitorCookie, {cookie of a guest with secret _}, {visitor with secret _}].
 
 import "algorithms" only [{_ starts with _}].
 
@@ -186,20 +186,65 @@ core {
 core {visitor of HttpRequest $request in Site $site or U8String $secret} Visitor {
   cookie (cookie name "visitor" of site) of request → known.
   Visitor [
-    $name (visitor with secret (known or secret)),
+    $name (visitor with secret (((known or secret) split by ".") at 0)),
     $networkAddress (network address of request in site),
     $isNew (not (known has a value)),
     $canEnter (request can enter site)
   ]
 }.
 
-# The cookie for the browser of a new visitor, which has the secret.
-core {cookies of Visitor $visitor with U8String $secret for Site $site} (List of U8String) {
-  (visitor $isNew) match [
-    # 400 days, which is the most that browsers take.
-    $true {[cookie "visitor" with secret for site lasting "; Max-Age=34560000"]},
-    $false {[]}
+# The cookie that the browser of a visitor needs with a document: none when it brought one.
+core {first cookie of Visitor $visitor with secret U8String $secret} VisitorCookie? {
+  (visitor $isNew) match [$true {cookie of a guest with secret secret}, $false {nothing}]
+}.
+
+# The header that gives a browser the cookie of a visitor at a moment, in milliseconds since 1970, if there is one to give. One that
+# the browser keeps for some seconds says how many and when it got it, as `secret.604800.1767225600000`, because the server keeps
+# nothing about it.
+core {header for VisitorCookie? $cookie in Site $site at NaturalNumber $now} (List of U8String) {
+  cookie match [
+    $none {[]},
+    $some {
+      _ → given.
+      (given $seconds) match [
+        $none {[cookie "visitor" with (given $secret) for site lasting ""]},
+        $some {
+          U8String of _ → seconds.
+          [
+            cookie "visitor" with ([given $secret, seconds, U8String of now] separated by ".") for site lasting ("; Max-Age=" joined with seconds)
+          ]
+        }
+      ]
+    }
   ]
+}.
+
+# The cookie of a request when the browser needs it again, so that its time starts again: after a hundredth of that time, because
+# an answer with a cookie can arrive after the one that makes a new visitor of the browser, and would take its place.
+core {
+  cookie to give again for HttpRequest $request in Site $site at NaturalNumber $now
+} VisitorCookie? {
+  ((cookie (cookie name "visitor" of site) of request) or "") split by "." → parts.
+  ((length of parts) equals 3) match [
+    $true {
+      NaturalNumber from (parts at 1) → seconds.
+      seconds match [
+        $none {nothing},
+        $some {
+          ((_ divided by 100) at most (seconds from ((NaturalNumber from (parts at 2)) or now) to now)) match [
+            $true {VisitorCookie [$secret (parts at 0), $seconds seconds]},
+            $false {nothing}
+          ]
+        }
+      ]
+    },
+    $false {nothing}
+  ]
+}.
+
+# How many seconds there are between two moments, or none when the first one did not come yet, as after a change of the clock.
+core {seconds from NaturalNumber $before to NaturalNumber $now} NaturalNumber {
+  (before at most now) match [$true {(now minus before)! divided by 1000}, $false {0}]
 }.
 
 # The script of the pages. A browser keeps the one that the document names until the library has another one.
@@ -216,21 +261,19 @@ core {script asked with U8String $query} Response {
 # The document of a page, with its first version, which `client.js` goes on with (`@contract page-messages`). A page that says
 # that something is wrong has the status for it.
 core {
-  document of Site $site for Visitor $visitor with U8String $secret showing (List of Node) $nodes of page U8String $session at NaturalNumber $now
+  document of Site $site giving (List of U8String) $cookies showing (List of Node) $nodes of page U8String $session at NaturalNumber $now
 } HttpAnswer {
-  document of site for visitor with secret showing nodes of page session at now with status nothing
+  document of site giving cookies showing nodes of page session at now with status nothing
 }.
 
 # The document of a page without its content, which the browser gets when it asks for the changes of a new page. The status
 # says to a search engine that it has to come back later.
-core {
-  document of Site $site for Visitor $visitor with U8String $secret without content
-} HttpAnswer {
-  document of site for visitor with secret showing [] of page nothing at 0 with status "503 Service Unavailable"
+core {document of Site $site giving (List of U8String) $cookies without content} HttpAnswer {
+  document of site giving cookies showing [] of page nothing at 0 with status "503 Service Unavailable"
 }.
 
 core {
-  document of Site $site for Visitor $visitor with U8String $secret showing (List of Node) $nodes of page U8String? $session at NaturalNumber $now with status U8String? $status
+  document of Site $site giving (List of U8String) $cookies showing (List of Node) $nodes of page U8String? $session at NaturalNumber $now with status U8String? $status
 } HttpAnswer {
   (site $uploads) match [$none {nothing}, $some {(_ $limit)}] → (NaturalNumber?) limit.
   $div [
@@ -260,7 +303,7 @@ core {
       "frame-ancestors 'none'"
     ] separated by "; ",
     "referrer-policy: no-referrer"
-  ] followed by (cookies of visitor with secret for site))
+  ] followed by cookies)
 }.
 
 # The address of a site in a text that a browser would open from one of its pages, or nothing for another site.
@@ -290,24 +333,8 @@ core {way from Address $address of Site $site in (Screen of (Type $event)) $scre
   ]
 }.
 
-# A visitor whose browser needs the cookie with another secret, which the program asked for, or the same one without a secret.
-core {Visitor $visitor renewed when U8String? $secret} Visitor {
-  (secret has a value) match [$true {visitor with [$isNew true]}, $false {visitor}]
-}.
-
-# The answer to a browser that comes for the cookie of its new visitor. It is empty when the browser has it already.
-core {
-  answer for the new visitor of Visitor $visitor with U8String? $secret in Site $site
-} HttpAnswer {
-  answer "204 No Content" with "" as "text/plain" and headers (cookies of (visitor renewed when secret) with (secret or "") for site)
-}.
-
-# The answer that sends the browser of a visitor to an address.
-core {
-  going to Url $address for Visitor $visitor with U8String $secret from Site $site
-} HttpAnswer {
-  going to (U8String of address) with headers (cookies of visitor with secret for site)
-}.
+# The answer that sends a browser to an address.
+core {going to Url $address giving (List of U8String) $cookies} HttpAnswer {going to (U8String of address) with headers cookies}.
 
 # Whether a part of a path is the name of a file or a folder that the server shows. It never starts with a point, so no
 # path leaves the folder and nobody sees hidden files.
@@ -319,6 +346,14 @@ core {U8String $part is a file name} Boolean {
 }.
 
 core {nothing here} Route {Route [$answer (no place at the address)]}.
+
+# The page ended, or belongs to the visitor that the browser was before. The browser opens a new one.
+core {no page any more} HttpAnswer {refusal "410 Gone" because "The page is not there any more."}.
+
+# What a browser without its cookie gets in the place of the changes of its page.
+core {no cookie any more} HttpAnswer {
+  answer "200 OK" with (["data: ", (message for a stranger) $text, "\n\n"] separated by "") as "text/event-stream" and headers []
+}.
 
 # A file of the folder of the site. Browsers can keep one whose name changes with its content.
 core {file at U8String $path in FilePath $folder as MediaType $type} Response {
@@ -413,7 +448,12 @@ core {route of HttpRequest $request in Site $site for Visitor $visitor} Route {
                 },
                 $false {
                   (visitor $isNew) match [
-                    $true {refused "This site needs its cookie."},
+                    # The browser lost the cookie of its page. One that takes no cookies also comes here.
+                    $true {
+                      Route [
+                        $answer (((request $method) equals "GET") match [$true {no cookie any more}, $false {no page any more}])
+                      ]
+                    },
                     $false {
                       ((request $method) equals "GET") match [$true {changes for request}, $false {message in request in site for visitor}]
                     }

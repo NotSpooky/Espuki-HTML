@@ -483,6 +483,9 @@ core {message without an answer to BrowserEvent $happened} JsonText {object with
 # The browser loads the address where it is, for which the page has nothing.
 core {message to load} JsonText {object with [member "missing" as (json of true)]}.
 
+# The browser lost its cookie, so it loads the address where it is, which gives it another one.
+core {message for a stranger} JsonText {object with [member "stranger" as (json of true)]}.
+
 core {news of a browser back with version NaturalNumber $number for Type $event} (News of event) {(News of event) [$back number]}.
 
 core {last news for Type $event} (News of event) {(News of event) [$closed nothing]}.
@@ -507,7 +510,7 @@ Sum [
   $wanted (Deferred of U8String),
   # The program saved what belongs to the new visitor, so the browser can become it. The answer is whether it will: the page can
   # have ended, or asked for another one later.
-  $saved (Struct [$visitor U8String, $isExpected (Deferred of Boolean)])
+  $saved (Struct [$visitor U8String, $seconds NaturalNumber?, $isExpected (Deferred of Boolean)])
 ] → VisitorStep.
 
 Struct [$id U8String, $visitor U8String, $step VisitorStep] → VisitorRequest.
@@ -523,23 +526,30 @@ core {
 }.
 
 core {
-  request of (Page of (Type $event)) $page to become U8String $visitor answering (Deferred of Boolean) $isExpected
+  request of (Page of (Type $event)) $page to become U8String $visitor lasting (time of a cookie)? $seconds answering (Deferred of Boolean) $isExpected
 } VisitorRequest {
+  seconds match [$none {nothing}, $some {NaturalNumber of _}] → (NaturalNumber?) time.
   VisitorRequest [
     $id (page $id),
     $visitor (page $visitor),
-    $step (VisitorStep [$saved [$visitor visitor, $isExpected isExpected]])
+    $step (VisitorStep [$saved [$visitor visitor, $seconds time, $isExpected isExpected]])
   ]
 }.
+
+# How many seconds a browser can keep a cookie: up to 400 days, which is the most that browsers take.
+core {time of a cookie} Type {Bounded [$minimum 1, $maximum 34_560_000]}.
 
 # Makes a new visitor of the browser of a page, when a person enters or leaves, so nobody can use a copy of the cookie from before.
 # The block gets the text that the pages of the new visitor have in `$visitor`, saves what belongs to it, and gives the address that
 # the browser loads then. When it gives nothing, the browser stays as it was. Nobody can come as the new visitor before the block
 # ended.
 #
-#   renew the visitor of page with {_ → visitor. save the session of account for visitor. url "/"}
+#   renew the visitor of page lasting 604_800 with {_ → visitor. save the session of account for visitor. url "/"}
+#
+# The browser keeps the cookie of the new visitor for some seconds, which start again while the person uses the site. Without them,
+# it forgets the cookie when it closes, as the one of every visitor whom the program did not make.
 shell {
-  renew the visitor of (Page of (Type $event)) $page with (ShellBlock [$input U8String, $result Url?]) $enter
+  renew the visitor of (Page of (Type $event)) $page (lasting (time of a cookie)? $seconds or nothing) with (ShellBlock [$input U8String, $result Url?]) $enter
 } Nothing {
   (page $renewals) match [
     $none {throw "Only a page that `serve` shows has a visitor who can change."},
@@ -553,7 +563,7 @@ shell {
         $some {
           _ → address.
           deferred Boolean → isExpected.
-          put (request of page to become visitor answering isExpected) in renewals.
+          put (request of page to become visitor lasting seconds answering isExpected) in renewals.
           (await (promise of isExpected)) match [
             $true {put (news of address address as (as a new visitor) for event) in (page $news)},
             $false {nothing}
