@@ -44,6 +44,8 @@ import "responses.espuki" only [
   Response,
   {file _ has the hash of its content},
   {media type of file _},
+  {media type _},
+  {response _ as _},
   {response from file _ as _},
   {seconds of a year}
 ].
@@ -137,6 +139,7 @@ core {U8String $text is a network address} Boolean {
 # for its visitor.
 Sum [
   $answer HttpAnswer,
+  $script Response,
   # Something at an address of the site, which `place of _` says when the program has no response for it.
   $open Request,
   # The changes of a page from now on: of one that the browser had, with the version that it shows, or of a new one, which
@@ -197,6 +200,17 @@ core {cookies of Visitor $visitor with U8String $secret for Site $site} (List of
   ]
 }.
 
+# The script of the pages. A browser keeps the one that the document names until the library has another one.
+core {address of the script} Url {url (["/client.js", client script hash] separated by "?")}.
+
+core {script asked with U8String $query} Response {
+  (query equals (client script hash)) match [
+    $true {Keeping [$everybody (seconds of a year)]},
+    $false {Keeping [$nobody nothing]}
+  ] → keeping.
+  (response (utf8 bytes of (client script)) as (media type "text/javascript; charset=utf-8")) with [$keeping keeping]
+}.
+
 # The document of a page, with its first version, which `client.js` goes on with (`@contract page-messages`). A page that says
 # that something is wrong has the status for it.
 core {
@@ -225,7 +239,7 @@ core {
     $dataUploads limit
   ] ((Html of Never) [$nodes nodes, $handlers []]) → root.
   (surroundings of nodes) marked → around.
-  document (title of nodes inside around in (site $title)) in (site $language) around (first version (root $nodes) at now) with (site $styles) and [url "/client.js"] and around → document.
+  document (title of nodes inside around in (site $title)) in (site $language) around (first version (root $nodes) at now) with (site $styles) and [address of the script] and around → document.
   answer (status or (((around $attributes) at "status") or "200 OK")) with (U8String of document) as "text/html" and headers ([
     # Only the scripts of the site can run code in the page.
     [
@@ -377,11 +391,7 @@ core {route of HttpRequest $request in Site $site for Visitor $visitor} Route {
               (((request $method) equals "GET") and (not ((request $path) equals "/changes"))) match [
                 $true {
                   ((request $path) equals "/client.js") match [
-                    $true {
-                      Route [
-                        $answer (answer "200 OK" with (client script) as "text/javascript" and headers [])
-                      ]
-                    },
+                    $true {Route [$script (script asked with (request $query))]},
                     $false {request for the program in request of visitor}
                   ]
                 },

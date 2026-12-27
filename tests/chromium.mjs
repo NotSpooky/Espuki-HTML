@@ -32,9 +32,7 @@ writeFileSync(join(folder, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEA
 const [menuSite, firstSite] = await Promise.all([start(menus, folder), start(first, folder)]);
 const browser = await openBrowser();
 const page = await browser.page(menuSite.line.replace('Open ', ''), { width: 800, height: 600 });
-await page.until("document.querySelector('.corner')", 'the page opens');
-// A press before the script runs does nothing.
-await page.pause(300);
+await page.until("document.querySelector('[data-joined]')", 'the page opens');
 
 const place = (what) => page.run(`(() => { const { left, top, right, bottom } = document.querySelector(${JSON.stringify(what)}).getBoundingClientRect(); return { left, top, right, bottom }; })()`);
 const isOpen = (name, turn) => page.until(`document.querySelector('.menu[open] p')?.textContent === '${name} ${turn}'`, `the menu ${name} ${turn} opens`);
@@ -46,9 +44,9 @@ const focused = () => page.run('document.activeElement.textContent');
 // Makes a page go to another document, after the answer to this.
 const leave = (tab, code) => tab.run(`setTimeout(() => { ${code}; }), undefined`);
 
-// A page of the site of the first answers, whose script waits until `release`.
-async function early(address) {
-  const tab = await browser.page(firstSite.line.replace('Open ', ''), { width: 800, height: 600, held: '*/client.js' });
+// A page of the site of the first answers, whose script waits until `release`, or what it asks the server for.
+async function early(address, held = '*/client.js*') {
+  const tab = await browser.page(firstSite.line.replace('Open ', ''), { width: 800, height: 600, held });
   await tab.until("document.querySelector('main')", 'the first answer');
   if (address) {
     await leave(tab, `location.href = ${JSON.stringify(address)}`);
@@ -156,6 +154,24 @@ const tests = {
     assert.equal(await tab.run(state), expected.replace('true]', 'false]'));
     assert.equal(await tab.run("[...document.querySelectorAll('form, input, textarea, select')].every((node) => node.isFirst)"), true);
     assert.deepEqual(problemsOf(tab), []);
+    await tab.close();
+  },
+
+  async 'should answer later to what the person presses while the script waits for the program'() {
+    const tab = await early('/', '*/changes*');
+    // The script runs, and the program has not said anything.
+    await tab.until("document.adoptedStyleSheets.length > 0", 'the script');
+    await tab.run(`${labelled('Name')}.select()`);
+    await tab.type('Eva');
+    await tab.press('Enter');
+    await tab.click('Dark');
+    assert.equal(await tab.run("document.documentElement.dataset.theme + document.getElementById('espuki-page').hasAttribute('data-joined')"), 'lightfalse');
+    await tab.join();
+    await tab.has('said', 'sent');
+    await tab.has('texts', 'Hello, Eva');
+    await tab.until("document.documentElement.dataset.theme === 'dark'", 'the theme');
+    assert.equal(await tab.run('location.pathname + location.search'), '/');
+    assert.equal(await tab.run("document.getElementById('said').textContent.split('sent').length"), 2);
     await tab.close();
   },
 

@@ -59,7 +59,7 @@ const tests = {
     const [, attributes, head] = /<html([^>]*)><head>(.*)<\/head>/s.exec(answer.text);
     assert.equal(attributes, ' data-page="data-theme lang style" data-theme="light" lang="es" style="color-scheme:light"');
     assert.match(head, /<title>Ana &lt;here&gt;<\/title>/);
-    assert.match(head, /<script type="module" src="\/client\.js"><\/script><meta content="#ffffff" data-page name="theme-color"><meta content="The page of &quot;Ana&quot;" data-page name="description">/);
+    assert.match(head, /<script type="module" src="\/client\.js\?[0-9a-f]+"><\/script><meta content="#ffffff" data-page name="theme-color"><meta content="The page of &quot;Ana&quot;" data-page name="description">/);
     assert.match(head, /<meta content="https:\/\/first\.example\.com\/dot\.png" data-page property="og:image"><link data-page href="https:\/\/first\.example\.com\/titled" rel="canonical">$/);
     // The body has none of it.
     assert(!/<body>.*(<html|<meta|<title)/s.test(answer.text));
@@ -118,6 +118,16 @@ const tests = {
     await tab.until(() => time('late').textContent === 'some day', 'the words of the page');
     await pause(150);
     assert.equal(time('late').textContent, 'some day');
+  },
+
+  async 'should let browsers keep its script until it changes'() {
+    const [, address] = /<script type="module" src="([^"]+)">/.exec((await ask('/')).text);
+    const script = await ask(address);
+    assert.match(address, /^\/client\.js\?[0-9a-f]{16}$/);
+    assert.equal(script.text, readFileSync(new URL('../client.js', import.meta.url), 'utf8'));
+    assert.deepEqual([script.headers['content-type'], script.headers['cache-control']], ['text/javascript; charset=utf-8', 'public, max-age=31536000, immutable']);
+    const other = await ask('/client.js');
+    assert.deepEqual([other.text === script.text, other.headers['cache-control']], [true, 'no-store']);
   },
 
   async 'should let browsers keep the files whose name has a hash of their content'() {

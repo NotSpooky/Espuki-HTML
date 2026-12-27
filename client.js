@@ -23,6 +23,9 @@ const PASSING = new Set(['animationend', 'ended', 'error', 'load', 'play']);
 // The events with which a person uses a control, so a dialog that opens then belongs to it.
 const PRESSES = new Set(['click', 'contextmenu', 'dblclick', 'keydown']);
 
+// What a person can do before the first version of the program arrives, besides what they write. The page answers to it then.
+const EARLY = ['click', 'submit'];
+
 // How many characters of messages go in a request, unless one alone has more, and how many bytes the program takes.
 const MESSAGES_SIZE = 200_000;
 const REQUEST_SIZE = 1_048_576;
@@ -76,9 +79,9 @@ function isTouched(field) {
 }
 
 // Keeps the content of `root` as the program says. The first version takes the elements that `root` has already, because the
-// server wrote them in the document, so what the person did with them stays. `send` takes each message for the program, and `receive` gets the ones
-// that come from it. `upload` sends a file to the program: it gives what the program needs to know about it, and says
-// which part of the file has arrived, from 0 to 1.
+// server wrote them in the document, so what the person did with them stays. `send` takes each message for the program, and
+// `receive` gets the ones that come from it. `upload` sends a file to the program: it gives what the program needs to know about
+// it, and says which part of the file has arrived, from 0 to 1.
 export function openPage(root, send, upload = async () => ({ refused: 'failed' })) {
   const { document } = globalThis;
   // What the page knows about each node: its parent, its children, what it answers to and the values of its fields.
@@ -116,6 +119,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   const boxes = new CSSStyleSheet();
   boxes.replaceSync(`:where(${WIDGET}, ${PART}):where(:not([hidden])) { display: block; }`);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, boxes];
+  // The events from before the first version.
+  const early = [];
   let version = 0;
   let sent = 0;
   let answered = 0;
@@ -424,6 +429,11 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   // The innermost element that answers to an event is the only one that gets it.
   function hear(event) {
     if (moving) return;
+    if (version === 0) {
+      if (event.type === 'submit') event.preventDefault();
+      if (EARLY.includes(event.type)) early.push(event);
+      return;
+    }
     if (known.get(event.target)?.fields !== undefined) unsettled.add(event.target);
     if (event.type === 'change' && event.target === typing) typing = null;
     for (let node = event.target; node && node !== root; node = event.bubbles ? node.parentNode : null) {
@@ -533,7 +543,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   }
 
   // What the person writes, also in a field that answers to nothing.
-  for (const name of ['input', 'change']) hearAll(name);
+  for (const name of ['input', 'change', ...EARLY]) hearAll(name);
   // Puts what the parts around the page say in the document. The last one counts for the title and for each attribute.
   function settleAround() {
     for (const part of around) if (!isKept(part)) around.delete(part);
@@ -622,7 +632,12 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       }
       version = message.version;
       answered = message.answered;
-      if (isFirst) tellTouched();
+      if (isFirst) {
+        tellTouched();
+        for (const event of early.splice(0)) hear(event);
+        // The styles and the tests of a site can know that the page answers now.
+        root.setAttribute('data-joined', '');
+      }
       settle();
       // The field got the focus from the page or from a dialog that opened, or from the browser before this script ran.
       const active = document.activeElement;
@@ -664,7 +679,6 @@ export function connect(root) {
   const here = () => location.pathname + location.search;
   let source = null;
   let retry = 0;
-  let page = null;
   // The page that the program started for the document.
   let session = root.getAttribute('data-session') ?? '';
   // The number of the last address where the program sent the person.
@@ -675,6 +689,8 @@ export function connect(root) {
   let shown = here();
   // The address whose page the person has not seen yet: a new one shows its start.
   let opening = null;
+  // It keeps what the person does until the first version arrives.
+  let page = openPage(root, send, upload);
 
   // One request at a time, so that the messages arrive in their order. A request that failed goes again: the program knows
   // the number of each event, so it does not matter whether the first one arrived.
@@ -788,8 +804,8 @@ export function connect(root) {
   // The browser would open the same address again after an interruption, and the version is another one then.
   function open() {
     const at = here();
-    if (page === null) shown = at;
-    const place = new URLSearchParams({ at, session, version: page?.version ?? 0 });
+    if (page.version === 0) shown = at;
+    const place = new URLSearchParams({ at, session, version: page.version });
     source = new EventSource(`/changes?${place}`);
     // What the server says about the time takes a while to arrive, so the largest difference of a connection is the best one. The
     // countdowns are never ahead of the server.
@@ -803,11 +819,13 @@ export function connect(root) {
         session = data;
         messages = [];
         destination = 0;
-        page?.close();
-        page = null;
         shown = at;
+        // One that shows nothing yet can go on with another page of the program.
+        if (page.version > 0) {
+          page.close();
+          page = openPage(root, send, upload);
+        }
       }
-      page ??= openPage(root, send, upload);
       // The person can have followed a link meanwhile.
       visit();
       document.documentElement.removeAttribute('data-disconnected');

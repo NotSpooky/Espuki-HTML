@@ -96,7 +96,10 @@ The program gives the events of these moments to `serve`, after `visiting`:
   in the place of the answers with that status.
 - `$html [$status 404] []` in the page gives the first answer that status, so a search engine forgets an address that has nothing
   any more. The page can say so with the design of the site.
-- What a person presses before the script runs does nothing, except the links. A form never sends its fields to an address then.
+- What a person presses while the script waits for the program gets its answer when the first version arrives, after what they wrote.
+  Before the script runs, only the links work, and a form does nothing with its fields. That time is short, because browsers keep
+  `client.js` until the library has another one. The element `#espuki-page` has the attribute `data-joined` when the page answers,
+  for styles and for tests that press something at once.
 - No cache keeps a document, because it can have what only its visitor may see. After the button to go back or a reload, the
   browser asks for a new one.
 

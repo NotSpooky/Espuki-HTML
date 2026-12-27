@@ -42,7 +42,7 @@ const tests = {
   async 'should show only the files of its folder'() {
     assert.equal(entered.status, 303);
     const page = await ask('/');
-    assert.match(page.text, /<script type="module" src="\/client\.js">/);
+    assert.match(page.text, /<script type="module" src="\/client\.js\?[0-9a-f]+">/);
     assert(!page.text.includes(address.searchParams.get('key')));
     const styles = await ask('/tasks.css');
     assert.equal(styles.headers['content-type'], 'text/css; charset=utf-8');

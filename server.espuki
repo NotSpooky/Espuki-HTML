@@ -532,6 +532,7 @@ shell {
                   request without cookies → asking.
                   (route of asking in site for visitor) match [
                     $answer {send (bytes of _) to browser connection},
+                    $script {send response _ to connection},
                     $open {
                       _ → wanted.
                       (response to wanted by respond) match [
