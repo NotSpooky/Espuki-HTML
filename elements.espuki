@@ -23,6 +23,7 @@ Struct [$gives U8String, $takes U8String, $text Boolean, $groups U8String?] → 
 #   "style": CSS properties with their values.
 #   "units": the `TimeUnits` of a countdown.
 #   "format": the parts of a date with the way to write each one (`date parts` of `times.espuki`).
+#   "wait": a Boolean as for a flag, or the words for the time that something takes.
 #   "choice": one of the texts in `$choices`.
 Struct [$kind U8String, $choices (List of U8String)] → AttributeRule.
 
@@ -107,6 +108,8 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "hidden inert autofocus" of "html shape formula" are "flag",
     # Not of HTML: the page selects the text of the field when it gives it the focus.
     attributes "autoselect" of "input textarea" are "flag",
+    # Not of HTML: the element takes no other press until the program has worked through the last one.
+    attributes "waits" of "a button form" are "wait",
     attributes "draggable spellcheck contenteditable" of "html shape formula" are "state",
     attributes "dir" of "html shape formula" are "choice" from ["ltr", "rtl", "auto"],
     attributes "translate" of "html shape formula" are "choice" from ["yes", "no"],

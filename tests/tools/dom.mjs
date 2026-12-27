@@ -74,7 +74,10 @@ class Node {
     node.parentNode = this;
   }
 
-  replaceChildren() { for (const child of [...this.childNodes]) child.remove(); }
+  replaceChildren(...nodes) {
+    for (const child of [...this.childNodes]) child.remove();
+    for (const node of nodes) this.insertBefore(node, null);
+  }
 }
 
 class Text extends Node {
@@ -165,7 +168,7 @@ class Element extends Node {
 
   // Only the selectors that `client.js` has.
   closest(selector) {
-    const [name, attribute] = { 'a[href]': ['a', 'href'], select: ['select'], '[lang]': [null, 'lang'] }[selector];
+    const [name, attribute] = { 'a[href]': ['a', 'href'], select: ['select'], dialog: ['dialog'], '[lang]': [null, 'lang'] }[selector];
     return (name === null || this.localName === name) && (!attribute || this.hasAttribute(attribute)) ? this : this.parentNode?.closest?.(selector) ?? null;
   }
 

@@ -17,6 +17,7 @@ too, so its parent gives it everything that it shows.
 | `bind:value` | `$value` and `$oninput (with text {...})` |
 | `bind:value` of a `<select>` with objects | `(chosen among items)`, `(with one of items {...})` and `(options for items named by {...})` |
 | `bind:checked`, `bind:group` | `$checked` and `$onchange` |
+| `use:enhance`, with `disabled={submitting}` and `{submitting ? 'Saving...' : 'Save'}` | `$waits "Saving..."` in the form or the button ([presses that wait](../README.md#presses-that-wait-for-an-answer)) |
 | a function in a property, for the parent | `(component) as {PageEvent [$part _]}` |
 | `{@render children()}` and snippets | a parameter with the type of a part |
 | `<dialog>`, and a package for menus beside a button | `$dialog` with `$open`, and the styles in "Dialogs and menus" of the README |

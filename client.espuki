@@ -1,5 +1,5 @@
 # A part of the SHA-256 of the script. Its address has it, so browsers keep the script until it changes.
-core {client script hash} U8String {"51fdf80472740e36"}.
+core {client script hash} U8String {"c0ae4daed4ca73a0"}.
 
 # The code of `client.js`, which `tests/tools/embed.mjs` writes here.
 core {client script} U8String {
@@ -46,6 +46,15 @@ const PART = 'espuki-part';
 const AROUND = 'html';
 const FROM_PAGE = 'data-page';
 
+// How many milliseconds an element goes on waiting when the answer sends the person to another address, unless the page changes
+// before. The browser can also stay where it is, as when the address is a file to keep.
+const WAY = 5000;
+
+// How many milliseconds after an answer such an address still belongs to it, and how many a screen reader needs to know a new part
+// of the page before its words arrive.
+const RIGHT_AFTER = 1000;
+const NOTICED = 100;
+
 // The shortest time between two changes of the countdowns, in milliseconds, so that many of them do not keep the browser busy.
 const TICK = 100;
 
@@ -77,6 +86,12 @@ export function momentText(moment, format, language) {
     console.warn(`The page has no language with the name ${language}.`);
   }
   return new Intl.DateTimeFormat(languages, options).format(moment);
+}
+
+// Whether a person reads a text in a node. The ones of a drawing are its description or a part of it.
+function hasWords(node) {
+  if (node.nodeType === Node.TEXT_NODE) return node.data.trim() !== '';
+  return node.localName !== 'svg' && [...node.childNodes].some(hasWords);
 }
 
 // Compares two paths by the place of their elements in the page.
@@ -135,9 +150,10 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   // What the server or the page before wrote in the head, until the first version takes it.
   const headWritten = [...document.head.querySelectorAll(`[${FROM_PAGE}]`)];
   const open = new AbortController();
-  // Widgets and their parts are boxes, unless a style of the site says something else.
+  // Widgets and their parts are boxes, and what waits for an answer looks like it, unless a style of the site says something else.
   const boxes = new CSSStyleSheet();
-  boxes.replaceSync(`:where(${WIDGET}, ${PART}):where(:not([hidden])) { display: block; }`);
+  boxes.replaceSync(`:where(${WIDGET}, ${PART}):where(:not([hidden])) { display: block; }
+:where(a, button):where([data-waiting]) { cursor: progress; opacity: 0.6; }`);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, boxes];
   // The events from before the first version.
   const early = [];
@@ -145,6 +161,13 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   let sent = 0;
   let answered = 0;
   let waiting = null;
+  // The elements with the attribute `waits` whose last press the program has not worked through, each one with the number of that
+  // event, the button that shows it, if there is one, and what gives everything back. Then the ones that the last answer ended, the
+  // moment of that answer, and whether the browser goes to another document.
+  const waits = new Map();
+  let over = [];
+  let overAt = 0;
+  let leaves = false;
   let composing = false;
   let moving = false;
   // The element that has just got the attribute `autofocus`.
@@ -419,6 +442,69 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     send({ event: { number: sent, version, ...happened } });
   }
 
+  // From here until the program has worked through an event, its element takes no other press. A button or a link shows the words of
+  // the attribute `waits`, and a form shows them in the button that sent it.
+  function startWait(node, button, number, hush = () => {}) {
+    const wait = { number, button, hush };
+    waits.set(node, wait);
+    showWait(node, wait);
+  }
+
+  // The words go in the place of the content of the button, unless it has none, as one with only a drawing. The button does not get
+  // the attribute `disabled`, which would take the focus away.
+  function showWait(node, wait) {
+    const { button } = wait;
+    const words = node.getAttribute('waits');
+    const content = words && button && hasWords(button) ? [...button.childNodes] : null;
+    const isDisabled = button?.getAttribute('aria-disabled') ?? null;
+    node.setAttribute('data-waiting', '');
+    button?.setAttribute('data-waiting', '');
+    button?.setAttribute('aria-disabled', 'true');
+    if (content) button.replaceChildren(document.createTextNode(words));
+    wait.hide = () => {
+      node.removeAttribute('data-waiting');
+      button?.removeAttribute('data-waiting');
+      if (isDisabled === null) button?.removeAttribute('aria-disabled');
+      else button.setAttribute('aria-disabled', isDisabled);
+      if (content) button.replaceChildren(...content);
+    };
+  }
+
+  // Gives the elements that wait what the program wrote in them, so that it can change. A button can wait for itself and its form.
+  function hideWaits() {
+    for (const { hide } of [...waits.values()].reverse()) hide();
+  }
+
+  // Ends the waits that are over and shows the others again.
+  function showWaits() {
+    const ended = [];
+    for (const [node, wait] of waits) {
+      if (isKept(node) && (leaves || wait.number > answered)) {
+        showWait(node, wait);
+      } else {
+        waits.delete(node);
+        wait.hush();
+        ended.push([node, wait.button]);
+      }
+    }
+    return ended;
+  }
+
+  // Says some words to a screen reader, if there are any, and gives what stops it. While a dialog is open, a screen reader hears
+  // nothing outside of it.
+  function say(words, node) {
+    if (words === '') return undefined;
+    const status = document.createElement('div');
+    status.setAttribute('role', 'status');
+    status.style.cssText = 'position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap';
+    (node.closest('dialog') ?? document.body).append(status);
+    const start = setTimeout(() => { status.textContent = words; }, NOTICED);
+    return () => {
+      clearTimeout(start);
+      status.remove();
+    };
+  }
+
   // Sends some files and then tells the program about them. Meanwhile the element has the attribute `data-uploading`, and
   // its CSS variable `--uploaded` goes from 0 to 1.
   async function tellFiles(node, name, files) {
@@ -472,11 +558,18 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       if (hasNothing && event.type !== 'drop') return;
       if (opensLink || REPLACED.has(event.type) || typeof reads === 'object' || (given.files && event.type === 'paste')) event.preventDefault();
       if (hasNothing) return;
+      const isForm = node.localName === 'form';
+      const mustWait = event.type === (isForm ? 'submit' : 'click') && node.hasAttribute('waits');
+      if (mustWait && waits.has(node)) {
+        event.preventDefault();
+        return;
+      }
       if (PRESSES.has(event.type)) pressed = node;
       // Firefox only starts a drag that has some data.
       if (event.type === 'dragstart' && event.dataTransfer?.types.length === 0) event.dataTransfer.setData('text/plain', '');
       if (given.files) tellFiles(node, event.type, given.files);
       else tell({ path: pathOf(node), name: event.type, detail: given });
+      if (mustWait) startWait(node, isForm ? event.submitter ?? null : node, sent, say(node.getAttribute('waits'), node));
       return;
     }
     if (isField && event.type === 'input' && event.target === document.activeElement) typing = event.target;
@@ -654,6 +747,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       if (!(message.version > version)) return;
       const isFirst = version === 0;
       const focused = document.activeElement;
+      hideWaits();
       if (message.children !== undefined) {
         moving = true;
         try {
@@ -670,6 +764,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       }
       version = message.version;
       answered = message.answered;
+      over = showWaits();
+      overAt = performance.now();
       if (isFirst) {
         tellTouched();
         for (const event of early.splice(0)) hear(event);
@@ -693,9 +789,24 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       tick();
     },
 
+    // The program sends the person to another address, which can be the answer to a press. What waited for it goes on waiting until
+    // the page of that address is there, so nobody presses it again on the way.
+    goOnWaiting(isToDocument) {
+      leaves ||= isToDocument;
+      if (performance.now() - overAt < RIGHT_AFTER) for (const [node, button] of over) if (!waits.has(node)) startWait(node, button, answered);
+      over = [];
+      setTimeout(() => {
+        leaves = false;
+        hideWaits();
+        showWaits();
+      }, WAY);
+    },
+
     // Leaves `root` empty, for another page.
     close() {
       open.abort();
+      for (const { hush } of waits.values()) hush();
+      waits.clear();
       clearTimeout(ticking);
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== boxes);
       root.replaceChildren();
@@ -819,13 +930,15 @@ export function connect(root) {
 
   // Goes to an address: inside the page when it is one of the site, or as any link otherwise. It can take the place of the
   // current one in the history.
-  function goTo(address, replaces = false) {
+  function goTo(address, replaces = false, isAnswer = false) {
     const url = new URL(address, location.href);
     if (url.origin !== location.origin) {
+      if (isAnswer) page.goOnWaiting(true);
       location[replaces ? 'replace' : 'assign'](url.href);
     } else if (url.href !== location.href) {
       history[replaces ? 'replaceState' : 'pushState'](null, '', url.href);
       opening = url;
+      if (isAnswer && here() !== shown) page.goOnWaiting(false);
       visit();
     }
   }
@@ -852,8 +965,10 @@ export function connect(root) {
       // The program sends it again when the browser comes back.
       const isNew = message.number > destination;
       destination = Math.max(destination, message.number);
-      if (isNew && message.way === 'newVisitor') becomeNewVisitor(message.address);
-      else if (isNew) goTo(message.address, message.way === 'replacement');
+      if (isNew && message.way === 'newVisitor') {
+        page.goOnWaiting(true);
+        becomeNewVisitor(message.address);
+      } else if (isNew) goTo(message.address, message.way === 'replacement', true);
       return;
     }
     if (message.missing) {

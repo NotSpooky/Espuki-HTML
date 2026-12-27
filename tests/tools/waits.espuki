@@ -1,0 +1,134 @@
+# A shop whose buttons, form and link wait for the answer to a press, which takes a while. `tests/waits.mjs` and `tests/chromium.mjs`
+# use it. The argument of the program is the address of another site, where a person pays.
+import "../../addresses.espuki" only [Address, {url to _}].
+
+import "../../html.espuki".
+
+import "../../pages.espuki" only [{go to _ in _}].
+
+import "../../server.espuki".
+
+Struct [
+  $place U8String,
+  # How many of each thing the person has.
+  $seeds NaturalNumber,
+  $steps NaturalNumber,
+  $notes (List of U8String),
+  $asks Boolean
+] → Shop.
+
+Sum [
+  $opened U8String,
+  $noted U8String,
+  [
+    $bought,
+    $looked,
+    $stepped,
+    $sent,
+    $followed,
+    $paid,
+    $left,
+    $failed,
+    $asked,
+    $deleted
+  ] Nothing
+] → ShopEvent.
+
+core {event at Address $address} ShopEvent {ShopEvent [$opened ((address $parts) separated by "/")]}.
+
+core {shop page Shop $shop} (Html of ShopEvent) {
+  $main [] [
+    $h1 [] (["Seeds", U8String of (shop $seeds)] separated by " "),
+    $p [$id "place"] (shop $place),
+    $button [$id "buy", $waits "Buying...", $onclick (ShopEvent [$bought nothing])] [$strong [] "Buy", text (["", U8String of (shop $steps)] separated by " ")],
+    $button [
+      $id "look",
+      $waits true,
+      $ariaDisabled false,
+      $onclick (ShopEvent [$looked nothing])
+    ] "Look",
+    $button [
+      $id "icon",
+      $waits "Turning the page...",
+      $ariaLabel "Turn",
+      $onclick (ShopEvent [$looked nothing])
+    ] [$svg [$viewBox "0 0 10 10"] [$text [$y 8] "T"]],
+    $button [$id "step", $onclick (ShopEvent [$stepped nothing])] (U8String of (shop $steps)),
+    $a [
+      $id "follow",
+      $href (url "/follow"),
+      $waits "Following...",
+      $onclick (ShopEvent [$followed nothing])
+    ] "Follow",
+    $form [$waits "Sending...", $onsubmit (ShopEvent [$sent nothing])] [
+      $input [$ariaLabel "Note", $oninput (with text {ShopEvent [$noted _]})] [],
+      $button [$id "send", $type "submit"] "Send"
+    ],
+    $ul [] ((shop $notes) map {$li [] _}),
+    $button [
+      $id "pay",
+      $ariaLabel "Pay for the seeds",
+      $waits "Paying...",
+      $onclick (ShopEvent [$paid nothing])
+    ] "Pay",
+    $button [$id "leave", $waits "Leaving...", $onclick (ShopEvent [$left nothing])] "Leave",
+    $button [$id "fail", $waits "Failing...", $onclick (ShopEvent [$failed nothing])] "Fail",
+    $button [$id "ask", $onclick (ShopEvent [$asked nothing])] "Ask",
+    ($dialog [$open true] [
+      $button [$id "delete", $waits "Deleting...", $onclick (ShopEvent [$deleted nothing])] "Delete"
+    ]) when (shop $asks)
+  ]
+}.
+
+core {Shop $shop after ShopEvent $event} Shop {
+  event match [
+    $opened {shop with [$place _]},
+    $bought {shop with [$seeds ((shop $seeds) plus 1)!]},
+    $stepped {shop with [$steps ((shop $steps) plus 1)!]},
+    $sent {shop with [$notes ((shop $notes) followed by ["sent"])]},
+    $noted {shop with [$notes ((shop $notes) followed by [_])]},
+    $followed {shop with [$place "followed"]},
+    $asked {shop with [$asks true]},
+    $deleted {shop with [$asks false]},
+    [$looked, $paid, $left, $failed] {shop}
+  ]
+}.
+
+# How long the work for an event takes, in milliseconds.
+core {time of ShopEvent $event} NaturalNumber {
+  event match [
+    [$opened, $noted, $stepped, $asked] {0},
+    [$bought, $looked, $sent, $followed, $paid, $left, $failed, $deleted] {300}
+  ]
+}.
+
+core {empty shop} Shop {Shop [$place "", $seeds 0, $steps 0, $notes [], $asks false]}.
+
+core {other site in (List of U8String) $arguments} (Result of Url) {[$succeeded (url from (arguments at 0))!]}.
+
+input {given site} (Result of Url) {program arguments; other site in _}.
+
+shell {main} Nothing {
+  given site; match [$failed {throw (_ $message)}, $succeeded {_}] → otherSite.
+  serve "Shop" at 0 from (empty shop) showing {shop page _} answering {
+    _ → turn.
+    wait (time of (turn $event)) milliseconds.
+    (turn $event) match [
+      $paid {go to otherSite in (turn $page)},
+      $left {go to (url to ["left"]) in (turn $page)},
+      $failed {throw "The shop is closed."},
+      [
+        $opened,
+        $noted,
+        $bought,
+        $looked,
+        $stepped,
+        $sent,
+        $followed,
+        $asked,
+        $deleted
+      ] {nothing}
+    ].
+    (turn $state) after (turn $event)
+  } visiting {event at _}
+}.

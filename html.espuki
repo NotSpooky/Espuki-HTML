@@ -195,6 +195,8 @@ core {event of element Symbol $tag with Type $given around Type $inner} Type {
   (attributes in given) have "moment" → isMoment.
   assert (not (isCountdown and isMoment)) because "A `$time` has `$until`, for the time that is left, or `$moment`, for a date, and not both.".
   assert (not ((isCountdown or isMoment) and (not (inner equals (List of Nothing))))) because "A `$time` with `$until` or `$moment` has no content, because the browser writes the time there.".
+  (tag equals $form) match [$true {"onsubmit"}, $false {"onclick"}] → press.
+  assert ((not ((attributes in given) have "waits")) or ((attributes in given) have press)) because "`$waits` goes beside the event that waits for its answer: `$onsubmit` in a form, and `$onclick` in a button or a link.".
   (List of U8String) of ((attributes in given) map {problem of _ in element tag}) → problems.
   assert (not (problems contains "name")) because "The element has no attribute with this name.".
   assert (not (problems contains "url")) because "An attribute with an address, such as `$href`, takes a `Url`: `url \"/home\"`, or `url from _` for a text that the program gets.".
@@ -204,6 +206,7 @@ core {event of element Symbol $tag with Type $given around Type $inner} Type {
   assert (not (problems contains "html")) because "This attribute takes an `HtmlText`.".
   assert (not (problems contains "style")) because "The attribute `$style` takes properties of CSS with their values, such as `[$marginTop \"4px\"]`.".
   assert (not (problems contains "units")) because "The units of a countdown are `TimeUnits`, such as `time units \"day days h min s\"`.".
+  assert (not (problems contains "wait")) because "The attribute `$waits` takes a Boolean, or the words for the time until the answer, such as `$waits \"Saving...\"`.".
   assert (not (problems contains "format")) because "The format of a moment has the parts to show and how to write them, such as `[$year \"numeric\", $month \"short\", $day \"numeric\"]`. The others are `$weekday`, `$hour`, `$minute`, `$second` and `$timeZoneName`.".
   assert (problems all {_ equals ""}) because "This attribute takes a text.".
   one event in [event in attributes given, event in content inner]
@@ -299,6 +302,10 @@ core {U8String $kind takes values of Type $valueType} Boolean {
     [$key "style", $value (valueType are styles)],
     [$key "units", $value (valueType equals TimeUnits)],
     [$key "format", $value (valueType has only parts of a date)],
+    [
+      $key "wait",
+      $value ((valueType equals U8String) or (valueType equals Boolean))
+    ],
     [$key "choice", $value (valueType equals U8String)]
   ]; (_ at kind)!
 }.
@@ -330,7 +337,7 @@ core {text of (Type $valueType) $value for Symbol $rule} U8String? {
 
 # A flag is there without a value or is not there, and a state is always one of two words.
 core {boolean text of Boolean $value for Symbol $rule} U8String? {
-  (rule equals $flag) match [
+  ([$flag, $wait] contains rule) match [
     $true {value match [$true {""}, $false {nothing}]},
     $false {value match [$true {"true"}, $false {"false"}]}
   ]

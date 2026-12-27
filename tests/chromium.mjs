@@ -2,19 +2,21 @@
 // reader of HTML that puts elements where they can be: menus with the styles of the README, and what a person does before the
 // script of a page runs. The variable `CHROMIUM` of the environment has the path of the browser:
 //
-//   CHROMIUM=/usr/bin/chromium node tests/chromium.mjs <programs built from menus, first, versions and accounts.espuki
-//     of tests/tools>
+//   CHROMIUM=/usr/bin/chromium node tests/chromium.mjs <programs built from menus, first, versions, accounts and
+//     waits.espuki of tests/tools>
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runTests, start } from './tools/browser.mjs';
 import { openBrowser } from './tools/chromium.mjs';
 
-const [menus, first, versions, accounts] = process.argv.slice(2);
-assert(accounts, 'Write the paths of the four programs.');
+const [menus, first, versions, accounts, waits] = process.argv.slice(2);
+assert(waits, 'Write the paths of the five programs.');
 
 const [, menu] = /^```css\n(.*?)^```$/ms.exec(readFileSync(new URL('../README.md', import.meta.url), 'utf8'));
 const folder = mkdtempSync(join(tmpdir(), 'espuki-html-'));
@@ -30,7 +32,16 @@ writeFileSync(join(folder, 'menus.css'), `${menu}
 copyFileSync(new URL('files/frame.js', import.meta.url), join(folder, 'frame.js'));
 // A picture of one pixel.
 writeFileSync(join(folder, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
-const [menuSite, firstSite, accountSite] = await Promise.all([start(menus, folder), start(first, folder), start(accounts)]);
+// Another site, where a person pays, which takes a while to answer.
+const payments = [];
+const otherSite = createServer((request, answer) => {
+  if (request.url === '/pay') payments.push(request.url);
+  setTimeout(() => answer.setHeader('content-type', 'text/html').end('<title>Payment</title><h1>Payment</h1>'), 1500);
+}).listen(0, '127.0.0.1');
+await once(otherSite, 'listening');
+const [menuSite, firstSite, accountSite, shopSite] = await Promise.all([
+  start(menus, folder), start(first, folder), start(accounts), start(waits, `http://127.0.0.1:${otherSite.address().port}/pay`),
+]);
 const browser = await openBrowser();
 const page = await browser.page(menuSite.line.replace('Open ', ''), { width: 800, height: 600 });
 await page.until("document.querySelector('[data-joined]')", 'the page opens');
@@ -400,6 +411,83 @@ const tests = {
     await tab.close();
   },
 
+  async 'should take one press of what waits for an answer, and show and say that it is on its way'() {
+    const tab = await browser.page(shopSite.line.replace('Open ', ''));
+    await tab.until("document.querySelector('[data-joined]')", 'the page opens');
+    const has = (id, text) => tab.until(`document.getElementById('${id}').textContent === ${JSON.stringify(text)}`, `${id} has ${text}`);
+    const seeds = () => tab.run("document.querySelector('h1').textContent");
+    // Two presses of a person in a hurry.
+    const pressTwice = async (id) => {
+      const { x, y } = await tab.where(`css=#${id}`);
+      for (const clickCount of [1, 2]) for (const type of ['mousePressed', 'mouseReleased']) await tab.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount });
+    };
+    // What the browser gives to a screen reader. It leaves out what is behind a dialog.
+    const says = async (words) => {
+      for (const end = Date.now() + 2000; Date.now() < end;) {
+        const { nodes } = await tab.send('Accessibility.getFullAXTree');
+        const status = nodes.find(({ ignored, role }) => !ignored && role?.value === 'status');
+        const inside = (node) => [node.name?.value, ...(node.childIds ?? []).flatMap((id) => inside(nodes.find(({ nodeId }) => nodeId === id)))];
+        if (status && inside(status).includes(words)) return;
+      }
+      assert.fail(`A screen reader does not hear: ${words}`);
+    };
+    await pressTwice('buy');
+    await has('buy', 'Buying...');
+    assert.deepEqual(await tab.run("(({ opacity, cursor }) => [opacity, cursor])(getComputedStyle(document.getElementById('buy')))"), ['0.6', 'progress']);
+    await says('Buying...');
+    await has('buy', 'Buy 0');
+    assert.equal(await tab.run('document.activeElement.id'), 'buy');
+    // A key that stays down presses the button again and again.
+    for (let turn = 0; turn < 5; turn += 1) await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', autoRepeat: turn > 0 });
+    await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await has('buy', 'Buying...');
+    await has('buy', 'Buy 0');
+    await tab.pause(400);
+    assert.equal(await seeds(), 'Seeds 2');
+
+    // The person sees it before anything goes through the network.
+    const network = (offline) => tab.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await tab.send('Network.enable');
+    await network(true);
+    await tab.click('css=#buy');
+    await has('buy', 'Buying...');
+    await tab.pause(600);
+    await has('buy', 'Buying...');
+    await network(false);
+    await has('buy', 'Buy 0');
+    assert.equal(await seeds(), 'Seeds 3');
+
+    // The browser says which button sent the form, also with the key.
+    const notes = () => tab.run("[...document.querySelectorAll('li')].map((note) => note.textContent).join(' ')");
+    await pressTwice('send');
+    await has('send', 'Sending...');
+    await has('send', 'Send');
+    await tab.click('Note');
+    await tab.type('a');
+    await tab.press('Enter');
+    await has('send', 'Sending...');
+    await tab.press('Enter');
+    await has('send', 'Send');
+    await tab.until("document.querySelectorAll('li').length >= 3", 'the notes');
+    await tab.pause(400);
+    assert.equal(await notes(), 'sent a sent');
+
+    await tab.click('css=#ask');
+    await tab.until("document.querySelector('dialog')?.open", 'the dialog');
+    await pressTwice('delete');
+    await says('Deleting...');
+    await tab.until("!document.querySelector('dialog')", 'the dialog goes away');
+    assert.equal(await tab.run("document.querySelectorAll('[role=status]').length"), 0);
+
+    // The program answers after 300 milliseconds, and the other site 1,500 later. The browser takes no orders of this test meanwhile.
+    await tab.run("for (const time of [100, 600, 1000]) setTimeout(() => document.getElementById('pay').click(), time)");
+    await tab.click('css=#pay');
+    await tab.until("document.title === 'Payment'", 'the other site');
+    assert.equal(payments.length, 1);
+    assert.deepEqual(problemsOf(tab).filter((problem) => !/ERR_INTERNET_DISCONNECTED/.test(problem)), []);
+    await tab.close();
+  },
+
   async 'should find no problem in the page'() {
     assert.deepEqual(problemsOf(page), []);
   },
@@ -410,5 +498,7 @@ await browser.close();
 menuSite.stop();
 firstSite.stop();
 accountSite.stop();
+shopSite.stop();
+otherSite.close();
 rmSync(folder, { recursive: true });
 process.exit(hasPassed ? 0 : 1);

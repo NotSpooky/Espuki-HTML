@@ -147,6 +147,35 @@ core {name field U8String $name} (Html of NameEvent) {
   selected, so that the person can write another one in its place.
 - Give `$key` to the items of a list that can move or go away. Then each one keeps its element, its focus and its scroll.
 
+## Presses that wait for an answer
+
+Each press is an event, so two fast ones on "Buy" buy two things. A button, a link or a form with `$waits` takes no other press
+until the program has worked through the last one, and shows other words meanwhile:
+
+```espuki
+core {name buttons} (Html of NameEvent) {
+  group of [
+    $button [$waits "Saving...", $onclick (NameEvent [$accepted nothing])] "Save",
+    $form [$waits "Leaving...", $onsubmit (NameEvent [$left nothing])] [$button [$type "submit"] "Leave"]
+  ]
+}.
+```
+
+- `$waits` goes beside the event: `$onclick` in a button or a link, and `$onsubmit` in a form, which shows the words in the button
+  that sent it. Everything without it sends every event, as a counter, a field and a game need.
+- The wait starts in the browser at once, also when the network is slow. It ends when the code of `answering` for that event has
+  ended, also when nothing on the page changed. What an `async` block does goes on after that, so say in the state that it is on its
+  way, and use `$disabled`.
+- When the answer goes to another address, the wait goes on until that page is there, for 5 seconds at most.
+- A screen reader says the words. A button with only a drawing keeps it, and only the screen reader says the words of `$waits`.
+  `$waits true` changes no words, and a screen reader may only say that the button is not available.
+- The element, and the button that sent a form, have the attribute `data-waiting`. The library makes the button paler, and the styles
+  of the site go before that: `button:is(:disabled, [data-waiting]) { ... }`. The button keeps the focus.
+- A press that the network loses goes again, and the program gets it once. When the page ends meanwhile, a new one opens, where
+  nothing waits.
+- This is for people in a hurry. Somebody can also press in two tabs or send events by hand, so check in the database what must not
+  happen twice.
+
 ## Countdowns
 
 `$until` in a `$time` shows how much time is left until a moment, and `$onended` tells the program that it came:

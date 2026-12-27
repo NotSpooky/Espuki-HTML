@@ -42,20 +42,21 @@ start client with_program client lines
 start versions with_program versions versions
 start times with_program times times
 start accounts with_program accounts accounts
+start waits with_program waits waits
 start server with_program server site
 start first with_program first first
 start long with_program long site
 start failures with_program failures failing accounts
 start internet with_program internet internet
 if [ -n "$CHROMIUM" ]; then
-  start chromium with_program chromium menus first versions accounts
+  start chromium with_program chromium menus first versions accounts waits
 else
   start chromium echo 'skipped the check in a real browser, because the variable CHROMIUM does not have the path of one'
 fi
 wait
 
 failed=0
-for name in files embed docs refused proofs writing client versions times accounts server first long failures internet chromium; do
+for name in files embed docs refused proofs writing client versions times accounts waits server first long failures internet chromium; do
   cat "$results/$name.output"
   if [ "$(cat "$results/$name.status")" != 0 ]; then
     echo "The check $name failed."
