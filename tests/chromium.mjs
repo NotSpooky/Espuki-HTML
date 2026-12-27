@@ -115,7 +115,7 @@ const tests = {
 
   async 'should show the first answer without its script, and keep what the person did there'() {
     const tab = await early();
-    assert.equal(await tab.run(`${labelled('Name')} === document.activeElement`), true);
+    await tab.until(`${labelled('Name')} === document.activeElement`, 'the browser gives the focus to the name');
     await tab.run("document.querySelectorAll('form, input, textarea, select').forEach((node) => { node.isFirst = true; }); getSelection();");
     // The name has the focus. A form does nothing before the script runs, so its fields never get to the address.
     await tab.run(`${labelled('Name')}.select()`);
@@ -142,6 +142,24 @@ const tests = {
     await tab.pause(200);
     assert.equal(await tab.run(state), expected.replace('true]', 'false]'));
     assert.equal(await tab.run("[...document.querySelectorAll('form, input, textarea, select')].every((node) => node.isFirst)"), true);
+    assert.deepEqual(problemsOf(tab), []);
+    await tab.close();
+  },
+
+  async 'should have the theme and the title of the page before the script runs, and change them later'() {
+    const tab = await early('/titled');
+    const around = "JSON.stringify([document.title, document.documentElement.lang, getComputedStyle(document.documentElement).colorScheme, document.querySelector('[name=theme-color]').content, document.head.children.length])";
+    assert.equal(await tab.run(around), '["Ana <here>","es","light","#ffffff",8]');
+    await tab.run("document.querySelector('[name=theme-color]').isFirst = true");
+    await tab.join();
+    assert.equal(await tab.run(around), '["Ana <here>","es","light","#ffffff",8]');
+    await tab.click('Dark');
+    await tab.until("getComputedStyle(document.documentElement).colorScheme === 'dark'", 'the other theme');
+    await tab.click('css=[aria-label="Name"]');
+    await tab.type('s');
+    await tab.until("document.title.includes('s <here>')", 'the title with the name');
+    assert.equal(await tab.run("document.querySelector('[name=theme-color]').isFirst && document.querySelector('[name=theme-color]').content"), '#000000');
+    assert.equal(await tab.run('document.head.children.length'), 8);
     assert.deepEqual(problemsOf(tab), []);
     await tab.close();
   },

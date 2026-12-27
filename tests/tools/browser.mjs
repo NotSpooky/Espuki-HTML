@@ -153,11 +153,11 @@ export function openBrowser(origin, secure = {}) {
   // before the script runs, with the document of the server and the element of the page.
   async function openTab(path = '/', meanwhile = () => {}) {
     const answer = await ask(path);
-    const [, title, body] = /<title>(.*?)<\/title>.*<body>(.*)<\/body>/s.exec(answer.text);
+    const [, attributes, head, body] = /<html([^>]*)><head>(.*)<\/head><body>(.*)<\/body>/s.exec(answer.text);
     entries = [origin + path];
     globalThis.location.href = origin + path;
-    const root = openDocument(body, title);
-    await meanwhile({ ...answer, root, title });
+    const root = openDocument(body, head, attributes);
+    await meanwhile({ ...answer, root });
     connect(root);
     const stream = streams.at(-1);
     await until(root, () => stream.hasPage, 'the script goes on with the page');

@@ -63,10 +63,27 @@ core {cases for U8String $given} (List of Case) {
     it should "write several parts without an element around them" writing (group of [text "a", $b [] "c", no html, ($i [] "d") when false]) as "a<b>c</b>",
     it should "keep any text inside a part of an address" writing ($a [$href (url to ["", "evil.com", ["../a?b#", given] separated by " "])] "a") as "<a href=\"/evil.com/..%2fa%3fb%23%20%3cb%3e%20%26%20%22c%22\">a</a>",
     it should "read back the address that it writes" writing (read back [given, "é/%", "+"]) as "&lt;b&gt; &amp; &quot;c&quot;, é/%, +",
+    it should "leave out what is around the page, which only a whole document has" writing ($main [] [$html [$lang "es"] [$title [] "a"], $p [] "b"]) as "<main><p>b</p></main>",
     it should "write a component inside another one" writing ($div [] [
       (counter 2) as {PageEvent [$inner _]},
       $button [$onclick (PageEvent [$pressed nothing])] "a"
     ]) as "<div><button type=\"button\">Count: 2</button><button type=\"button\">a</button></div>"
+  ]
+}.
+
+# A whole document, where the last part that says something counts.
+core {document around U8String $given} Case {
+  $main [] [
+    $html [$lang "es", $dataTheme "light", $title given] [
+      $title [] "first",
+      $meta [$name "description", $content given] []
+    ],
+    $html [$dataTheme "dark"] [$title [] given]
+  ] → body.
+  Case [
+    $should "write a document with what its parts say",
+    $written (U8String of (page "Site" in "en" showing body)),
+    $expected "<!doctype html>\n<html data-theme=\"dark\" lang=\"es\" title=\"&lt;b&gt; &amp; &quot;c&quot;\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>&lt;b&gt; &amp; &quot;c&quot;</title><meta content=\"&lt;b&gt; &amp; &quot;c&quot;\" name=\"description\"></head><body><main></main></body></html>\n"
   ]
 }.
 
@@ -88,7 +105,9 @@ core {problem in Case $case} (List of U8String) {
   ]
 }.
 
-core {problems for U8String $given} (List of U8String) {flattened ((cases for given) map {problem in _})}.
+core {problems for U8String $given} (List of U8String) {
+  flattened (((cases for given) followed by [document around given]) map {problem in _})
+}.
 
 core {report of (List of U8String) $problems} TerminalText {
   ((length of problems) equals 0) match [

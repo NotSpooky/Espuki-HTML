@@ -38,6 +38,9 @@ core {parts sending Type $event} Type {Struct [$nodes (List of Node), $handlers 
 # What most elements take. The other types are for the elements that only some of them take.
 core {Html of Type $event} Type {parts sending event}.
 
+# `title`, `meta` and `link`, for `html`.
+core {Head of Type $event} Type {parts sending event}.
+
 # `li`, for `ul`, `ol` and `menu`.
 core {Item of Type $event} Type {parts sending event}.
 
@@ -71,7 +74,7 @@ core {FormulaCell of Type $event} Type {parts sending event}.
 # The types of the parts that send an event, by their places in the rules.
 core {places sending Type $event} (Map [$key U8String, $value Type]) {
   (Map [$key U8String, $value Type]) of [
-    [$key "html", $value (Html of event)],
+    [$key "html", $value (Html of event)], [$key "head", $value (Head of event)],
     [$key "item", $value (Item of event)],
     [$key "term", $value (Term of event)],
     [$key "tablePart", $value (TablePart of event)],

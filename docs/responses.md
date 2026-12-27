@@ -82,6 +82,10 @@ optional value for a text from outside, and `media type of file "photo.png"` fin
 A drawing or a document of a response cannot run code as the site, and neither can the files. When the code of the block throws an
 exception, the answer has the status 500, and the program goes on.
 
+The block only gets requests with the method GET, so another system cannot send data to the program this way. The program reads a
+file whole before it sends it, and each request for it needs that much memory meanwhile. That is fine for pictures and documents
+of some megabytes. For longer files, such as videos for many people, let the proxy give them from a folder of its own.
+
 ## Files that browsers keep
 
 A browser asks again for each file of `with files in _` when it needs it. It keeps one for a year when its name has a hash of its

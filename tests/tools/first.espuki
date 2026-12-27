@@ -25,6 +25,7 @@ Struct [[$opened, $joined, $ended] NaturalNumber] → Counts.
 Struct [
   $place U8String,
   $network U8String,
+  $isDark Boolean,
   $counts Counts,
   $name U8String,
   $note U8String,
@@ -40,7 +41,7 @@ Sum [
   $moment PageMoment,
   [$name, $note, $size, $color, $late] U8String,
   $isReady Boolean,
-  [$sent, $loaded, $closed, $asked] Nothing
+  [$sent, $loaded, $closed, $asked, $darkened] Nothing
 ] → PageEvent.
 
 core {event at Address $address} PageEvent? {
@@ -56,8 +57,7 @@ core {event at Address $address} PageEvent? {
     "fails",
     "dialog",
     "widget",
-    "moved"
-  ] contains place) match [$true {PageEvent [$opened place]}, $false {nothing}]
+    "moved", "titled", "lost"] contains place) match [$true {PageEvent [$opened place]}, $false {nothing}]
 }.
 
 core {event for PageMoment $moment} PageEvent {PageEvent [$moment moment]}.
@@ -66,6 +66,7 @@ core {first page} Page {
   Page [
     $place "",
     $network "",
+    $isDark false,
     $counts (Counts [[$opened, $joined, $ended] 0]),
     $name "Ana",
     $note "",
@@ -78,6 +79,25 @@ core {first page} Page {
 }.
 
 # --- The page ---
+
+# What every page of the site says about its document.
+core {theme of Page $page} (Html of Never) {
+  (page $isDark) match [$true {"dark"}, $false {"light"}] → theme.
+  (page $isDark) match [$true {"night"}, $false {nothing}] → (U8String?) class.
+  $html [$dataTheme theme, $style [$colorScheme theme], $class class] [
+    $meta [$name "theme-color", $content ((page $isDark) match [$true {"#000000"}, $false {"#ffffff"}])] []
+  ]
+}.
+
+# What a page says about its document, with a title that changes with the name.
+core {description of Page $page} (Html of Never) {
+  $html [$lang "es", $status (((page $place) equals "lost") match [$true {404}, $false {200}])] [
+    $title [] ([page $name, "<here>"] separated by " "),
+    $meta [$name "description", $content (["The page of \"", page $name, "\""] separated by "")] [],
+    $meta [$property "og:image", $content "https://first.example.com/dot.png"] [],
+    $link [$rel ["canonical"], $href (url "https://first.example.com/titled")] []
+  ]
+}.
 
 core {choice of size U8String $size with U8String $chosen} (Html of PageEvent) {
   $label [] [
@@ -171,6 +191,8 @@ core {counts line Counts $counts} U8String {
 
 core {page Page $page} (Html of PageEvent) {
   $main [] [
+    theme of page,
+    (description of page) when (["titled", "lost"] contains (page $place)),
     $h1 [] [text "Page ", $em [] (page $place)],
     $p [$id "counts"] (counts line (page $counts)),
     $p [$id "network"] (page $network),
@@ -179,7 +201,9 @@ core {page Page $page} (Html of PageEvent) {
     $p [$id "texts"] [text "Hello, ", text "", text (page $name)],
     $img [$src (url "/dot.png"), $alt "", $onload (PageEvent [$loaded nothing])] [],
     $button [$onclick (PageEvent [$asked nothing])] "Count",
+    $button [$onclick (PageEvent [$darkened nothing])] "Dark",
     $a [$href (url "/guarded")] "Guarded",
+    $a [$href (url "/titled")] "Titled",
     content of page,
     ($dialog [$open true, $onclose (PageEvent [$closed nothing])] [$button [] "Close"]) when (page $hasDialog)
   ]
@@ -196,7 +220,7 @@ core {Counts $counts after PageEvent $event} Counts {
         $ended {counts with [$ended ((counts $ended) plus 1)!]}
       ]
     },
-    [$name, $note, $size, $color, $late, $isReady, $sent, $loaded, $closed, $asked] {counts}
+    [$name, $note, $size, $color, $late, $isReady, $sent, $loaded, $closed, $asked, $darkened] {counts}
   ]
 }.
 
@@ -215,7 +239,8 @@ core {Page $page after PageEvent $event} Page {
     $sent {page saying "sent"},
     $loaded {page saying "loaded"},
     $closed {page with [$hasDialog false]},
-    $asked {page}
+    $asked {page},
+    $darkened {page with [$isDark (not (page $isDark))]}
   ]
 }.
 
@@ -254,9 +279,7 @@ core {errand of PageEvent $event} Errand {
       $isReady,
       $sent,
       $loaded,
-      $closed,
-      $asked
-    ] {Errand [$none nothing]}
+      $closed, $asked, $darkened] {Errand [$none nothing]}
   ]
 }.
 

@@ -11,6 +11,10 @@ const SIGNS = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' };
 const read = (text) => text.replace(/&\w+;/g, (sign) => SIGNS[sign]);
 const written = (text) => text.replace(/[&<>"]/g, (letter) => Object.keys(SIGNS).find((sign) => SIGNS[sign] === letter));
 
+function setAttributes(node, attributes) {
+  for (const [, name, value] of attributes.matchAll(/([\w-]+)(?:="([^"]*)")?/g)) node.setAttribute(name, read(value ?? ''));
+}
+
 // Puts what some HTML describes in a node.
 function parse(html, root) {
   let parent = root;
@@ -20,7 +24,7 @@ function parse(html, root) {
       parent = parent.parentNode;
     } else if (tag) {
       const node = new Element(tag, NAMESPACES[tag] ?? (parent.localName === 'foreignObject' ? HTML : parent.namespaceURI));
-      for (const [, name, value] of attributes.matchAll(/([\w-]+)(?:="([^"]*)")?/g)) node.setAttribute(name, read(value ?? ''));
+      setAttributes(node, attributes);
       parent.insertBefore(node, null);
       if (!WITHOUT_END.has(tag)) parent = node;
     } else if (text) {
@@ -40,7 +44,7 @@ class Node {
 
   childNodes = [];
 
-  get isConnected() { return this === globalThis.document.body || this.parentNode?.isConnected === true; }
+  get isConnected() { return [document.body, document.head].includes(this) || this.parentNode?.isConnected === true; }
 
   get firstChild() { return this.childNodes[0] ?? null; }
 
@@ -162,6 +166,11 @@ class Element extends Node {
 
   querySelector(name) { return find(this, (node) => node !== this && node.localName === name); }
 
+  // Only for an attribute, as in `[data-page]`.
+  querySelectorAll(selector) { return findAll(this, (node) => node !== this && node.hasAttribute?.(selector.slice(1, -1))); }
+
+  append(node) { this.insertBefore(node, null); }
+
   addEventListener(name, hear, { capture = false, signal } = {}) {
     const listener = [name, hear, capture];
     this.#heard.push(listener);
@@ -194,15 +203,17 @@ class Element extends Node {
   }
 }
 
-// A document whose body has some HTML, or an empty element. It gives that first element of the body.
-export function openDocument(content = '<div></div>', title = '') {
-  const body = new Element('body', HTML);
+// A document with some HTML in its body, or an empty element, and in its head, and with the attributes of the whole document as
+// HTML writes them. It gives the first element of the body.
+export function openDocument(content = '<div></div>', inHead = '', attributes = '') {
+  const [documentElement, head, body] = ['html', 'head', 'body'].map((name) => new Element(name, HTML));
   globalThis.Node = Node;
   globalThis.CSSStyleSheet = class { replaceSync() {} };
   globalThis.document = {
     adoptedStyleSheets: [],
-    documentElement: new Element('html', HTML),
-    title,
+    documentElement,
+    head,
+    title: '',
     baseURI: new URL('../files/', import.meta.url).href,
     getElementById: (id) => find(body, (node) => node.getAttribute?.('id') === id),
     body,
@@ -211,6 +222,9 @@ export function openDocument(content = '<div></div>', title = '') {
     createElementNS: (namespace, name) => new Element(name, namespace),
     createTextNode: (data) => new Text(data),
   };
+  setAttributes(documentElement, attributes);
+  parse(inHead, head);
+  document.title = head.querySelector('title')?.textContent ?? '';
   parse(content, body);
   return body.firstChild;
 }

@@ -2,6 +2,7 @@
 import "html.espuki" only [Element, HtmlText, Node, Url, {Html of _}, {trusted html _}].
 
 import "optionals" only [{_ or _}, {first value for _ from _}].
+import "maps" only [{last value for each key in _}].
 
 # What the writer knows about the elements around some nodes.
 Struct [
@@ -59,7 +60,19 @@ core {escaped U8String $text} U8String {U8String of (flattened (((List of Char) 
 
 # Whether an element has no end in HTML.
 core {U8String $tag has no end} Boolean {
-  ["area", "br", "embed", "hr", "img", "input", "source", "track", "wbr"] contains tag
+  [
+    "area",
+    "br",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "source",
+    "track",
+    "wbr"
+  ] contains tag
 }.
 
 # Whether an element is the choice with a value in a list. A choice without the attribute `value` has its text.
@@ -77,13 +90,7 @@ core {attributes of Element $element inside Surroundings $around} U8String {
   (["select", "textarea"] contains (element $tag)) match [$true {(element $attributes) without "value"}, $false {element $attributes}] → attributes.
   (around $chosen) match [$none {false}, $some {element is the choice _}] → selected.
   selected match [$true {attributes with "selected" as ""}, $false {attributes}] → own.
-  (around $goesOn) match [$true {attributes own of element until the script runs}, $false {own}]; entries of _; _ map {
-    _ → attribute.
-    ((attribute $value) equals "") match [
-      $true {[" ", attribute $key]},
-      $false {[" ", attribute $key, "=\"", escaped (attribute $value), "\""]}
-    ]; _ separated by ""
-  }; separated by ""
+  (around $goesOn) match [$true {attributes own of element until the script runs}, $false {own}]; written attributes _
 }.
 
 # The attributes of an element for a browser where `client.js` has not run yet. That script opens the dialogs over the rest of
@@ -106,9 +113,73 @@ core {
   ]
 }.
 
-# Nodes as HTML.
+# The parts of a page around it are not where the page has them.
 core {nodes (List of Node) $nodes inside Surroundings $around} U8String {
-  nodes map {_ match [$text {escaped _}, $element {element _ inside around}]}; separated by ""
+  nodes map {
+    _ match [
+      $text {escaped _},
+      $element {((_ $tag) equals "html") match [$true {""}, $false {element _ inside around}]}
+    ]
+  }; separated by ""
+}.
+
+# What the parts `html` of a page say about its document (`@contract page-messages`): the attributes of the element `html`, where
+# the last value of each one counts, the last title, and what else goes in the head.
+Struct [
+  $attributes (Map [$key U8String, $value U8String]),
+  $title U8String?,
+  $head (List of Node)
+] → PageSurroundings.
+
+core {parts around the page in (List of Node) $nodes} (List of Element) {
+  flattened (nodes map {
+    _ match [
+      $text {(List of Element) of []},
+      $element {
+        ((_ $tag) equals "html") match [$true {[_]}, $false {parts around the page in (_ $children)}]
+      }
+    ]
+  })
+}.
+
+core {Node $node is a title} Boolean {node match [$text {false}, $element {(_ $tag) equals "title"}]}.
+
+core {surroundings of (List of Node) $nodes} PageSurroundings {
+  parts around the page in nodes → parts.
+  flattened (parts map {_ $children}) → content.
+  (last of (content keep {_ is a title})) match [$none {nothing}, $some {words in [_]}] → (U8String?) title.
+  PageSurroundings [
+    $attributes (last value for each key in (flattened (parts map {entries of (_ $attributes)}))),
+    $title title,
+    $head (content keep {not (_ is a title)})
+  ]
+}.
+
+# The same, where `client.js` can tell what is there for the page from what is there for the site: the attribute `data-page` has the
+# names of the attributes, and marks what is in the head.
+core {PageSurroundings $around marked} PageSurroundings {
+  (around $attributes) without "status" → attributes.
+  ((entries of attributes) map {_ $key}) separated by " " → names.
+  around with [
+    $attributes ((names equals "") match [$true {around $attributes}, $false {(around $attributes) with "data-page" as names}]),
+    $head ((around $head) map {
+      _ match [
+        $text {Node [$text _]},
+        $element {
+          Node [$element (_ with [$attributes ((_ $attributes) with "data-page" as "")])]
+        }
+      ]
+    })
+  ]
+}.
+
+# The title of the tab for a page of a site: its own one, or its first `h1` and the title of the site (`@contract page-messages`).
+core {
+  title of (List of Node) $nodes inside PageSurroundings $around in U8String $site
+} U8String {
+  (heading in nodes) or "" → heading.
+  ((heading equals "") or (heading equals site)) match [$true {site}, $false {[heading, " - ", site] separated by ""}] → usual.
+  (around $title) or usual
 }.
 
 core {element Element $element inside Surroundings $around} U8String {
@@ -160,20 +231,17 @@ core {heading in (List of Node) $nodes} U8String? {
   }
 }.
 
-# The title of the tab for a page of a site: its first `h1` and the title of the site (`@contract page-messages`).
-core {title of (List of Node) $nodes in U8String $site} U8String {
-  (heading in nodes) or "" → heading.
-  ((heading equals "") or (heading equals site)) match [$true {site}, $false {[heading, " - ", site] separated by ""}]
-}.
-
-# A whole page. The language of its text is the one that screen readers use.
+# A whole page. The language of its text is the one that screen readers use. Its parts `html` say more about the document.
 core {
   page U8String $title in U8String $language showing (Html of (Type $event)) $body (with styles (List of Url) $styles or []) (with scripts (List of Url) $scripts or [])
-} HtmlText {document title in language around (written body) with styles and scripts}.
+} HtmlText {
+  surroundings of (body $nodes) → around.
+  document ((around $title) or title) in language around (written body) with styles and scripts and around
+}.
 
 # A whole page around the HTML of its content.
 core {
-  document U8String $title in U8String $language around HtmlText $content with (List of Url) $styles and (List of Url) $scripts
+  document U8String $title in U8String $language around HtmlText $content with (List of Url) $styles and (List of Url) $scripts and PageSurroundings $around
 } HtmlText {
   styles map {
     ["<link rel=\"stylesheet\" href=\"", escaped (U8String of _), "\">"] separated by ""
@@ -181,16 +249,30 @@ core {
   scripts map {
     ["<script type=\"module\" src=\"", escaped (U8String of _), "\"></script>"] separated by ""
   } → programs.
+  (around $attributes) without "status" → attributes.
+  (attributes at "lang") or language → ownLanguage.
   trusted html ([
-    "<!doctype html>\n<html lang=\"",
-    escaped language,
-    "\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>",
+    "<!doctype html>\n<html",
+    written attributes (attributes with "lang" as ownLanguage),
+    "><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>",
     escaped title,
     "</title>",
     links separated by "",
     programs separated by "",
+    nodes (around $head) inside (Surroundings [$open [], $chosen nothing, $goesOn false]),
     "</head><body>",
     U8String of content,
     "</body></html>\n"
   ] separated by "")
+}.
+
+# Attributes with their values, as HTML writes them after the name of an element.
+core {written attributes (Map [$key U8String, $value U8String]) $attributes} U8String {
+  (entries of attributes) map {
+    _ → attribute.
+    ((attribute $value) equals "") match [
+      $true {[" ", attribute $key]},
+      $false {[" ", attribute $key, "=\"", escaped (attribute $value), "\""]}
+    ]; _ separated by ""
+  }; separated by ""
 }.

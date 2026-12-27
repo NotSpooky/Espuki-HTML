@@ -34,6 +34,18 @@ const REQUEST_SIZE = 1_048_576;
 const WIDGET = 'espuki-widget';
 const PART = 'espuki-part';
 
+// The part of a page that says what is around it. Its attributes are for the element of the whole document, and its children for
+// the head, except the title. The server writes them there. In the attribute `data-page`, the document has the names of its
+// attributes that came from the page, and what is in the head for the page has it too, so the next page knows what to take away.
+const AROUND = 'html';
+const FROM_PAGE = 'data-page';
+
+// Compares two paths by the place of their elements in the page.
+function comparePaths(first, second) {
+  const at = first.findIndex((place, level) => place !== second[level]);
+  return first[at] - (second[at] ?? -1);
+}
+
 // Whether the person changed a field since the server wrote it, or the browser did, as when it fills a password. A new element
 // with the same HTML has the value that the browser made of what the server wrote.
 function isTouched(field) {
@@ -67,6 +79,14 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   // The dialogs that are open, each one with the element whose event opened it, if there is one. That element has the
   // attribute `data-opener` meanwhile, so CSS can put the dialog beside it.
   const openers = new Map();
+  // The parts around the page, what they have in the head of the document, and the attributes that they gave to it.
+  const around = new Set();
+  let inHead = [];
+  let given = new Map();
+  const { documentElement } = document;
+  const language = root.getAttribute('data-language') ?? documentElement.getAttribute('lang');
+  // What the server or the page before wrote in the head, until the first version takes it.
+  const headWritten = [...document.head.querySelectorAll(`[${FROM_PAGE}]`)];
   const open = new AbortController();
   // Widgets and their parts are boxes, unless a style of the site says something else.
   const boxes = new CSSStyleSheet();
@@ -82,6 +102,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   let chosen = null;
   // The element that a person used since the page last had everything that the program wants.
   let pressed = null;
+  // The title that the page gives to the tab, if it has one.
+  let title = null;
 
   function create(description, parent) {
     if (typeof description === 'string') {
@@ -101,6 +123,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   function fill(node, { tag, attributes, listeners, children, html }, parent) {
     known.set(node, { parent, children: [], listeners: [], fields: {} });
     if (tag === WIDGET) widgets.set(node, {});
+    if (tag === AROUND) around.add(node);
     listen(node, listeners);
     for (const name of node.getAttributeNames()) {
       // The server writes the value of a list in the option that it selects.
@@ -117,19 +140,31 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     return node.localName === description.tag && !description.listeners.some(([name]) => PASSING.has(name));
   }
 
+  // The element that the server wrote in the head for a description, or a new one.
+  function takeFromHead(description, parent) {
+    const { tag, attributes } = description;
+    const names = Object.keys(attributes);
+    const at = headWritten.findIndex((node) => node.localName === tag && node.getAttributeNames().length === names.length + 1
+      && names.every((name) => node.getAttribute(name) === attributes[name]));
+    if (at < 0) return create(description, parent);
+    const [node] = headWritten.splice(at, 1);
+    fill(node, description, parent);
+    return node;
+  }
+
   // The children of a new element, or of one that the server wrote, whose nodes it takes. It makes the ones that are missing,
   // such as the ones that a browser puts somewhere else, and removes the ones that nobody described.
   function takeChildren(parent, descriptions) {
     // The text of this field is its value.
     if (parent.localName === 'textarea') return [];
+    if (parent.localName === AROUND) return descriptions.map((description) => takeFromHead(description, parent));
     let next = parent.firstChild;
     const children = descriptions.map((description) => {
       let found = description === '' ? null : next;
       while (found && !suitsNode(found, description)) found = found.nextSibling;
       if (!found) {
         const node = create(description, parent);
-        // The module of a widget decides where its parts are.
-        if (parent.localName !== WIDGET) parent.insertBefore(node, next);
+        if (hasPlace(node, parent)) parent.insertBefore(node, next);
         return node;
       }
       while (next !== found) next = removed(next);
@@ -145,6 +180,11 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     });
     while (next) next = removed(next);
     return children;
+  }
+
+  // Whether an element is where the page has it. The module of a widget decides where its parts are.
+  function hasPlace(node, parent) {
+    return node.localName !== AROUND && parent.localName !== AROUND && parent.localName !== WIDGET;
   }
 
   // Removes a node and gives the one after it.
@@ -210,10 +250,9 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     known.get(parent).children = children;
     const kept = new Set(children);
     for (const node of last) if (!kept.has(node)) node.remove();
-    // The module of a widget decides where its parts are.
-    if (parent.localName === WIDGET) return;
-    let place = last.find((node) => kept.has(node)) ?? null;
-    for (const node of children) {
+    const placed = children.filter((node) => hasPlace(node, parent));
+    let place = last.find((node) => kept.has(node) && hasPlace(node, parent)) ?? null;
+    for (const node of placed) {
       if (node === place) place = node.nextSibling;
       else put(node, parent, place);
     }
@@ -465,12 +504,44 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
 
   // What the person writes, also in a field that answers to nothing.
   for (const name of ['input', 'change']) hearAll(name);
+  // Puts what the parts around the page say in the document. The last one counts for the title and for each attribute.
+  function settleAround() {
+    for (const part of around) if (!isKept(part)) around.delete(part);
+    const parts = [...around].map((part) => [pathOf(part), part]).sort(([first], [second]) => comparePaths(first, second)).map(([, part]) => part);
+    const children = parts.flatMap((part) => known.get(part).children);
+    title = children.findLast((node) => node.localName === 'title')?.textContent ?? null;
+    if (title !== null) document.title = title;
+
+    const wanted = children.filter((node) => node.localName !== 'title');
+    for (const node of [...inHead, ...headWritten.splice(0)]) if (!wanted.includes(node)) node.remove();
+    for (const node of wanted) if (!node.isConnected) document.head.append(node);
+    inHead = wanted;
+
+    const own = new Map(parts.flatMap((part) => part.getAttributeNames().map((name) => [name, part.getAttribute(name)])));
+    // It is for the first answer of the server.
+    own.delete('status');
+    const attributes = new Map([...language === null ? [] : [['lang', language]], ...own]);
+    const before = documentElement.getAttribute(FROM_PAGE)?.split(' ') ?? [];
+    for (const name of before) if (!attributes.has(name)) documentElement.removeAttribute(name);
+    for (const [name, value] of attributes) {
+      if ((given.get(name) ?? documentElement.getAttribute(name)) === value) continue;
+      if (name === 'style') documentElement.style.cssText = value;
+      else documentElement.setAttribute(name, value);
+    }
+    given = attributes;
+    const names = [...own.keys()].join(' ');
+    if (names !== before.join(' ')) documentElement.setAttribute(FROM_PAGE, names);
+  }
+
   root.addEventListener('compositionstart', () => { composing = true; }, open);
   root.addEventListener('compositionend', () => { composing = false; settle(); }, open);
 
   return {
     // The last version that the page got.
     get version() { return version; },
+
+    // The title that the page gives to the tab, or null.
+    get title() { return title; },
 
     receive(message) {
       if (message.unanswered !== undefined) {
@@ -486,6 +557,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
         try {
           if (isFirst) known.get(root).children = takeChildren(root, message.children.map(({ added }) => added));
           else setChildren(root, message.children, known.get(root).children);
+          settleAround();
           if (chosen === null && focused !== root && root.contains(focused)) chosen = focused;
           if (chosen !== document.activeElement) chosen?.focus();
           chosen = null;
@@ -513,6 +585,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       root.replaceChildren();
       known.get(root).children = [];
       settleWidgets();
+      // What is around the page stays until the next one says something else.
+      for (const node of inHead) node.setAttribute(FROM_PAGE, '');
     },
   };
 }
@@ -636,8 +710,10 @@ export function connect(root) {
       return;
     }
     page.receive(message);
-    const heading = root.querySelector('h1')?.textContent;
-    document.title = heading && heading !== siteTitle ? `${heading} - ${siteTitle}` : siteTitle;
+    if (page.title === null) {
+      const heading = root.querySelector('h1')?.textContent;
+      document.title = heading && heading !== siteTitle ? `${heading} - ${siteTitle}` : siteTitle;
+    }
     if (opening !== null && message.children !== undefined) {
       const place = opening.hash && document.getElementById(decodeURIComponent(opening.hash.slice(1)));
       if (place) place.scrollIntoView();

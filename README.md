@@ -93,6 +93,7 @@ A component says in its type where it can go:
 | `Cell of Event` | `$td`, `$th` | `$tr` |
 | `Choice of Event` | `$option`, `$optgroup` | `$select`, `$datalist`, `$optgroup` |
 | `Shape of Event` | the ones of SVG | `$svg` and the shapes that hold others |
+| `Head of Event` | `$title`, `$meta`, `$link` | `$html` |
 | `Formula of Event` | the ones of MathML | `$math` and the parts that hold others |
 | `FormulaRow of Event`, `FormulaCell of Event` | `$mtr`, `$mtd` | `$mtable`, `$mtr` |
 
@@ -180,6 +181,36 @@ core {task menu Boolean $isOpen} (Html of MenuEvent) {
 
 .menu::backdrop { background: none; }
 ```
+
+## The title and the head of a page
+
+`$html` says what is around the page. Its attributes are the ones of the element `html`, and its content goes in the `head`:
+
+```espuki
+core {product page U8String $name in U8String $theme} (Html of Never) {
+  $main [] [
+    $html [$dataTheme theme, $style [$colorScheme theme]] [
+      $title [] ([name, "My shop"] separated by " · "),
+      $meta [$name "description", $content "What this product is for."] [],
+      $meta [$name "theme-color", $content "#204060"] [],
+      $meta [$property "og:title", $content name] [],
+      $meta [$property "og:image", $content "https://shop.example.com/cover.png"] [],
+      $link [$rel "canonical", $href (url "https://shop.example.com/products/3")] [],
+      $link [$rel "icon", $href (url "/icon.png")] []
+    ],
+    $h1 [] name
+  ]
+}.
+```
+
+- It can be anywhere in a page, so a component can have its own, and nothing of it is where it stands. When several ones give a
+  title or the same attribute, the last one counts.
+- It is in the first answer of the server, and it changes with the state of the page as everything else does. The title can be
+  `(3) My shop` while three things are ready.
+- Without a `$title`, the title of the tab is the first `$h1` and the title of the site.
+- `$html [$status 404] []` gives a page the status "404 Not Found", for a page of your own that says that there is nothing at
+  the address. `visiting` then gives an event for every address.
+- Other sites that show a link need whole addresses, with `https://`, in `og:image` and `og:url`.
 
 ## Files
 
@@ -270,9 +301,10 @@ With `with moments {event for _}`, the page also gets an event when a browser jo
 ## Addresses
 
 With `visiting {event at _}`, the page has something at each address for which the block gives an event. A link to one of
-them does not load the page again, and the back button works. An address without an event is "404 Not Found".
+them does not load the page again, and the back button works. An address without an event is "404 Not Found",
+with a short text. [`$status`](#the-title-and-the-head-of-a-page) is for a page of your own that says so.
 `go to _ in _` goes to an address from the program, as a link does. When an address only sends the person to another one, such as
-to the page where they sign in, use `replace address with _ in _`. The button to go back then skips it. The title of the tab is the first `$h1` and the title of the site.
+to the page where they sign in, use `replace address with _ in _`. The button to go back then skips it.
 
 ```espuki
 import "addresses.espuki" only [Address].

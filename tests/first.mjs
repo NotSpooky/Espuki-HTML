@@ -53,6 +53,48 @@ const tests = {
     assert.match(session(answer), /^[0-9a-f]{32}$/);
   },
 
+  async 'should say in the first answer what is around the page, and the status of one that is not there'() {
+    const answer = await ask('/titled');
+    assert.equal(answer.status, 200);
+    const [, attributes, head] = /<html([^>]*)><head>(.*)<\/head>/s.exec(answer.text);
+    assert.equal(attributes, ' data-page="data-theme lang style" data-theme="light" lang="es" style="color-scheme:light"');
+    assert.match(head, /<title>Ana &lt;here&gt;<\/title>/);
+    assert.match(head, /<script type="module" src="\/client\.js"><\/script><meta content="#ffffff" data-page name="theme-color"><meta content="The page of &quot;Ana&quot;" data-page name="description">/);
+    assert.match(head, /<meta content="https:\/\/first\.example\.com\/dot\.png" data-page property="og:image"><link data-page href="https:\/\/first\.example\.com\/titled" rel="canonical">$/);
+    // The body has none of it.
+    assert(!/<body>.*(<html|<meta|<title)/s.test(answer.text));
+    const lost = await ask('/lost');
+    assert.deepEqual([lost.status, /<h1>Page <em>lost<\/em><\/h1>/.test(lost.text)], [404, true]);
+    assert(!lost.text.includes('status='));
+  },
+
+  async 'should change what is around the page without loading it again'() {
+    const tab = await openTab('/');
+    const { documentElement, head } = globalThis.document;
+    const theme = head.childNodes.at(-1);
+    const around = () => [documentElement.getAttribute('data-theme'), documentElement.style.cssText, documentElement.getAttribute('class'), documentElement.getAttribute('lang'), globalThis.document.title];
+    const metas = () => all(head, 'meta').map((node) => node.getAttribute('content')).filter((content) => !content?.includes('device-width') && content !== null);
+    assert.deepEqual(around(), ['light', 'color-scheme:light', null, 'en', 'Page  - First']);
+    tab.press('Dark');
+    await tab.until(() => documentElement.getAttribute('data-theme') === 'dark', 'the theme');
+    assert.deepEqual(around(), ['dark', 'color-scheme:dark', 'night', 'en', 'Page  - First']);
+    assert.deepEqual(metas(), ['#000000']);
+    // The element is the one that the server wrote.
+    assert.equal(head.childNodes.at(-1), theme);
+    tab.press('Titled');
+    await tab.until(() => globalThis.document.title === 'Ana <here>', 'the title of the page');
+    assert.deepEqual(metas(), ['#000000', 'The page of "Ana"', 'https://first.example.com/dot.png']);
+    assert.equal(all(head, 'link').length, 1);
+    tab.type(tab.all('input')[0], 'Eva');
+    await tab.until(() => globalThis.document.title === 'Eva <here>', 'the next title');
+    tab.press('Dark');
+    await tab.until(() => documentElement.getAttribute('class') === null, 'the theme');
+    tab.back();
+    await tab.until(() => globalThis.document.title === 'Page  - First', 'the title of the site');
+    assert.deepEqual(around(), ['light', 'color-scheme:light', null, 'en', 'Page  - First']);
+    assert.deepEqual([metas(), all(head, 'link').length], [['#ffffff'], 0]);
+  },
+
   async 'should let browsers keep the files whose name has a hash of their content'() {
     const answers = await Promise.all(files.map((name) => ask(`/${name}`)));
     assert.deepEqual(answers.map(({ text }) => text), files);
@@ -154,7 +196,7 @@ const tests = {
   async 'should give the document without content when the program fails, and go on trying'() {
     const answer = await ask('/fails');
     assert.equal(answer.status, 503);
-    assert.match(answer.text, /<title>First<\/title>.*<div data-title="First" id="espuki-page"><\/div>/);
+    assert.match(answer.text, /<title>First<\/title>.*<div data-language="en" data-title="First" id="espuki-page"><\/div>/);
   },
 
   async 'should tell the program that a page ended, also when no browser joined it'() {
