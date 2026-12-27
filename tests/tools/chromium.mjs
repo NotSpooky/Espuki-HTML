@@ -12,7 +12,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -24,20 +24,14 @@ const KEYS = {
 export async function openBrowser() {
   assert(process.env.CHROMIUM, 'The variable CHROMIUM of the environment needs the path of Chromium.');
   const profile = mkdtempSync(join(tmpdir(), 'chromium-'));
-  const child = spawn(process.env.CHROMIUM, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
-  let port;
-  for (let turn = 0; port === undefined; turn += 1) {
-    if (turn > 200) throw new Error('Chromium did not start.');
-    await pause(50);
-    try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n'); } catch { /* It is starting. */ }
-  }
-  const socket = new WebSocket(`ws://127.0.0.1:${port[0]}${port[1]}`);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  // The browser takes the messages from one pipe and answers in another one, each with a zero at its end. It ends by itself when
+  // the pipes are closed, so no browser stays when the process of the tests ends in any way.
+  const child = spawn(process.env.CHROMIUM, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-pipe', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const [toBrowser, fromBrowser] = child.stdio.slice(3);
   let last = 0;
   const waiting = new Map();
   const hearing = new Map();
-  socket.onmessage = ({ data }) => {
-    const message = JSON.parse(data);
+  const receive = (message) => {
     if (message.id) {
       const [resolve, reject] = waiting.get(message.id);
       waiting.delete(message.id);
@@ -45,10 +39,29 @@ export async function openBrowser() {
       else resolve(message.result);
     } else hearing.get(message.sessionId)?.(message);
   };
+  let pieces = [];
+  fromBrowser.on('data', (bytes) => {
+    let start = 0;
+    for (let end = bytes.indexOf(0); end >= 0; end = bytes.indexOf(0, start)) {
+      const message = Buffer.concat([...pieces, bytes.subarray(start, end)]);
+      pieces = [];
+      start = end + 1;
+      receive(JSON.parse(message));
+    }
+    pieces.push(bytes.subarray(start));
+  });
+  // What waits for an answer fails when the browser ends.
+  const fail = (problem) => {
+    for (const [, reject] of waiting.values()) reject(problem);
+    waiting.clear();
+  };
+  child.once('error', fail);
+  child.once('exit', (status, signal) => fail(new Error(`Chromium ended with ${signal ?? status}.`)));
+  toBrowser.on('error', fail);
   const call = (method, params = {}, sessionId = undefined) => new Promise((resolve, reject) => {
     last += 1;
     waiting.set(last, [resolve, reject]);
-    socket.send(JSON.stringify({ id: last, method, params, sessionId }));
+    toBrowser.write(`${JSON.stringify({ id: last, method, params, sessionId })}\0`, (problem) => { if (problem) reject(problem); });
   });
 
   async function page(address, { width = 1280, height = 800, isPhone = false, isDark = false, scale = 1, held = null, cookies = null } = {}) {
