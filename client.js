@@ -449,7 +449,9 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       if (EARLY.includes(event.type)) early.push(event);
       return;
     }
-    if (known.get(event.target)?.fields !== undefined) unsettled.add(event.target);
+    // A widget has fields of its own, which are not for the program.
+    const isField = known.get(event.target)?.fields !== undefined;
+    if (isField) unsettled.add(event.target);
     if (event.type === 'change' && event.target === typing) typing = null;
     for (let node = event.target; node && node !== root; node = event.bubbles ? node.parentNode : null) {
       const [, reads] = known.get(node)?.listeners.find((listener) => suits(event, listener)) ?? [];
@@ -470,7 +472,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       else tell({ path: pathOf(node), name: event.type, detail: given });
       return;
     }
-    if (event.type === 'input' && event.target === document.activeElement) typing = event.target;
+    if (isField && event.type === 'input' && event.target === document.activeElement) typing = event.target;
     // The program does not take what the person wrote.
     if (event.type === 'change') settle();
   }
