@@ -37,6 +37,9 @@ export async function openBrowser() {
       waiting.delete(message.id);
       if (message.error) reject(new Error(JSON.stringify(message.error)));
       else resolve(message.result);
+    } else if (message.method === 'Target.targetCrashed') {
+      // The system ends the process of a page when it has no memory left, and the browser goes on without an answer.
+      fail(new Error(`A page of Chromium ended: ${message.params.status}.`));
     } else hearing.get(message.sessionId)?.(message);
   };
   let pieces = [];
@@ -50,7 +53,7 @@ export async function openBrowser() {
     }
     pieces.push(bytes.subarray(start));
   });
-  // What waits for an answer fails when the browser ends.
+  // What waits for an answer fails when the browser or a page ends.
   const fail = (problem) => {
     for (const [, reject] of waiting.values()) reject(problem);
     waiting.clear();
@@ -63,6 +66,8 @@ export async function openBrowser() {
     waiting.set(last, [resolve, reject]);
     toBrowser.write(`${JSON.stringify({ id: last, method, params, sessionId })}\0`, (problem) => { if (problem) reject(problem); });
   });
+
+  await call('Target.setDiscoverTargets', { discover: true });
 
   async function page(address, { width = 1280, height = 800, isPhone = false, isDark = false, scale = 1, held = null, cookies = null } = {}) {
     const browserContextId = cookies ?? (await call('Target.createBrowserContext')).browserContextId;
