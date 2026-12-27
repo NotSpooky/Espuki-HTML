@@ -97,7 +97,7 @@ const tests = {
 
   async 'should count until a moment with the clock of the server, and say when it is over'() {
     const answer = await ask('/timed');
-    assert.match(answer.text, /Ready in <time aria-live="off" id="soon" role="timer" until="\d+">0:02<\/time> and <time aria-live="off" id="late" role="timer" units="day days h min s" until="\d+">3 h 20 min<\/time>/);
+    assert.match(answer.text, /Ready in <time aria-live="off" datetime="[^"]+" id="soon" role="timer" until="\d+">0:02<\/time> and <time aria-live="off" datetime="[^"]+" id="late" role="timer" units="day days h min s" until="\d+">3 h 20 min<\/time>/);
     // The clock of this computer is wrong.
     const { now } = Date;
     Date.now = () => now() - 3_600_000;
@@ -118,6 +118,25 @@ const tests = {
     await tab.until(() => time('late').textContent === 'some day', 'the words of the page');
     await pause(150);
     assert.equal(time('late').textContent, 'some day');
+  },
+
+  async 'should write a moment in UTC, and in the time zone and the language of the person once the script knows them'() {
+    const answer = await ask('/dated');
+    const written = (html) => /<p id="dated">(.*?)<span/.exec(html)[1].replace(/<[^>]*>/g, '');
+    assert.equal(written(answer.text), '2026-03-30 UTC | 2026-03-30 02:30 UTC | 2026-03-30 UTC | 2026-03-30 02:30 UTC | 2026-03-30 02:30:05 UTC');
+    assert.match(answer.text, /<time datetime="2026-03-30T02:30:05Z" format="day:numeric;month:short;year:numeric" moment="1774837805000">/);
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/Costa_Rica';
+    const tab = await openTab('/dated');
+    const times = () => tab.all('time').map((node) => node.textContent.replaceAll('\u202f', ' '));
+    assert.deepEqual(times().slice(0, 4), ['Mar 29, 2026', 'Mar 29, 2026, 08:30 PM', 'Mar 29', 'Mar 29, 2026, 8:30 PM']);
+    const own = new Date(1_774_837_805_000).toLocaleString().replaceAll('\u202f', ' ');
+    assert.deepEqual(times().slice(4), [own, 'March 29']);
+    // Another moment for one element, and another language for the page.
+    tab.press('Open');
+    await tab.until(() => times()[0] === '29 mar 2026', 'the other language');
+    assert.deepEqual(times().slice(4), [new Date(0).toLocaleString().replaceAll('\u202f', ' '), '29 de marzo']);
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
   },
 
   async 'should let browsers keep its script until it changes'() {

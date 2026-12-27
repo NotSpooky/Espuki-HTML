@@ -7,7 +7,8 @@ import "times.espuki" only [
   TimeUnits,
   {seconds from _ until _},
   {time text of _ seconds in _},
-  {time units from _}
+  {time units from _},
+  {utc text of _ in _}
 ].
 
 import "maps" only [{last value for each key in _}].
@@ -195,14 +196,19 @@ core {
   (around $title) or usual
 }.
 
-# The text of a countdown when somebody knows what time it is, or nothing for any other element.
-core {time left in Element $element at NaturalNumber? $now} U8String? {
+# The text of a countdown when somebody knows what time it is, the one of a moment in UTC, or nothing for any other element.
+core {text of the time in Element $element at NaturalNumber? $now} U8String? {
   element $attributes → attributes.
   (attributes at "until") match [$none {nothing}, $some {NaturalNumber from _}] → (NaturalNumber?) until.
   (attributes at "units") match [$none {nothing}, $some {time units from _}] → (TimeUnits?) units.
   ((until has a value) and (now has a value)) match [
     $true {time text of (seconds from now! until until!) seconds in units},
-    $false {nothing}
+    $false {
+      (attributes at "moment") match [
+        $none {nothing},
+        $some {utc text of (Integer from _)! in (attributes at "format")}
+      ]
+    }
   ]
 }.
 
@@ -218,7 +224,7 @@ core {element Element $element inside Surroundings $around} U8String {
       (tag equals "textarea") match [
         $true {escaped (((element $attributes) at "value") or "")},
         $false {
-          (time left in element at (around $now)) match [
+          (text of the time in element at (around $now)) match [
             $some {escaped _},
             $none {
               (element $html) match [$some {_}, $none {nodes (element $children) inside inside}]

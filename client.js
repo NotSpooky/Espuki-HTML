@@ -61,6 +61,19 @@ export function timeText(seconds, units) {
   return amounts.filter(([count]) => count > 0).map((amount) => amount.join(' ')).join(' ');
 }
 
+// The text of a moment in the time zone of the person, in a language. The format has the parts to show, as the attribute `format`
+// has them: `month:short;day:numeric`. An empty language, or one that is not written well, is the one of the browser.
+export function momentText(moment, format, language) {
+  const options = format === null ? { dateStyle: 'medium', timeStyle: 'short' } : Object.fromEntries(format.split(';').map((part) => part.split(':')));
+  let languages = [];
+  try {
+    languages = language ? Intl.getCanonicalLocales(language) : [];
+  } catch {
+    console.warn(`The page has no language with the name ${language}.`);
+  }
+  return new Intl.DateTimeFormat(languages, options).format(moment);
+}
+
 // Compares two paths by the place of their elements in the page.
 function comparePaths(first, second) {
   const at = first.findIndex((place, level) => place !== second[level]);
@@ -109,6 +122,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   // The elements that say how much time is left, each one with the moment that has already passed there, if the page heard of it.
   const countdowns = new Map();
   let ticking = 0;
+  // The elements with a moment whose text the page has to write.
+  const undated = new Set();
   // How far the clock that counts since the page opened is behind the time of the server. Until the server says it, the clock
   // of this computer counts, which is the same one for an app in a window.
   let behind = Date.now() - performance.now();
@@ -225,12 +240,12 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
 
   function setAttribute(node, name, value) {
     const { fields } = known.get(node);
-    if (name === 'until' && value !== null) {
-      countdowns.set(node, countdowns.get(node) ?? null);
-    } else if (name === 'until') {
-      countdowns.delete(node);
-      node.replaceChildren();
-    }
+    if (name === 'moment' || name === 'format') undated.add(node);
+    if (name === 'lang') for (const time of [node, ...node.querySelectorAll('time[moment]')]) undated.add(time);
+    if (name === 'until' && value !== null) countdowns.set(node, countdowns.get(node) ?? null);
+    else if (name === 'until') countdowns.delete(node);
+    // The text of a time goes with it.
+    if ((name === 'until' || name === 'moment') && value === null) node.replaceChildren();
     const isField = (name === 'value' && ['input', 'select', 'textarea'].includes(node.localName))
       || (name === 'checked' && node.localName === 'input')
       || (name === 'open' && node.localName === 'dialog');
@@ -568,9 +583,19 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       if (name === 'style') documentElement.style.cssText = value;
       else documentElement.setAttribute(name, value);
     }
+    if (attributes.get('lang') !== given.get('lang')) for (const node of root.querySelectorAll('time[moment]')) undated.add(node);
     given = attributes;
     const names = [...own.keys()].join(' ');
     if (names !== before.join(' ')) documentElement.setAttribute(FROM_PAGE, names);
+  }
+
+  // Writes the moments that are new.
+  function writeMoments() {
+    for (const node of undated) {
+      const moment = node.getAttribute('moment');
+      if (moment !== null) node.textContent = momentText(Number(moment), node.getAttribute('format'), node.closest('[lang]')?.getAttribute('lang') ?? given.get('lang'));
+    }
+    undated.clear();
   }
 
   // Writes the time that is left in each countdown, tells the page about the ones that ended, and waits for the next change.
@@ -623,6 +648,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
           if (isFirst) known.get(root).children = takeChildren(root, message.children.map(({ added }) => added));
           else setChildren(root, message.children, known.get(root).children);
           settleAround();
+          writeMoments();
           if (chosen === null && focused !== root && root.contains(focused)) chosen = focused;
           if (chosen !== document.activeElement) chosen?.focus();
           chosen = null;

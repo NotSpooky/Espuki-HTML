@@ -1,17 +1,55 @@
-# Writes some times as countdowns do, for `tests/times.mjs`: in each line the seconds, the clock and the words.
-import "../../times.espuki" only [{time text of _ seconds}, {time text of _ seconds in _}, {time units _}].
+# Writes times for `tests/times.mjs`, in each line the kind and the parts: the seconds of a countdown with its clock and its words,
+# and moments with their form for `datetime`.
+import "../../times.espuki" only [
+  {datetime of _},
+  {time text of _ seconds},
+  {time text of _ seconds in _},
+  {time units _}
+].
+
+import "results" only [{failed because _}].
 
 core {line of NaturalNumber $seconds} U8String {
   [
+    "left",
     U8String of seconds,
     time text of seconds seconds,
     time text of seconds seconds in (time units "día días h min s")
   ] separated by "|"
 }.
 
+core {line of the moment Integer $moment} U8String {["moment", U8String of moment, datetime of moment] separated by "|"}.
+
 # Each second of two hours, and then steps that reach many days.
-core {all lines} TerminalText {
-  ((NaturalNumber of 0) until 7300) followed by (((NaturalNumber of 0) until 3000) map {(_ times 397)!}); map {line of _}; separated by "\n"; TerminalText of _
+core {times that are left} (List of NaturalNumber) {
+  ((NaturalNumber of 0) until 7300) followed by (((NaturalNumber of 0) until 3000) map {(_ times 397)!})
 }.
 
-shell {main} Nothing {print (all lines)}.
+# The first and the last moment, each day from 1896 to 2110, with the years without the usual day in February, and some steps that
+# reach all the years.
+core {moments in NaturalNumber $count steps} (List of Integer) {
+  ((Integer of -27000) until 51500) map {((_ times 86400000)! plus 86399999)!} → days.
+  ((NaturalNumber of 0) until count) map {(((Integer of _) times 15000017000)! minus 46000000000000)!} → steps.
+  flattened [[-62135596800000, 253402300799999, -1, 0], days, steps]
+}.
+
+core {all lines with NaturalNumber $count steps} TerminalText {
+  (times that are left) map {line of _} → left.
+  left followed by ((moments in count steps) map {line of the moment _}); separated by "\n"; TerminalText of _
+}.
+
+core {count in (List of U8String) $arguments} (Result of NaturalNumber) {
+  (first of arguments) match [$none {nothing}, $some {NaturalNumber from _}] → (NaturalNumber?) count.
+  count match [
+    $none {
+      failed because "The first argument is how many steps of the calendar to write."
+    },
+    $some {[$succeeded _]}
+  ]
+}.
+
+input {given count} (Result of NaturalNumber) {program arguments; count in _}.
+
+shell {main} Nothing {
+  given count; match [$failed {throw (_ $message)}, $succeeded {print (all lines with _ steps)}]
+}.

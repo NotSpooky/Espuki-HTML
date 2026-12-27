@@ -53,7 +53,15 @@ core {cases for U8String $given} (List of Case) {
     it should "select the choice of a list" writing ($select [$ariaLabel "a", $value "2"] [$option [$value "1"] "b", $option [$value "2"] "c", $option [] "d"]) as "<select aria-label=\"a\"><option value=\"1\">b</option><option selected value=\"2\">c</option><option>d</option></select>",
     it should "write the value of a text area as its content" writing ($textarea [$ariaLabel "a", $value "\n<b>"] []) as "<textarea aria-label=\"a\">\n\n&lt;b&gt;</textarea>",
     it should "write shapes with the names of SVG" writing ($svg [$viewBox "0 0 9 9"] [$path [$d "M0 0", $strokeWidth 2, $strokeLinecap "round"] []]) as "<svg viewBox=\"0 0 9 9\"><path d=\"M0 0\" stroke-linecap=\"round\" stroke-width=\"2\"></path></svg>",
-    it should "write countdowns that a screen reader does not read at each change" writing ($p [] [$time [$until 5] [], $time [$until 5, $ariaLive "polite", $role "status"] []]) as "<p><time aria-live=\"off\" role=\"timer\" until=\"5\"></time><time aria-live=\"polite\" role=\"status\" until=\"5\"></time></p>",
+    it should "write countdowns that a screen reader does not read at each change" writing ($p [] [
+      $time [$until 5] [],
+      $time [$until 5000, $ariaLive "polite", $role "status"] []
+    ]) as "<p><time aria-live=\"off\" datetime=\"1970-01-01T00:00:00Z\" role=\"timer\" until=\"5\"></time><time aria-live=\"polite\" datetime=\"1970-01-01T00:00:05Z\" role=\"status\" until=\"5000\"></time></p>",
+    it should "write a moment in UTC, with the clock when its format has it" writing ($p [] [
+      $time [$moment 1774837805000] [],
+      $time [$moment 1774837805000, $format [$month "short", $day "numeric"]] [],
+      $time [$moment -1, $format [$hour "2-digit", $second "numeric"], $datetime given] []
+    ]) as "<p><time datetime=\"2026-03-30T02:30:05Z\" moment=\"1774837805000\">2026-03-30 02:30 UTC</time><time datetime=\"2026-03-30T02:30:05Z\" format=\"day:numeric;month:short\" moment=\"1774837805000\">2026-03-30 UTC</time><time datetime=\"&lt;b&gt; &amp; &quot;c&quot;\" format=\"hour:2-digit;second:numeric\" moment=\"-1\">1969-12-31 23:59:59 UTC</time></p>",
     it should "write filters with the names of SVG" writing ($svg [] [
       $filter [$id "blur", $filterUnits "userSpaceOnUse", $colorInterpolationFilters "sRGB"] [
         $feGaussianBlur [$in "SourceGraphic", $stdDeviation 1.5, $result "soft"] [],

@@ -68,7 +68,8 @@ core {event at Address $address} PageEvent? {
     "moved",
     "titled",
     "lost",
-    "timed"
+    "timed",
+    "dated"
   ] contains place) match [$true {PageEvent [$opened place]}, $false {nothing}]
 }.
 
@@ -192,6 +193,49 @@ core {timed Page $page} (Html of PageEvent) {
   ]
 }.
 
+# The evening of March 29 of 2026 in America, which is the next day in UTC, in the forms that a site needs.
+core {dated Page $page} (Html of PageEvent) {
+  1774837805000 → moment.
+  $p [$id "dated"] [
+    $time [$moment moment, $format [$year "numeric", $month "short", $day "numeric"]] [],
+    text " | ",
+    $time [
+      $moment moment,
+      $format [
+        $year "numeric",
+        $month "short",
+        $day "numeric",
+        $hour "2-digit",
+        $minute "2-digit"
+      ]
+    ] [],
+    text " | ",
+    $time [$moment moment, $format [$month "short", $day "numeric"]] [],
+    text " | ",
+    $time [$moment moment] [],
+    text " | ",
+    $time [
+      $lang "",
+      $moment ((page $isDark) match [$true {0}, $false {moment}]),
+      $format [
+        $year "numeric",
+        $month "numeric",
+        $day "numeric",
+        $hour "numeric",
+        $minute "numeric",
+        $second "numeric"
+      ]
+    ] [],
+    # A name that has a date in it, for a button.
+    $span [$id "name", $hidden true] [
+      text "The attempt of ",
+      $time [$moment moment, $format [$month "long", $day "numeric"]] []
+    ],
+    $button [$ariaLabelledby "name", $onclick (PageEvent [$darkened nothing])] "Open",
+    ($html [$lang "es"] []) when (page $isDark)
+  ]
+}.
+
 core {content of Page $page} (Html of PageEvent) {
   page $place → place.
   (place equals "widget") match [
@@ -217,7 +261,12 @@ core {content of Page $page} (Html of PageEvent) {
             text "after"
           ]
         },
-        $false {(place equals "timed") match [$true {timed page}, $false {fields of page}]}
+        $false {
+          (place equals "timed") match [
+            $true {timed page},
+            $false {(place equals "dated") match [$true {dated page}, $false {fields of page}]}
+          ]
+        }
       ]
     }
   ]

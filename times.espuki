@@ -1,11 +1,16 @@
-# How a countdown writes the time that is left: `$time [$until readyAt] []` in a page.
+# How a page writes times. A countdown, `$time [$until readyAt] []`, has the time that is left, and `$time [$moment changedAt] []`
+# has a date in the time zone of the person who reads it.
 #
-# It is a clock, as 4:59 or 1:04:59, or has words when it gets units: `$units (time units "day days h min s")` gives 45 s, 12 min,
-# 3 h 20 min and 1 day 4 h. `timeText` of `client.js` writes the same texts (`@contract page-messages`), which `tests/times.mjs`
-# compares.
+# A countdown is a clock, as 4:59 or 1:04:59, or has words when it gets units: `$units (time units "day days h min s")` gives 45 s,
+# 12 min, 3 h 20 min and 1 day 4 h. `timeText` of `client.js` writes the same texts (`@contract page-messages`), which
+# `tests/times.mjs` compares. Only the browser knows the time zone, so the first answer of a server has a date in UTC.
 import "results" only [{_ then _}].
 
 import "streams" only [{current time}].
+
+import "algorithms" only [{_ repeated _}].
+
+import "texts" only [{_ has the text _}].
 
 # The words for the units of time.
 U8String made by [
@@ -21,11 +26,6 @@ U8String made by [
 core {U8String $words are time units} Boolean {
   words split by " " → each.
   ((length of each) equals 5) and (each all {not (_ equals "")})
-}.
-
-# A number with two digits.
-core {digits of NaturalNumber $number} U8String {
-  (number less than 10) match [$true {"0" joined with (U8String of number)}, $false {U8String of number}]
 }.
 
 core {clock with NaturalNumber $seconds seconds} U8String {
@@ -78,7 +78,8 @@ core {words with NaturalNumber $seconds seconds in TimeUnits $units} U8String {
   ]; map {[U8String of (_ $count), _ $unit] separated by " "}; separated by " "
 }.
 
-# The text for a time, for a countdown or for how long something takes: `time text of 720 seconds in (time units "day days h min s")`.
+# The text for a time, for a countdown or for how long something takes:
+# `time text of 720 seconds in (time units "day days h min s")`.
 core {time text of NaturalNumber $seconds seconds (in TimeUnits? $units or nothing)} U8String {
   units match [$none {clock with seconds seconds}, $some {words with seconds seconds in _}]
 }.
@@ -95,4 +96,92 @@ core {in milliseconds Integer $nanoseconds} (Result of NaturalNumber or SystemEr
 # The seconds that are left until a moment, rounded up. Both moments are in milliseconds since the start of 1970.
 core {seconds from NaturalNumber $now until NaturalNumber $moment} NaturalNumber {
   (moment greater than now) match [$true {(((moment minus now)! plus 999)!) divided by 1000}, $false {0}]
+}.
+
+# What the calendar and a clock say at a moment in UTC, such as `2026-03-29` and `14:30:05`.
+Struct [$date U8String, $clock U8String] → UtcMoment.
+
+core {utc at Integer $moment} UtcMoment {
+  assert ((moment at least -62135596800000) and (moment less than 253402300800000)) because "A moment is in milliseconds since the start of 1970, and its year is between 1 and 9999.".
+  # The seconds since the first of March of the year 0. The calendar repeats after 400 years, which are 146,097 days, and with years
+  # that start in March, the day that only some of them have is the last one (`civil_from_days` of Howard Hinnant).
+  (NaturalNumber of (moment plus 62162035200000)!)! divided by 1000 → seconds.
+  seconds divided by 86400 → days.
+  remainder of days divided by 146097 → dayOfCycle.
+  (((dayOfCycle minus (dayOfCycle divided by 1460))! plus (dayOfCycle divided by 36524))! minus (dayOfCycle divided by 146096))! divided by 365 → yearOfCycle.
+  (((yearOfCycle times 365)! plus (yearOfCycle divided by 4))! minus (yearOfCycle divided by 100))! → daysBefore.
+  (dayOfCycle minus daysBefore)! → dayOfYear.
+  ((dayOfYear times 5)! plus 2)! divided by 153 → monthsAfterMarch.
+  ((dayOfYear minus (((monthsAfterMarch times 153)! plus 2)! divided by 5))! plus 1)! → day.
+  (((days divided by 146097) times 400)! plus yearOfCycle)! → year.
+  (monthsAfterMarch less than 10) match [
+    $true {
+      [digits of year at least 4, digits of (monthsAfterMarch plus 3)!, digits of day]
+    },
+    $false {
+      [
+        digits of (year plus 1)! at least 4,
+        digits of (monthsAfterMarch minus 9)!,
+        digits of day
+      ]
+    }
+  ] → date.
+  remainder of seconds divided by 86400 → secondOfDay.
+  [
+    digits of (secondOfDay divided by 3600),
+    digits of (remainder of (secondOfDay divided by 60) divided by 60),
+    digits of (remainder of secondOfDay divided by 60)
+  ] → clock.
+  UtcMoment [$date (date separated by "-"), $clock (clock separated by ":")]
+}.
+
+# A moment in the form of the attribute `datetime`, which search engines read: `2026-03-29T14:30:05Z`.
+core {datetime of Integer $moment} U8String {
+  utc at moment → utc.
+  [utc $date, "T", utc $clock, "Z"] separated by ""
+}.
+
+# A moment for somebody whose time zone nobody knows yet, as `2026-03-29 14:30 UTC`. It has the clock when its format has it, which
+# is the text of the attribute `format`, or when it has no format.
+core {utc text of Integer $moment in U8String? $format} U8String {
+  utc at moment → utc.
+  (List of Char) of (utc $clock) → clock.
+  format match [
+    $none {[U8String of (first 5 of clock)]},
+    $some {
+      _ → parts.
+      (parts has the text "second:") match [
+        $true {[utc $clock]},
+        $false {
+          (parts has the text "hour:") match [$true {[U8String of (first 5 of clock)]}, $false {[]}]
+        }
+      ]
+    }
+  ] → shown.
+  ([utc $date] followed by shown); followed by ["UTC"]; separated by " "
+}.
+
+# The parts of a date that `$format` can show, with the ways to write each one, as `Intl.DateTimeFormat` of JavaScript has them.
+core {date parts} (Map [$key U8String, $value (List of U8String)]) {
+  ["numeric", "2-digit"] → numbers.
+  (Map [$key U8String, $value (List of U8String)]) of [
+    [$key "weekday", $value ["long", "short", "narrow"]],
+    [$key "year", $value numbers],
+    [$key "month", $value (numbers followed by ["long", "short", "narrow"])],
+    [$key "day", $value numbers],
+    [$key "hour", $value numbers],
+    [$key "minute", $value numbers],
+    [$key "second", $value numbers],
+    [$key "timeZoneName", $value ["short", "long"]]
+  ]
+}.
+
+# A number with zeros before it when it has fewer digits.
+core {digits of NaturalNumber $number (at least NaturalNumber $least or 2)} U8String {
+  U8String of number → written.
+  length of written → size.
+  (size less than least) match [
+    $true {(("0" repeated (least minus size)!) followed by [written]) separated by ""},
+    $false {written}
+  ]
 }.

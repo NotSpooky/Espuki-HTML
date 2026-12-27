@@ -22,7 +22,7 @@ import "algorithms" only [{_ starts with _}].
 
 import "json" only [Json].
 
-import "times.espuki" only [TimeUnits].
+import "times.espuki" only [TimeUnits, {date parts}, {datetime of _}].
 
 import "optionals" only [{_ has a value}, {_ or _}, {first value for _ from _}, {values in _}].
 
@@ -191,7 +191,10 @@ core {event in content Type $inner} Type {(event of part (part in inner)) match 
 core {event of element Symbol $tag with Type $given around Type $inner} Type {
   assert ((rule of element tag around inner) takes inner) because "The element does not take this content.".
   assert ((attributes in given) have (needed attribute of element tag)) because "The element needs an attribute for people who cannot see it or use a mouse: `$alt` for an image, `$title` for a frame, `$href` for a link.".
-  assert (not (((attributes in given) have "until") and (not (inner equals (List of Nothing))))) because "A `$time` with `$until` has no content, because the browser writes there the time that is left.".
+  (attributes in given) have "until" → isCountdown.
+  (attributes in given) have "moment" → isMoment.
+  assert (not (isCountdown and isMoment)) because "A `$time` has `$until`, for the time that is left, or `$moment`, for a date, and not both.".
+  assert (not ((isCountdown or isMoment) and (not (inner equals (List of Nothing))))) because "A `$time` with `$until` or `$moment` has no content, because the browser writes the time there.".
   (List of U8String) of ((attributes in given) map {problem of _ in element tag}) → problems.
   assert (not (problems contains "name")) because "The element has no attribute with this name.".
   assert (not (problems contains "url")) because "An attribute with an address, such as `$href`, takes a `Url`: `url \"/home\"`, or `url from _` for a text that the program gets.".
@@ -201,6 +204,7 @@ core {event of element Symbol $tag with Type $given around Type $inner} Type {
   assert (not (problems contains "html")) because "This attribute takes an `HtmlText`.".
   assert (not (problems contains "style")) because "The attribute `$style` takes properties of CSS with their values, such as `[$marginTop \"4px\"]`.".
   assert (not (problems contains "units")) because "The units of a countdown are `TimeUnits`, such as `time units \"day days h min s\"`.".
+  assert (not (problems contains "format")) because "The format of a moment has the parts to show and how to write them, such as `[$year \"numeric\", $month \"short\", $day \"numeric\"]`. The others are `$weekday`, `$hour`, `$minute`, `$second` and `$timeZoneName`.".
   assert (problems all {_ equals ""}) because "This attribute takes a text.".
   one event in [event in attributes given, event in content inner]
 }.
@@ -260,6 +264,20 @@ core {Type $properties are styles} Boolean {
   ]
 }.
 
+# Whether a type has a text, or an optional one, for each of some parts of a date.
+core {Type $format has only parts of a date} Boolean {
+  (fields of format) match [
+    $none {false},
+    $some {
+      _ → parts.
+      (parts map {((date parts) at (U8String of (_ $name))) has a value}) all {_} → areParts.
+      # The compiler needs these types while it runs this, also when a name is wrong.
+      (parts map {(required (_ $type)) equals U8String}) all {_} → areTexts.
+      areParts and areTexts
+    }
+  ]
+}.
+
 # Whether an attribute of a kind of `elements.espuki` takes the values of a type.
 core {U8String $kind takes values of Type $valueType} Boolean {
   (valueType equals U8String) or (numbers contains valueType) → written.
@@ -280,6 +298,7 @@ core {U8String $kind takes values of Type $valueType} Boolean {
     [$key "html", $value (valueType equals HtmlText)],
     [$key "style", $value (valueType are styles)],
     [$key "units", $value (valueType equals TimeUnits)],
+    [$key "format", $value (valueType has only parts of a date)],
     [$key "choice", $value (valueType equals U8String)]
   ]; (_ at kind)!
 }.
@@ -295,7 +314,12 @@ core {text of (Type $valueType) $value for Symbol $rule} U8String? {
           (valueType equals (List of U8String)) match [
             $true {(value keep {not (_ equals "")}) separated by " "},
             $false {
-              (([U8String, Url, HtmlText, TimeUnits] followed by numbers) contains valueType) match [$true {U8String of value}, $false {style of value}]
+              (([U8String, Url, HtmlText, TimeUnits] followed by numbers) contains valueType) match [
+                $true {U8String of value},
+                $false {
+                  (rule equals $format) match [$true {attribute format with the parts value}, $false {style of value}]
+                }
+              ]
             }
           ]
         }
@@ -324,6 +348,22 @@ core {style of (Type $given) $properties} U8String {
         _ → value.
         assert (value is a style) because "The value of a CSS property in the attribute `style` has no `;`, `{`, `}`, `\\` or quotation marks. The other ones go in a file of styles.".
         [css name name, value] separated by ":"
+      }
+    ]
+  }); separated by ";"
+}.
+
+# The parts of a date with the way to write each one, as `[$month "short", $day "numeric"]`, in the form of the attribute `format`:
+# `month:short;day:numeric`.
+core {attribute format with the parts (Type $given) $parts} U8String {
+  values in ((attributes in given) map {
+    _ $name → name.
+    (text of (parts name) for $text) match [
+      $none {(U8String?) of nothing},
+      $some {
+        _ → way.
+        assert (((date parts) at (U8String of name))! contains way) because "Each part of a date has some ways to write it, which `date parts` in `times.espuki` lists, such as `numeric`, `2-digit` or `short`.".
+        [U8String of name, way] separated by ":"
       }
     ]
   }); separated by ";"
@@ -711,14 +751,25 @@ core {
   (tag equals "button") match [
     $true {written with "type" as ((written at "type") or "button")},
     $false {
-      # A screen reader does not read each change of a countdown, also inside a part whose changes it reads.
-      ((written at "until") has a value) match [
-        $true {
-          written with "role" as ((written at "role") or "timer") → timer.
-          timer with "aria-live" as ((written at "aria-live") or "off")
-        },
-        $false {written}
-      ]
+      (tag equals "time") match [$true {attributes written of a time}, $false {written}]
+    }
+  ]
+}.
+
+core {attributes (Map [$key U8String, $value U8String]) $written of a time} (Map [$key U8String, $value U8String]) {
+  # A screen reader does not read each change of a countdown, also inside a part whose changes it reads.
+  ((written at "until") has a value) match [
+    $true {
+      written with "role" as ((written at "role") or "timer") → timer.
+      timer with "aria-live" as ((written at "aria-live") or "off")
+    },
+    $false {written}
+  ] → attributes.
+  # Search engines read the moment here. In `4:59` alone they would read the time of a day.
+  ((written at "until") match [$none {written at "moment"}, $some {_}]) match [
+    $none {attributes},
+    $some {
+      attributes with "datetime" as ((written at "datetime") or (datetime of (Integer from _)!))
     }
   ]
 }.

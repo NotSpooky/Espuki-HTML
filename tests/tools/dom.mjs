@@ -44,7 +44,7 @@ class Node {
 
   childNodes = [];
 
-  get isConnected() { return [document.body, document.head].includes(this) || this.parentNode?.isConnected === true; }
+  get isConnected() { return this === document.documentElement || this.parentNode?.isConnected === true; }
 
   get firstChild() { return this.childNodes[0] ?? null; }
 
@@ -165,14 +165,17 @@ class Element extends Node {
 
   // Only the selectors that `client.js` has.
   closest(selector) {
-    const [name, attribute] = { 'a[href]': ['a', 'href'], select: ['select'] }[selector];
-    return this.localName === name && (!attribute || this.hasAttribute(attribute)) ? this : this.parentNode?.closest?.(selector) ?? null;
+    const [name, attribute] = { 'a[href]': ['a', 'href'], select: ['select'], '[lang]': [null, 'lang'] }[selector];
+    return (name === null || this.localName === name) && (!attribute || this.hasAttribute(attribute)) ? this : this.parentNode?.closest?.(selector) ?? null;
   }
 
   querySelector(name) { return find(this, (node) => node !== this && node.localName === name); }
 
-  // Only for an attribute, as in `[data-page]`.
-  querySelectorAll(selector) { return findAll(this, (node) => node !== this && node.hasAttribute?.(selector.slice(1, -1))); }
+  // Only for an attribute, as in `[data-page]` or `time[moment]`.
+  querySelectorAll(selector) {
+    const [, name, attribute] = /^(\w*)\[([\w-]+)\]$/.exec(selector);
+    return findAll(this, (node) => node !== this && node.hasAttribute?.(attribute) && (!name || node.localName === name));
+  }
 
   append(node) { this.insertBefore(node, null); }
 
@@ -228,6 +231,8 @@ export function openDocument(content = '<div></div>', inHead = '', attributes = 
     createTextNode: (data) => new Text(data),
   };
   setAttributes(documentElement, attributes);
+  documentElement.append(head);
+  documentElement.append(body);
   parse(inHead, head);
   document.title = head.querySelector('title')?.textContent ?? '';
   parse(content, body);

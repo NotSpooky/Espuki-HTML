@@ -177,6 +177,38 @@ core {job NaturalNumber $id ready at NaturalNumber $moment} (Html of JobEvent) {
   in a part of the page with `$ariaLive "polite"`.
 - `time text of 720 seconds in units` writes the same words for something else, such as how long a job takes.
 
+## Dates in the time zone of the person
+
+`$moment` in a `$time` shows a date as the person who reads it has it, in the language of the page:
+
+```espuki
+core {attempt NaturalNumber $id started at Integer $moment} (Html of CounterEvent) {
+  [$year "numeric", $month "short", $day "numeric"] → day.
+  $p [] [
+    text "Started on ",
+    $time [$moment moment, $format day] [],
+    text ", in detail: ",
+    $time [$moment moment] [],
+    # The name of the button for a screen reader has the date too.
+    $span [$id (["open", U8String of id] separated by "-"), $hidden true] [text "Open the attempt of ", $time [$moment moment, $format day] []],
+    $button [$ariaLabelledby (["open", U8String of id] separated by "-"), $onclick (CounterEvent [$added 1])] "Open"
+  ]
+}.
+```
+
+- A moment is a number, as for a countdown: the milliseconds since the start of 1970. PostgreSQL gives it with
+  `floor(extract(epoch from started_at) * 1000)::bigint`. A value of a type of your own, such as a range with a name, goes there
+  with `Integer of _`.
+- `$format` has the parts to show and how to write each one, with the names of `Intl.DateTimeFormat` of JavaScript: `$weekday`,
+  `$year`, `$month`, `$day`, `$hour`, `$minute`, `$second` and `$timeZoneName`. The compiler checks them. Without it, the text is as
+  `Mar 29, 2026, 2:30 PM`.
+- The first answer of the server cannot know the time zone, so it says the moment in UTC, as `2026-03-29 20:30 UTC` or
+  `2026-03-29 UTC`. That is right for everybody, also for somebody without JavaScript. Search engines read the attribute
+  `datetime`, which the library writes. The browser puts the other text in its place when the script runs.
+- `$lang ""` in the `$time` writes the date in the language of the browser instead of the one of the page.
+- An attribute such as `$ariaLabel` cannot have the date, because only the browser knows it. Give the element the text of another
+  one with `$ariaLabelledby`, as the button does above. The other one can be hidden.
+
 ## Dialogs and menus
 
 A `$dialog` is open while the program says so. It is above the rest of the page, which a person cannot use meanwhile, and
@@ -393,7 +425,7 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 | `html.espuki` | the elements, the types of the parts, the events, `Url` and `HtmlText` |
 | `elements.espuki` | the rules: the elements, their attributes and the values that they take |
 | `writing.espuki` | the HTML of a part as a text, and whole documents |
-| `times.espuki` | the texts of the countdowns, and `time now` |
+| `times.espuki` | the texts of the countdowns, the calendar, and `time now` |
 | `changes.espuki` | the changes between two versions of a page |
 | `pages.espuki` | the messages between a page and its program, and `keep page`, `send` and `go to` |
 | `addresses.espuki` | how to read and write the addresses of a site |

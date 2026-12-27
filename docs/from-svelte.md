@@ -28,6 +28,7 @@ too, so its parent gives it everything that it shows.
 | `onDestroy`, and `onMount` in the browser | the events of `with moments` ([the first answer](internet.md#the-first-answer)) |
 | `$effect`, `fetch` | the shell block of `answering`, and `send _ to _` for what comes later |
 | `setInterval` for the time that is left | `$time [$until moment] []` ([countdowns](../README.md#countdowns)) |
+| `date.toLocaleDateString(...)` | `$time [$moment moment, $format [...]] []` ([dates](../README.md#dates-in-the-time-zone-of-the-person)) |
 | stores and context | the state of the page, or a queue of the program for what several tabs share |
 | routes of SvelteKit | `visiting {event at _}`, with a `match` on the state |
 | `goto('/done')` | `go to (url to ["done"]) in page` |

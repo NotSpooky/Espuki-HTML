@@ -207,6 +207,28 @@ const tests = {
     await tab.close();
   },
 
+  async 'should show a date in the time zone of the person, also in the name of a button'() {
+    const tab = await early('/dated');
+    await tab.send('Emulation.setTimezoneOverride', { timezoneId: 'America/Costa_Rica' });
+    // The browser can write another space before PM.
+    const times = () => tab.run("[...document.querySelectorAll('time')].map((node) => node.textContent.replaceAll('\\u202f', ' ')).join(' | ')");
+    const name = async () => {
+      const { nodes } = await tab.send('Accessibility.getFullAXTree');
+      return nodes.find((node) => node.role?.value === 'button' && node.name.value !== 'Dark' && node.name.value !== 'Count').name.value;
+    };
+    assert.equal(await times(), '2026-03-30 UTC | 2026-03-30 02:30 UTC | 2026-03-30 UTC | 2026-03-30 02:30 UTC | 2026-03-30 02:30:05 UTC | 2026-03-30 UTC');
+    assert.equal(await name(), 'The attempt of 2026-03-30 UTC');
+    await tab.join();
+    assert.equal(await times(), 'Mar 29, 2026 | Mar 29, 2026, 08:30 PM | Mar 29 | Mar 29, 2026, 8:30 PM | 3/29/2026, 8:30:05 PM | March 29');
+    assert.equal(await name(), 'The attempt of March 29');
+    // The page is in another language from now on.
+    await tab.click('css=[aria-labelledby="name"]');
+    await tab.until("document.querySelector('time').textContent === '29 mar 2026'", 'the other language');
+    assert.equal(await name(), 'The attempt of 29 de marzo');
+    assert.deepEqual(problemsOf(tab), []);
+    await tab.close();
+  },
+
   async 'should select the text of a field that had the focus before, and hear about an image that was there'() {
     const tab = await early();
     await tab.join();
