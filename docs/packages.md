@@ -327,6 +327,8 @@ Show this widget only for whole addresses with `https://`, because `new URL(addr
   site, because the person only chose the first one, and with an address that does not start with `https://`.
 - Nothing in the frame can run, and it has no forms. The other site never gets the address of the page. In Chromium it gets no
   cookies either, and in other browsers their own rules for cookies decide.
+- Keep every `iframe` out of a text that somebody else wrote. One with the address of this document would load its picture before the
+  person presses anything.
 - The server of the program does not load the picture. It only gives the document of the frame, and only to a frame of its own pages.
 - A frame that moves to another place of the page loads its picture again.
 - When a tool puts the module and its packages in one file, leave this script out of it, as with
