@@ -125,6 +125,11 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   const uploading = new WeakMap();
   // The widget of each element that has one: its module, the value that it shows and what the module gave.
   const widgets = new Map();
+  // The widgets that changed and the ones that went away since the page last settled them, and the ones whose module it did not open.
+  const touched = new Set();
+  const gone = new Set();
+  const unopened = new Set();
+  let opensSoon = false;
   // The dialogs that are open, each one with the element whose event opened it, if there is one. That element has the
   // attribute `data-opener` meanwhile, so CSS can put the dialog beside it.
   const openers = new Map();
@@ -189,7 +194,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   // Makes an element what a description says. It is a new one, or one that the server wrote, which has most of it.
   function fill(node, { tag, attributes, listeners, children, html }, parent) {
     known.set(node, { parent, children: [], listeners: [], fields: {} });
-    if (tag === WIDGET) widgets.set(node, {});
+    if (tag === WIDGET) addWidget(node);
     if (tag === AROUND) around.add(node);
     listen(node, listeners);
     for (const name of node.getAttributeNames()) {
@@ -265,6 +270,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
 
   function setAttribute(node, name, value) {
     const { fields } = known.get(node);
+    if (node.localName === WIDGET) touched.add(node);
     if (name === 'moment' || name === 'format') undated.add(node);
     if (name === 'lang') for (const time of [node, ...node.querySelectorAll('time[moment]')]) undated.add(time);
     if (name === 'until' && value !== null) countdowns.set(node, countdowns.get(node) ?? null);
@@ -322,9 +328,15 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       }
       return [node];
     });
+    if (children.length === last.length && children.every((node, place) => node === last[place])) return;
     known.get(parent).children = children;
+    if (parent.localName === WIDGET) touched.add(parent);
     const kept = new Set(children);
-    for (const node of last) if (!kept.has(node)) node.remove();
+    for (const node of last) {
+      if (kept.has(node)) continue;
+      node.remove();
+      if (widgets.size > 0) forgetWidgets(node);
+    }
     const placed = children.filter((node) => hasPlace(node, parent));
     let place = last.find((node) => kept.has(node) && hasPlace(node, parent)) ?? null;
     for (const node of placed) {
@@ -575,16 +587,23 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   // What a widget shows: its value, and the names of its parts.
   const shownBy = (node) => JSON.stringify([node.getAttribute('value'), known.get(node).children.map((part) => part.getAttribute('name'))]);
 
+  // The parts of a widget by their names. A new version that adds or removes some of them gives the widget another list.
+  function partsOf(node, widget) {
+    const { children } = known.get(node);
+    if (widget.children !== children) Object.assign(widget, { children, named: new Map(children.map((part) => [part.getAttribute('name'), part])) });
+    return widget.named;
+  }
+
   // Opens the module of a widget in its element, and gives it the values that arrived until it was ready.
   async function openWidget(node, widget) {
     // Puts the part with a name inside an element of the module, before another one or at the end. It says whether the
     // widget has that part.
     const placePart = (name, parent, next = null) => {
-      const part = widgets.get(node) === widget && known.get(node).children.find((child) => child.getAttribute('name') === name);
+      const part = widgets.get(node) === widget && partsOf(node, widget).get(name);
       if (!part) return false;
       if (part.parentNode !== parent || part.nextSibling !== next) {
         put(part, parent, next);
-        settleWidgets();
+        openWidgetsSoon();
       }
       return true;
     };
@@ -603,7 +622,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       if (node.contains(focused) && document.activeElement === document.body) focused.focus();
       if (widgets.get(node) === widget) updateWidget(node, widget);
       else widget.parts.remove?.();
-      settleWidgets();
+      openWidgetsSoon();
     } catch (problem) {
       failWidget(node, widget, problem);
     }
@@ -626,35 +645,76 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     widget.parts.update?.(JSON.parse(node.getAttribute('value')));
   }
 
-  // Updates, removes and opens the widgets after a change of the page. One inside a part of another widget opens when the
-  // part has a place in the document, which the other widget can give it in its update.
+  // Removes and updates the widgets that a change of the page took away or changed, and opens the new ones. A page can have
+  // thousands of widgets, so nothing here goes through all of them.
   function settleWidgets() {
-    for (const [node, widget] of widgets) {
-      const module = node.getAttribute('module');
-      const isThere = node.isConnected || isKept(node);
-      const goes = !isThere || (widget.module !== undefined && widget.module !== module);
-      try {
-        if (goes) {
-          widgets.delete(node);
-          widget.parts?.remove?.();
-        } else if (widget.parts) {
-          updateWidget(node, widget);
-        }
-      } catch (problem) {
-        failWidget(node, widget, problem);
-      }
-      if (goes && isThere) {
+    for (const node of gone) {
+      gone.delete(node);
+      endWidget(node);
+    }
+    for (const node of touched) {
+      touched.delete(node);
+      const widget = widgets.get(node);
+      if (widget?.module === undefined) continue;
+      if (widget.module !== node.getAttribute('module')) {
+        endWidget(node);
         node.replaceChildren();
         node.removeAttribute('data-failed');
         node.setAttribute('data-loading', '');
-        widgets.set(node, {});
+        addWidget(node);
+      } else if (widget.parts) {
+        attempt(node, widget, () => updateWidget(node, widget));
       }
     }
-    for (const [node, widget] of widgets) {
-      if (widget.module !== undefined || !node.isConnected) continue;
+    openWidgets();
+  }
+
+  function addWidget(node) {
+    widgets.set(node, {});
+    unopened.add(node);
+  }
+
+  function endWidget(node) {
+    const widget = widgets.get(node);
+    if (!widget) return;
+    widgets.delete(node);
+    unopened.delete(node);
+    attempt(node, widget, () => widget.parts?.remove?.());
+  }
+
+  function attempt(node, widget, task) {
+    try {
+      task();
+    } catch (problem) {
+      failWidget(node, widget, problem);
+    }
+  }
+
+  // Opens the widgets that have a place in the document. The module of another widget can give it to them later, with their part.
+  function openWidgets() {
+    for (const node of unopened) {
+      if (!node.isConnected) continue;
+      unopened.delete(node);
+      const widget = widgets.get(node);
       widget.module = node.getAttribute('module');
       openWidget(node, widget);
     }
+  }
+
+  // Does it once for all the modules that place something at the same time.
+  function openWidgetsSoon() {
+    if (opensSoon || unopened.size === 0) return;
+    opensSoon = true;
+    queueMicrotask(() => {
+      opensSoon = false;
+      openWidgets();
+    });
+  }
+
+  // The widgets in a node that the page does not have any more.
+  function forgetWidgets(node) {
+    if (widgets.has(node)) gone.add(node);
+    for (const child of known.get(node).children ?? []) forgetWidgets(child);
   }
 
   // What the person writes, also in a field that answers to nothing.
@@ -805,6 +865,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       clearTimeout(ticking);
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== boxes);
       root.replaceChildren();
+      forgetWidgets(root);
       known.get(root).children = [];
       settleWidgets();
       // What is around the page stays until the next one says something else.

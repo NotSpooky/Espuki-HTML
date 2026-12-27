@@ -43,6 +43,7 @@ start versions with_program versions versions
 start times with_program times times
 start accounts with_program accounts accounts
 start waits with_program waits waits
+start widgets with_program widgets many
 start server with_program server site
 start first with_program first first
 start long with_program long site
@@ -56,7 +57,7 @@ fi
 wait
 
 failed=0
-for name in files embed docs refused proofs writing client versions times accounts waits server first long failures internet chromium; do
+for name in files embed docs refused proofs writing client versions times accounts waits widgets server first long failures internet chromium; do
   cat "$results/$name.output"
   if [ "$(cat "$results/$name.status")" != 0 ]; then
     echo "The check $name failed."

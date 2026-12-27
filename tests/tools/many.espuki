@@ -1,0 +1,82 @@
+# A page with many widgets, as many as its address says, each one with a part, for `tests/widgets.mjs`. At an address such as
+# `/500/inside`, all of them are in a part of another widget. The argument of the program is the folder with the modules.
+import "../../addresses.espuki" only [Address].
+
+import "../../html.espuki".
+
+import "../../server.espuki".
+
+import "../../widgets.espuki" only [{widget _ showing _ holding _}].
+
+Struct [$count NaturalNumber, $isInside Boolean] → Place.
+
+Struct [$place Place, $changes NaturalNumber] → Many.
+
+Sum [$opened Place, [$changed, $looked, $shortened] Nothing] → ManyEvent.
+
+core {event at Address $address} ManyEvent? {
+  (first of (address $parts)) match [
+    $none {nothing},
+    $some {
+      (NaturalNumber from _) match [
+        $none {nothing},
+        $some {
+          ManyEvent [$opened (Place [$count _, $isInside ((length of (address $parts)) equals 2)])]
+        }
+      ]
+    }
+  ]
+}.
+
+# Only the first widget shows the changes.
+core {value NaturalNumber $place of Many $many} U8String {
+  (place equals 0) match [
+    $true {"changed " joined with (U8String of (many $changes))},
+    $false {U8String of place}
+  ]
+}.
+
+core {widget NaturalNumber $place of Many $many} (Html of ManyEvent) {
+  value place of many → value.
+  $p [] [
+    text "a ",
+    widget (url "/nothing.js") showing value holding [[$name "text", $part ($span [] value)]]
+  ]
+}.
+
+core {widgets of Many $many} (Html of ManyEvent) {
+  $div [] (((NaturalNumber of 0) until ((many $place) $count)) map {widget _ of many})
+}.
+
+core {many page Many $many} (Html of ManyEvent) {
+  $main [] [
+    $h1 [] (["Widgets", U8String of ((many $place) $count)] separated by " "),
+    $button [$id "change", $onclick (ManyEvent [$changed nothing])] "Change",
+    $button [$id "look", $onclick (ManyEvent [$looked nothing])] "Look",
+    $button [$id "shorten", $onclick (ManyEvent [$shortened nothing])] "Shorten",
+    ((many $place) $isInside) match [
+      $true {
+        widget (url "/frame.js") showing ["all"] holding [[$name "all", $part (widgets of many)]]
+      },
+      $false {widgets of many}
+    ]
+  ]
+}.
+
+core {Many $many after ManyEvent $event} Many {
+  event match [
+    $opened {many with [$place _]},
+    $changed {many with [$changes ((many $changes) plus 1)!]},
+    $looked {many},
+    $shortened {many with [$place ((many $place) with [$count 1])]}
+  ]
+}.
+
+core {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
+
+input {given folder} (Result of FilePath) {program arguments; folder in _}.
+
+shell {main} Nothing {
+  given folder; match [$failed {throw (_ $message)}, $succeeded {_}] → folder.
+  serve "Many" at 0 from (Many [$place (Place [$count 0, $isInside false]), $changes 0]) showing {many page _} answering {(_ $state) after (_ $event)} visiting {event at _} with files in folder
+}.
