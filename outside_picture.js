@@ -21,10 +21,10 @@ export function sizeOf({ naturalWidth, naturalHeight }, wanted) {
 
 /**
  * Puts a picture at the end of an element, and gives its frame once it is there. The frame has the size of the picture, or the
- * `width` and the `height` in pixels, and is never wider than its place. `description` is for screen readers, and `title` shows under
- * the pointer. When no picture comes in time, the frame goes away and the promise fails.
+ * `width` and the `height` in pixels, and is never wider than its place. `description` is for screen readers. When no picture comes in
+ * time, the frame goes away and the promise fails.
  */
-export function framedPicture(place, address, { description = '', title = '', width, height, patience = PATIENCE } = {}) {
+export function framedPicture(place, address, { description = '', width, height, patience = PATIENCE } = {}) {
   const frame = document.createElement('iframe');
   // The page can read the size of the picture, and nothing in the frame can run.
   frame.setAttribute('sandbox', 'allow-same-origin');
@@ -32,10 +32,12 @@ export function framedPicture(place, address, { description = '', title = '', wi
   frame.setAttribute('credentialless', '');
   frame.setAttribute('referrerpolicy', 'no-referrer');
   frame.setAttribute('tabindex', '-1');
-  frame.setAttribute('aria-label', description || title);
-  if (title) frame.title = title;
-  // The frame is there and takes no place until the picture came. With the same color scheme as its document, it is transparent.
-  frame.style.cssText = 'position: absolute; width: 0; height: 0; border: 0; visibility: hidden; color-scheme: light';
+  frame.setAttribute('aria-label', description);
+  // A frame that a person presses would keep the keys, the wheel and the fingers for itself, so the element around it gets them.
+  // With the same color scheme as its document, the frame is transparent.
+  const look = 'border: 0; pointer-events: none; color-scheme: light';
+  // The frame is there and takes no place until the picture came.
+  frame.style.cssText = `position: absolute; width: 0; height: 0; visibility: hidden; ${look}`;
   frame.src = `/outside-picture?address=${encodeURIComponent(address)}`;
   return new Promise((resolve, reject) => {
     let isThere = false;
@@ -48,7 +50,7 @@ export function framedPicture(place, address, { description = '', title = '', wi
     // It also happens when the frame moves in the page, because its document loads again then.
     frame.addEventListener('load', () => {
       const [picture] = frame.contentDocument?.images ?? [];
-      if (picture) Object.assign(picture, { alt: description, title });
+      if (picture) picture.alt = description;
       if (isThere) return;
       if (!picture?.naturalWidth) {
         fail('The site gives no picture at this address:');
@@ -57,7 +59,7 @@ export function framedPicture(place, address, { description = '', title = '', wi
       isThere = true;
       clearTimeout(timer);
       const [wide, high] = sizeOf(picture, { width, height });
-      frame.style.cssText = `width: ${wide}px; max-width: 100%; height: auto; aspect-ratio: ${wide} / ${high}; border: 0; color-scheme: light`;
+      frame.style.cssText = `width: ${wide}px; max-width: 100%; height: auto; aspect-ratio: ${wide} / ${high}; ${look}`;
       resolve(frame);
     });
     place.append(frame);

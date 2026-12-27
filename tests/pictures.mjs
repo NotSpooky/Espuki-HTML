@@ -140,8 +140,8 @@ const tests = {
 
   async 'should describe the picture and leave the frame out of the way of the keyboard'() {
     const page = await open(['closed', '']);
-    await show(page, `${site}/small.png`, { description: 'A "red" <half>', title: 'Halves' });
-    assert.deepEqual(await page.run('[frame.contentDocument.images[0].alt, frame.contentDocument.images[0].title, frame.getAttribute("aria-label"), frame.title]'), ['A "red" <half>', 'Halves', 'A "red" <half>', 'Halves']);
+    await show(page, `${site}/small.png`, { description: 'A "red" <half>' });
+    assert.deepEqual(await page.run('[frame.contentDocument.images[0].alt, frame.getAttribute("aria-label")]'), ['A "red" <half>', 'A "red" <half>']);
     await page.run(`(() => {
       const [before, after] = ['before', 'after'].map((id) => Object.assign(document.createElement('button'), { id, textContent: id }));
       place.prepend(before);
@@ -150,6 +150,21 @@ const tests = {
     })()`);
     await page.press('Tab');
     assert.equal(await page.run('document.activeElement.id'), 'after');
+  },
+
+  async 'should leave the presses, the wheel and the keys to the page when the pointer is over the picture'() {
+    const page = await open(['closed', '']);
+    await show(page, `${site}/small.png`, { width: 200, height: 100 });
+    await page.run(`(() => {
+      globalThis.heard = [];
+      for (const type of ['click', 'wheel']) place.addEventListener(type, () => heard.push(type), { passive: true });
+      document.addEventListener('keydown', ({ key }) => heard.push(key));
+    })()`);
+    const { x, y } = await page.run('(() => { const { x, y } = frame.getBoundingClientRect(); return { x: x + 50, y: y + 50 }; })()');
+    await page.click({ x, y });
+    await page.wheel(x, y, 10);
+    await page.press('ArrowRight');
+    assert.deepEqual(await page.run('heard'), ['click', 'wheel', 'ArrowRight']);
   },
 
   async 'should tell the other site nothing about the person or the page'() {

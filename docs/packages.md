@@ -318,7 +318,6 @@ Show this widget only for whole addresses with `https://`, because `new URL(addr
 | Option | What it is |
 | --- | --- |
 | `description` | the text for people who do not see the picture |
-| `title` | the text under the pointer |
 | `width`, `height` | the size in pixels. With one of them, the other one follows the proportions of the picture. Without them, it has its own size |
 | `patience` | how many milliseconds the picture can take, 30,000 without it |
 
@@ -330,6 +329,8 @@ Show this widget only for whole addresses with `https://`, because `new URL(addr
 - Keep every `iframe` out of a text that somebody else wrote. One with the address of this document would load its picture before the
   person presses anything.
 - The server of the program does not load the picture. It only gives the document of the frame, and only to a frame of its own pages.
+- The pointer goes through the frame, so the element around it gets the presses, the wheel and the fingers, and the page still hears the
+  keys. Put a `title` or a link on that element. The menu of the browser to save a picture is not there.
 - A frame that moves to another place of the page loads its picture again.
 - When a tool puts the module and its packages in one file, leave this script out of it, as with
   `npx esbuild outside.js --bundle --format=esm --external:/outside-picture.js --outfile=files/outside.js`.
