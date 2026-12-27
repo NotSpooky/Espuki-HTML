@@ -47,6 +47,7 @@ const mistakes = [
   ['a text for the address of a link of the head', '$html [] [$link [$rel "icon", $href "/a.png"] []]', /Url/, '$html [] [$link [$rel "icon", $href (url "/a.png")] []]'],
   ['a group of terms outside of a list of terms', '$main [] [$div [] [$dt [] "a", $dd [] "b"]]', /does not take this content/, '$dl [] [$div [$class "fact"] [$dt [] "a", $dd [] "b"], $dt [] "c", $dd [] "d"]'],
   ['a block with words in a list of terms', '$dl [] [$div [] "a"]', /does not take this content/, '$dl [] [$div [] [$dd [] "a"]]'],
+  ['a step of a filter outside of it', '$svg [] [$feGaussianBlur [$stdDeviation 2] []]', /does not take this content/, '$svg [] [$filter [$id "a"] [$feGaussianBlur [$stdDeviation 2] []]]'],
   ['a text as HTML', '$div [] (HtmlText of "<b>a</b>")', /./, '$div [] (trusted html "<b>a</b>")'],
   ['a key with another name in a combination', '$button [$onkeydown ((Pressed [$saved (nothing)]) on key "Ctrl+Enter")] "a"', /name that browsers give/, '$button [$onkeydown ((Pressed [$saved (nothing)]) on key "Control+Enter")] "a"', 'Pressed'],
   ['a character with Shift', '$button [$onkeydown [(Pressed [$saved (nothing)]) on key "Shift+a"]] "a"', /name that browsers give/, '$button [$onkeydown [(Pressed [$saved (nothing)]) on key "A", (Pressed [$saved (nothing)]) on key "Alt+Shift+Enter"]] "a"', 'Pressed'],

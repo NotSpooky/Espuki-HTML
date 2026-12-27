@@ -94,6 +94,7 @@ A component says in its type where it can go:
 | `Choice of Event` | `$option`, `$optgroup` | `$select`, `$datalist`, `$optgroup` |
 | `Shape of Event` | the ones of SVG | `$svg` and the shapes that hold others |
 | `Head of Event` | `$title`, `$meta`, `$link` | `$html` |
+| `Effect of Event` | the steps of a filter of SVG, such as `$feGaussianBlur` | `$filter` and the steps that hold others |
 | `Formula of Event` | the ones of MathML | `$math` and the parts that hold others |
 | `FormulaRow of Event`, `FormulaCell of Event` | `$mtr`, `$mtd` | `$mtable`, `$mtr` |
 

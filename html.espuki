@@ -62,6 +62,9 @@ core {Choice of Type $event} Type {parts sending event}.
 # The shapes of a drawing, for `svg` and for other shapes.
 core {Shape of Type $event} Type {parts sending event}.
 
+# The steps of a filter, for `filter` and for other steps.
+core {Effect of Type $event} Type {parts sending event}.
+
 # The parts of a formula, for `math` and for other parts.
 core {Formula of Type $event} Type {parts sending event}.
 
@@ -83,6 +86,7 @@ core {places sending Type $event} (Map [$key U8String, $value Type]) {
     [$key "cell", $value (Cell of event)],
     [$key "choice", $value (Choice of event)],
     [$key "shape", $value (Shape of event)],
+    [$key "effect", $value (Effect of event)],
     [$key "formula", $value (Formula of event)],
     [$key "formulaRow", $value (FormulaRow of event)],
     [$key "formulaCell", $value (FormulaCell of event)]

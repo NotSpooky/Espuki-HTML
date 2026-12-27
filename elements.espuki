@@ -66,6 +66,8 @@ core {element rules} (Map [$key U8String, $value ElementRule]) {
     elements "circle clipPath defs ellipse g image line linearGradient marker mask path pattern polygon polyline radialGradient rect stop symbol use" give "shape" and take "shape",
     elements "desc text textPath tspan" give "shape" and take "shape" with text true,
     elements "foreignObject" give "shape" and take "html",
+    elements "filter" give "shape" and take "effect",
+    elements "feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence" give "effect" and take "effect",
     elements "math" give "html" and take "formula",
     elements "mrow mfrac msqrt mroot mstyle merror mpadded mphantom msub msup msubsup munder mover munderover mmultiscripts semantics" give "formula" and take "formula",
     elements "mi mn mo mtext ms annotation" give "formula" and take "nothing" with text true,
@@ -77,8 +79,8 @@ core {element rules} (Map [$key U8String, $value ElementRule]) {
 }.
 
 # The rules of some attributes for some elements, whose keys are the element and the attribute, as in `img alt`. The
-# element is `html` for the attributes of every element, `shape` for the ones of every shape and `formula` for the ones of
-# every part of a formula.
+# element is `html` for the attributes of every element, `shape` for the ones of every shape, `effect` for the ones of every step
+# of a filter, which also has the ones of the shapes, and `formula` for the ones of every part of a formula.
 core {
   attributes U8String $names of U8String $tags are U8String $kind (from (List of U8String) $choices or [])
 } (List of (entry of AttributeRule)) {
@@ -219,7 +221,7 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "fill-rule clip-rule" of "shape svg" are "choice" from ["nonzero", "evenodd"],
     attributes "stroke-linecap" of "shape svg" are "choice" from ["butt", "round", "square"],
     attributes "stroke-linejoin" of "shape svg" are "choice" from ["miter", "round", "bevel"],
-    attributes "vector-effect shape-rendering paint-order pointer-events visibility clip-path mask marker-start marker-mid marker-end" of "shape svg" are "text",
+    attributes "vector-effect shape-rendering paint-order pointer-events visibility clip-path mask filter marker-start marker-mid marker-end" of "shape svg" are "text",
     attributes "font-family font-size font-weight font-style letter-spacing text-anchor dominant-baseline text-decoration" of "shape svg" are "text",
     attributes "rotate textLength lengthAdjust startOffset" of "shape" are "text",
     attributes "offset stop-color stop-opacity" of "stop" are "text",
@@ -227,6 +229,13 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "patternUnits patternContentUnits patternTransform" of "pattern" are "text",
     attributes "maskUnits maskContentUnits" of "mask" are "text",
     attributes "clipPathUnits" of "clipPath" are "text",
+    attributes "filterUnits primitiveUnits" of "filter" are "text",
+    attributes "in in2 result type mode operator values order edgeMode stdDeviation scale radius offset" of "effect" are "text",
+    attributes "tableValues slope intercept amplitude exponent k1 k2 k3 k4 kernelMatrix divisor bias targetX targetY preserveAlpha" of "effect" are "text",
+    attributes "baseFrequency numOctaves seed stitchTiles xChannelSelector yChannelSelector flood-color flood-opacity" of "effect" are "text",
+    attributes "surfaceScale diffuseConstant specularConstant specularExponent lighting-color azimuth elevation z pointsAtX pointsAtY pointsAtZ limitingConeAngle" of "effect" are "text",
+    attributes "color-interpolation-filters" of "effect filter" are "text",
+    attributes "href" of "feImage" are "url",
     attributes "markerWidth markerHeight markerUnits orient refX refY" of "marker symbol" are "text",
     attributes "display" of "math" are "choice" from ["block", "inline"],
     attributes "displaystyle" of "math formula" are "state",
@@ -308,7 +317,7 @@ core {rules by the start of U8String $name} (List of WrittenAttribute) {
   ]
 }.
 
-# The rule for a name in a group of the rules, which is an element or `html`, `shape` or `formula`, or none.
+# The rule for a name in a group of the rules, which is an element or `html`, `shape`, `effect` or `formula`, or none.
 core {rules for U8String $name in U8String $group} (List of WrittenAttribute) {
   ((attribute rules) at ([group, name] separated by " ")) match [$none {[]}, $some {[WrittenAttribute [$name name, $rule _]]}]
 }.
@@ -318,21 +327,20 @@ core {rules for U8String $name in U8String $group} (List of WrittenAttribute) {
 core {attribute Symbol $name of element Symbol $tag} WrittenAttribute? {
   U8String of tag → element.
   (rule of element tag) $gives → gives.
-  (Map [$key U8String, $value U8String]) of [
-    [$key "shape", $value "shape"],
-    [$key "formula", $value "formula"],
-    [$key "formulaRow", $value "formula"],
-    [$key "formulaCell", $value "formula"]
-  ]; (_ at gives) or "html" → group.
+  (Map [$key U8String, $value (List of U8String)]) of [
+    [$key "shape", $value ["shape"]],
+    [$key "effect", $value ["effect", "shape"]],
+    [$key "formula", $value ["formula"]],
+    [$key "formulaRow", $value ["formula"]],
+    [$key "formulaCell", $value ["formula"]]
+  ]; (_ at gives) or ["html"] → groups.
   U8String of name → written.
   hyphenated written → hyphened.
-  first of (flattened [
-    rules for written in element,
-    rules for hyphened in element,
-    rules for written in group,
-    rules for hyphened in group,
-    rules by the start of hyphened
-  ])
+  ([element] followed by groups) map {
+    _ → group.
+    (rules for written in group) followed by (rules for hyphened in group)
+  } → found.
+  first of (flattened (found followed by [rules by the start of hyphened]))
 }.
 
 # Whether a name is the one of an attribute that answers to an event, as `onclick`.
