@@ -381,6 +381,8 @@ core {event at Address $address} CounterEvent? {
 
 `serve` also takes `with styles [url "/app.css"]`, `with files in (FilePath of "files")` for the files that the page can
 use, and `in "es"` for the language of the page. A file `favicon.ico` in that folder is the icon of the tab.
+The end of the name of a file says its type. `file types` in `responses.espuki` has the ones that the server knows: styles, scripts, fonts,
+and the usual pictures, sounds and videos. Any other file is "404 Not Found".
 
 With `responding {response to _}`, the program answers itself to some requests, such as a health check or a picture that only its
 owner may see. [Answers that are not pages](docs/responses.md) has examples, and says which files browsers keep.

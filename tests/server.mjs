@@ -5,7 +5,9 @@
 // The program runs in the folder of the library, where the files of the example are.
 
 import assert from 'node:assert/strict';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { connect as connectSocket } from 'node:net';
+import { basename } from 'node:path';
 import { openBrowser, runTests, start } from './tools/browser.mjs';
 
 const program = process.argv[2];
@@ -49,6 +51,23 @@ const tests = {
     assert.match(styles.text, /^:root/);
     for (const path of ['/../server.espuki', '/../files/tasks.css', '/%2e%2e/files/tasks.css', '//etc/passwd', '/.hidden.css', '/none.css', '/tasks', '/done/1', '/']) {
       assert.equal((await ask(path)).status, path === '/' ? 200 : 404, path);
+    }
+  },
+
+  async 'should give each kind of file that a page uses with its type'() {
+    const kinds = { 'photo.webp': 'image/webp', 'coin.wav': 'audio/wav', 'page.ogg': 'audio/ogg', 'song.mp3': 'audio/mpeg', 'book.mjs': 'text/javascript; charset=utf-8', 'game.wasm': 'application/wasm', 'words.woff2': 'font/woff2' };
+    const folder = `examples/files/kinds-${process.pid}`;
+    mkdirSync(folder);
+    try {
+      for (const [name, type] of Object.entries(kinds)) {
+        writeFileSync(`${folder}/${name}`, 'the content');
+        const file = await ask(`/${basename(folder)}/${name}`);
+        assert.deepEqual([file.status, file.headers['content-type'], file.text], [200, type, 'the content'], name);
+      }
+      writeFileSync(`${folder}/notes.odd`, 'the content');
+      assert.equal((await ask(`/${basename(folder)}/notes.odd`)).status, 404);
+    } finally {
+      rmSync(folder, { recursive: true });
     }
   },
 
