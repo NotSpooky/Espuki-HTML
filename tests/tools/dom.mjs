@@ -1,15 +1,48 @@
 // A small copy of the parts of the DOM that `client.js` uses, for tests without a browser. It follows the rules of a
 // browser for moves of nodes, for the way of an event and for fields: what a person types changes the `value` of a field
-// and not its attribute.
+// and not its attribute. It reads HTML as the library writes it, and only a real browser shows what happens with other HTML.
 
 import assert from 'node:assert/strict';
 
+const HTML = 'http://www.w3.org/1999/xhtml';
+const NAMESPACES = { svg: 'http://www.w3.org/2000/svg', math: 'http://www.w3.org/1998/Math/MathML' };
+const WITHOUT_END = new Set(['area', 'br', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+const SIGNS = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' };
+const read = (text) => text.replace(/&\w+;/g, (sign) => SIGNS[sign]);
+const written = (text) => text.replace(/[&<>"]/g, (letter) => Object.keys(SIGNS).find((sign) => SIGNS[sign] === letter));
+
+// Puts what some HTML describes in a node.
+function parse(html, root) {
+  let parent = root;
+  for (const [, end, tag, attributes, text] of html.matchAll(/<!doctype[^>]*>|<\/([\w-]+)>|<([\w-]+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*>|([^<]+)/gi)) {
+    if (end) {
+      assert.equal(parent.localName, end);
+      parent = parent.parentNode;
+    } else if (tag) {
+      const node = new Element(tag, NAMESPACES[tag] ?? (parent.localName === 'foreignObject' ? HTML : parent.namespaceURI));
+      for (const [, name, value] of attributes.matchAll(/([\w-]+)(?:="([^"]*)")?/g)) node.setAttribute(name, read(value ?? ''));
+      parent.insertBefore(node, null);
+      if (!WITHOUT_END.has(tag)) parent = node;
+    } else if (text) {
+      // A browser leaves out the first line break after these starts.
+      const isFirst = ['pre', 'textarea'].includes(parent.localName) && parent.childNodes.length === 0;
+      const data = read(isFirst ? text.replace(/^\n/, '') : text);
+      if (data) parent.insertBefore(new Text(data), null);
+    }
+  }
+  assert.equal(parent, root);
+}
+
 class Node {
+  static TEXT_NODE = 3;
+
   parentNode = null;
 
   childNodes = [];
 
   get isConnected() { return this === globalThis.document.body || this.parentNode?.isConnected === true; }
+
+  get firstChild() { return this.childNodes[0] ?? null; }
 
   get nextSibling() { return this.parentNode?.childNodes[this.parentNode.childNodes.indexOf(this) + 1] ?? null; }
 
@@ -38,22 +71,70 @@ class Node {
 class Text extends Node {
   constructor(data) { super(); this.data = data; }
 
+  nodeType = Node.TEXT_NODE;
+
   get textContent() { return this.data; }
+
+  get outerHTML() { return written(this.data); }
+
+  splitText(place) {
+    const rest = new Text(this.data.slice(place));
+    this.data = this.data.slice(0, place);
+    this.parentNode.insertBefore(rest, this.nextSibling);
+    return rest;
+  }
 }
 
 class Element extends Node {
+  nodeType = 1;
+
   attributes = new Map();
 
-  style = { cssText: '', setProperty(name, value) { this[name] = value; }, removeProperty(name) { delete this[name]; } };
+  // What the person or a script gave to a field, which hides what its HTML says.
+  #given = {};
+
+  // The attribute `style` as an object.
+  style = Object.defineProperty({ setProperty(name, value) { this[name] = value; }, removeProperty(name) { delete this[name]; } }, 'cssText', {
+    get: () => this.getAttribute('style') ?? '', set: (value) => { this.setAttribute('style', value); },
+  });
 
   #heard = [];
 
-  constructor(localName, namespaceURI) {
+  constructor(localName, namespaceURI, isContent = false) {
     super();
     Object.assign(this, { localName, namespaceURI });
-    if (['input', 'textarea', 'select'].includes(localName)) this.value = '';
-    if (localName === 'input') this.checked = false;
+    const field = (name, standard) => Object.defineProperty(this, name, {
+      enumerable: true, get: () => this.#given[name] ?? standard(), set: (value) => { this.#given[name] = value; },
+    });
+    if (localName === 'input') {
+      field('value', () => this.getAttribute('value') ?? '');
+      field('checked', () => this.hasAttribute('checked'));
+      field('type', () => this.getAttribute('type') ?? 'text');
+    }
+    if (localName === 'textarea') field('value', () => this.textContent);
+    if (localName === 'select') field('value', () => (this.options.find((option) => option.hasAttribute('selected')) ?? this.options[0])?.value ?? '');
+    if (localName === 'option') {
+      field('value', () => this.getAttribute('value') ?? this.textContent);
+      field('selected', () => this.closest('select')?.value === this.value);
+    }
+    if (localName === 'template' && !isContent) this.content = new Element(localName, HTML, true);
     if (localName === 'dialog') this.open = false;
+  }
+
+  get options() { return all(this, 'option'); }
+
+  get innerHTML() { return this.childNodes.map((child) => child.outerHTML).join(''); }
+
+  set innerHTML(html) {
+    const root = this.content ?? this;
+    root.replaceChildren();
+    parse(html, root);
+  }
+
+  // Without what the person or a script gave to a field, as in a browser.
+  get outerHTML() {
+    const attributes = [...this.attributes].map(([name, value]) => ` ${name}="${written(value)}"`).join('');
+    return `<${this.localName}${attributes}>${WITHOUT_END.has(this.localName) ? '' : `${this.innerHTML}</${this.localName}>`}`;
   }
 
   setAttribute(name, value) {
@@ -65,6 +146,8 @@ class Element extends Node {
 
   hasAttribute(name) { return this.attributes.has(name); }
 
+  getAttributeNames() { return [...this.attributes.keys()]; }
+
   getAttribute(name) { return this.attributes.get(name) ?? null; }
 
   get href() { return new URL(this.getAttribute('href'), globalThis.location.href).href; }
@@ -73,8 +156,8 @@ class Element extends Node {
 
   // Only the selectors that `client.js` has.
   closest(selector) {
-    assert.equal(selector, 'a[href]');
-    return this.localName === 'a' && this.hasAttribute('href') ? this : this.parentNode?.closest?.(selector) ?? null;
+    const [name, attribute] = { 'a[href]': ['a', 'href'], select: ['select'] }[selector];
+    return this.localName === name && (!attribute || this.hasAttribute(attribute)) ? this : this.parentNode?.closest?.(selector) ?? null;
   }
 
   querySelector(name) { return find(this, (node) => node !== this && node.localName === name); }
@@ -95,6 +178,8 @@ class Element extends Node {
 
   getBoundingClientRect() { return { left: 10, top: 20 }; }
 
+  dispatchEvent({ type }) { return this.dispatch(type); }
+
   hear(event, isGoingDown) { for (const [name, hear, capture] of this.#heard) if (name === event.type && capture === isGoingDown) hear(event); }
 
   // An event that happens here, as a browser gives it to the elements around it on its way down and then up.
@@ -109,35 +194,37 @@ class Element extends Node {
   }
 }
 
-export function openDocument() {
-  const html = 'http://www.w3.org/1999/xhtml';
-  const body = new Element('body', html);
+// A document whose body has some HTML, or an empty element. It gives that first element of the body.
+export function openDocument(content = '<div></div>', title = '') {
+  const body = new Element('body', HTML);
+  globalThis.Node = Node;
   globalThis.CSSStyleSheet = class { replaceSync() {} };
   globalThis.document = {
     adoptedStyleSheets: [],
-    documentElement: new Element('html', html),
-    title: 'Tasks',
+    documentElement: new Element('html', HTML),
+    title,
     baseURI: new URL('../files/', import.meta.url).href,
     getElementById: (id) => find(body, (node) => node.getAttribute?.('id') === id),
     body,
     activeElement: body,
-    createElement: (name) => new Element(name, html),
+    createElement: (name) => new Element(name, HTML),
     createElementNS: (namespace, name) => new Element(name, namespace),
     createTextNode: (data) => new Text(data),
   };
-  const root = document.createElement('div');
-  body.insertBefore(root, null);
-  return root;
+  parse(content, body);
+  return body.firstChild;
 }
 
 // What a person sees in a node, as a text to compare: its elements, their attributes, the values of their fields and
 // their texts.
 export function seen(node) {
   if (node instanceof Text) return JSON.stringify(node.data);
-  const attributes = [...node.attributes].sort(([first], [second]) => (first < second ? -1 : 1)).map(([name, value]) => `${name}=${JSON.stringify(value)}`);
-  if (node.style.cssText) attributes.push(`style=${JSON.stringify(node.style.cssText)}`);
+  const given = new Map(node.attributes);
+  if (given.get('style') === '') given.delete('style');
+  // The HTML of a field has its first value.
+  if (['input', 'textarea'].includes(node.localName)) for (const name of ['value', 'checked']) given.delete(name);
+  const attributes = [...given].sort(([first], [second]) => (first < second ? -1 : 1)).map(([name, value]) => `${name}=${JSON.stringify(value)}`);
   for (const name of ['value', 'checked', 'open']) if (name in node && node[name]) attributes.push(`.${name}=${JSON.stringify(node[name])}`);
-  if (node.innerHTML !== undefined) attributes.push(`.html=${JSON.stringify(node.innerHTML)}`);
   return `<${[node.localName, ...attributes].join(' ')}>${node.childNodes.map(seen).join('')}</${node.localName}>`;
 }
 

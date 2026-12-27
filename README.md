@@ -134,7 +134,8 @@ core {name field U8String $name} (Html of NameEvent) {
 ```
 
 - The program says the value of a field. If it does not accept what the person typed, the field goes back to the value of
-  the program. Nothing changes in the field while the person is still typing.
+  the program. Nothing changes in the field while the person is still typing. With `$onchange` and without `$oninput`, that is
+  until they leave the field.
 - A form never loads another page, and a `$button` only sends its form with `$type "submit"`.
 - The options of a `$select` can stand for values of any type:
   `$select [$value (size among sizes), $onchange (with one of sizes {FormEvent [$chose _]})] (options for sizes named by {title of _})`.
@@ -263,11 +264,15 @@ shell {(Turn of Integer and CounterEvent) $turn with ten more later} Integer {
 }.
 ```
 
+With `with moments {event for _}`, the page also gets an event when a browser joined it, and a last one when it ends.
+[The first answer](docs/internet.md#the-first-answer) says what to do in each one, and has an example.
+
 ## Addresses
 
 With `visiting {event at _}`, the page has something at each address for which the block gives an event. A link to one of
 them does not load the page again, and the back button works. An address without an event is "404 Not Found".
-`go to _ in _` goes to an address from the program. The title of the tab is the first `$h1` and the title of the site.
+`go to _ in _` goes to an address from the program, as a link does. When an address only sends the person to another one, such as
+to the page where they sign in, use `replace address with _ in _`. The button to go back then skips it. The title of the tab is the first `$h1` and the title of the site.
 
 ```espuki
 import "addresses.espuki" only [Address].
@@ -313,7 +318,6 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
   database.
 - On your own computer, a browser opens six connections at most to one program, and each tab keeps one open. The page stops
   answering in the sixth tab. Through the proxy, the tabs share one connection.
-- The first HTML of a page is empty until its JavaScript runs.
 
 ## Files of the library
 

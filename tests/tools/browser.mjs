@@ -93,6 +93,7 @@ export function openBrowser(origin, secure = {}) {
             if (event.startsWith(':') || this.isDeaf) continue;
             const fields = Object.fromEntries(event.split('\n').map((line) => /^(\w+): (.*)$/.exec(line).slice(1)));
             this.#heard[fields.event ?? 'message']({ data: fields.data });
+            this.hasPage ||= fields.event === undefined;
           }
         });
         answer.on('close', fail);
@@ -136,23 +137,33 @@ export function openBrowser(origin, secure = {}) {
   let entries = [];
   let goBack = null;
   const outside = [];
-  globalThis.addEventListener = (name, hear) => { assert.equal(name, 'popstate'); goBack = hear; };
+  globalThis.addEventListener = (name, hear) => { if (name === 'popstate') goBack = hear; };
   globalThis.scrollTo = () => {};
   globalThis.location = Object.assign(new URL(origin), {
     assign: (address) => outside.push(address),
+    replace: (address) => outside.push(address),
     reload: () => outside.push(globalThis.location.href),
   });
-  globalThis.history = { pushState(state, title, href) { entries.push(href); globalThis.location.href = href; } };
+  globalThis.history = {
+    pushState(state, title, href) { entries.push(href); globalThis.location.href = href; },
+    replaceState(state, title, href) { entries[entries.length - 1] = href; globalThis.location.href = href; },
+  };
 
-  // A tab with the page at an address, as the server gives it.
-  function openTab(path = '/', attributes = {}) {
+  // A tab with the page at an address, as the server gives it, once its script goes on with it. `meanwhile` is what happens
+  // before the script runs, with the document of the server and the element of the page.
+  async function openTab(path = '/', meanwhile = () => {}) {
+    const answer = await ask(path);
+    const [, title, body] = /<title>(.*?)<\/title>.*<body>(.*)<\/body>/s.exec(answer.text);
     entries = [origin + path];
     globalThis.location.href = origin + path;
-    const root = openDocument();
-    for (const [name, value] of Object.entries(attributes)) root.setAttribute(name, value);
+    const root = openDocument(body, title);
+    await meanwhile({ ...answer, root, title });
     connect(root);
+    const stream = streams.at(-1);
+    await until(root, () => stream.hasPage, 'the script goes on with the page');
     return {
       root,
+      entries: () => entries.map((entry) => entry.slice(origin.length)),
       all: (name) => all(root, name),
       press(text) { return all(root, 'button').concat(all(root, 'a')).find((node) => node.textContent === text).dispatch('click'); },
       back() { entries.pop(); globalThis.location.href = entries.at(-1); goBack(); },

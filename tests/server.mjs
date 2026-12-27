@@ -66,7 +66,7 @@ const tests = {
   },
 
   async 'should add, change, finish, filter and remove tasks'() {
-    const tab = openTab();
+    const tab = await openTab();
     await tab.until(() => titles(tab).length === 2, 'the first tasks');
     tab.type(tab.all('input')[0], 'Café & <té>');
     await tab.until(() => !tab.all('button')[0].hasAttribute('disabled'), 'the button to add');
@@ -96,9 +96,11 @@ const tests = {
 
   async 'should show the part of an address and follow links without loading the page'() {
     const document = await ask('/done?from=a%20b');
-    assert.match(document.text, /<div id="espuki-page">/);
+    assert.match(document.text, /<title>What to do - Tasks<\/title>/);
+    assert.match(document.text, /<label><input checked type="checkbox">Write the first component<\/label>/);
+    assert(!document.text.includes('Show it in a browser'));
     assert.equal((await ask('/changes?at=%2F%25zz')).status, 400);
-    const tab = openTab('/done');
+    const tab = await openTab('/done');
     await tab.until(() => titles(tab).length > 0, 'the first tasks');
     assert.deepEqual(titles(tab), ['Write the first component']);
     assert.equal(tab.press('To do').defaultPrevented, true);
@@ -115,9 +117,9 @@ const tests = {
   },
 
   async 'should give each tab a state of its own and go on when one closes'() {
-    const first = openTab();
+    const first = await openTab();
     await first.until(() => titles(first).length === 2, 'the first tab');
-    const second = openTab();
+    const second = await openTab();
     await second.until(() => titles(second).length === 2, 'the second tab');
     first.press('Remove');
     await first.until(() => titles(first).length === 1, 'the task that went away');

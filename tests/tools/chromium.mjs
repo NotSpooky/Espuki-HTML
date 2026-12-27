@@ -6,7 +6,8 @@
 //   await page.click('New page'); await page.type('Hello'); await page.press('Enter');
 //   await page.picture('page.png'); console.log(page.problems); await browser.close();
 //
-// `isPhone` gives a page with touch and without scroll bars that take space, and `isDark` one with the dark theme.
+// `isPhone` gives a page with touch and without scroll bars that take space, and `isDark` one with the dark theme. `held` is the
+// address of what the page does not get until `release`, such as `*/client.js`.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -49,7 +50,7 @@ export async function openBrowser() {
     socket.send(JSON.stringify({ id: last, method, params, sessionId }));
   });
 
-  async function page(address, { width = 1280, height = 800, isPhone = false, isDark = false, scale = 1 } = {}) {
+  async function page(address, { width = 1280, height = 800, isPhone = false, isDark = false, scale = 1, held = null } = {}) {
     const { browserContextId } = await call('Target.createBrowserContext');
     const { targetId } = await call('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
@@ -57,7 +58,9 @@ export async function openBrowser() {
     const problems = [];
     // What the browser drags, when an element has the attribute `draggable`. The mouse gives no events meanwhile.
     let dragged = null;
+    const waitingRequests = [];
     hearing.set(sessionId, ({ method, params }) => {
+      if (method === 'Fetch.requestPaused') waitingRequests.push(params.requestId);
       if (method === 'Input.dragIntercepted') dragged = params.data;
       if (method === 'Runtime.exceptionThrown') problems.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
       if (method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(params.type)) problems.push(`${params.type}: ${params.args.map((part) => part.value ?? part.description).join(' ')}`);
@@ -70,6 +73,7 @@ export async function openBrowser() {
     if (isPhone) { await send('Emulation.setTouchEmulationEnabled', { enabled: true }); await send('Emulation.setScrollbarsHidden', { hidden: true }); }
     const dark = (value) => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: value ? 'dark' : 'light' }] });
     await dark(isDark);
+    if (held) await send('Fetch.enable', { patterns: [{ urlPattern: held }] });
     await send('Page.navigate', { url: address });
 
     const run = async (code) => {
@@ -106,6 +110,11 @@ export async function openBrowser() {
     };
     return {
       send, run, find, where, until, problems, resize, dark, pause,
+      async release() {
+        // The ones of a document that the page left are not there any more.
+        for (const requestId of waitingRequests.splice(0)) await send('Fetch.continueRequest', { requestId }).catch(() => {});
+        await send('Fetch.disable');
+      },
       async click(what, more = {}) {
         const place = typeof what === 'string' ? await where(what) : what;
         if (place.isCovered) problems.push(`covered: ${what}`);

@@ -1,17 +1,19 @@
-// Uses menus in a real Chromium, with the styles of the README, because the DOM of the other tests has no places, no top
-// layer and no focus of its own. The variable `CHROMIUM` of the environment has the path of the browser:
+// Uses pages in a real Chromium, because the DOM of the other tests has no places, no top layer, no focus of its own and no
+// reader of HTML that puts elements where they can be: menus with the styles of the README, and what a person does before the
+// script of a page runs. The variable `CHROMIUM` of the environment has the path of the browser:
 //
-//   CHROMIUM=/usr/bin/chromium node tests/chromium.mjs <program built from tests/tools/menus.espuki>
+//   CHROMIUM=/usr/bin/chromium node tests/chromium.mjs <programs built from menus, first and versions.espuki of tests/tools>
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runTests, start } from './tools/browser.mjs';
 import { openBrowser } from './tools/chromium.mjs';
 
-const program = process.argv[2];
-assert(program, 'Write the path of the program.');
+const [menus, first, versions] = process.argv.slice(2);
+assert(versions, 'Write the paths of the three programs.');
 
 const [, menu] = /^```css\n(.*?)^```$/ms.exec(readFileSync(new URL('../README.md', import.meta.url), 'utf8'));
 const folder = mkdtempSync(join(tmpdir(), 'espuki-html-'));
@@ -24,15 +26,41 @@ writeFileSync(join(folder, 'menus.css'), `${menu}
 .menu { box-sizing: border-box; width: 300px; height: 200px; }
 .in-line { display: inline; }
 `);
-const { line, stop } = await start(program, folder);
+copyFileSync(new URL('files/frame.js', import.meta.url), join(folder, 'frame.js'));
+// A picture of one pixel.
+writeFileSync(join(folder, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+const [menuSite, firstSite] = await Promise.all([start(menus, folder), start(first, folder)]);
 const browser = await openBrowser();
-const page = await browser.page(line.replace('Open ', ''), { width: 800, height: 600 });
+const page = await browser.page(menuSite.line.replace('Open ', ''), { width: 800, height: 600 });
 await page.until("document.querySelector('.corner')", 'the page opens');
 
 const place = (what) => page.run(`(() => { const { left, top, right, bottom } = document.querySelector(${JSON.stringify(what)}).getBoundingClientRect(); return { left, top, right, bottom }; })()`);
 const isOpen = (name, turn) => page.until(`document.querySelector('.menu[open] p')?.textContent === '${name} ${turn}'`, `the menu ${name} ${turn} opens`);
 const isClosed = () => page.until("!document.querySelector('.menu') && !document.querySelector('[data-opener]')", 'the menu closes');
+// The site has no icon.
+const problemsOf = (tab) => tab.problems.filter((problem) => !problem.includes('/favicon.ico'));
 const focused = () => page.run('document.activeElement.textContent');
+
+// A page of the site of the first answers, whose script waits until `release`.
+async function early(address) {
+  const tab = await browser.page(firstSite.line.replace('Open ', ''), { width: 800, height: 600, held: '*/client.js' });
+  await tab.until("document.querySelector('main')", 'the first answer');
+  if (address) {
+    await tab.run(`location.href = ${JSON.stringify(address)}`);
+    await tab.until(`location.pathname === ${JSON.stringify(address)} && document.querySelector('main') && document.readyState !== 'loading'`, `the document of ${address}`);
+  }
+  const has = (id, words) => tab.until(`document.getElementById('${id}').textContent.includes(${JSON.stringify(words)})`, `${id} has ${words}`);
+  return { ...tab, has, async join() { await tab.release(); await has('said', 'joined'); } };
+}
+const labelled = (name) => `document.querySelector('[aria-label="${name}"]')`;
+
+// What a person sees in a page, in the document of the browser. The attributes that say the first value of a field do not count.
+const seen = `(function seen(node) {
+  if (node.nodeType === 3) return JSON.stringify(node.data);
+  const names = node.getAttributeNames().filter((name) => !(node.localName === 'input' && ['value', 'checked'].includes(name)) && !(name === 'style' && !node.style.cssText)).sort();
+  const fields = node.localName === 'input' ? JSON.stringify([node.value, node.checked]) : '';
+  return '<' + node.localName + ' ' + names.map((name) => name + '=' + JSON.stringify(name === 'style' ? node.style.cssText : node.getAttribute(name))).join(' ') + fields + '>' + [...node.childNodes].map(seen).join('') + '</>';
+})`;
 
 const tests = {
   async 'should put a menu beside the button that opened it, inside the window'() {
@@ -85,13 +113,135 @@ const tests = {
     assert.deepEqual(await page.run(display), ['block', 'inline', 'none']);
   },
 
+  async 'should show the first answer without its script, and keep what the person did there'() {
+    const tab = await early();
+    assert.equal(await tab.run(`${labelled('Name')} === document.activeElement`), true);
+    await tab.run("document.querySelectorAll('form, input, textarea, select').forEach((node) => { node.isFirst = true; }); getSelection();");
+    // The name has the focus. A form does nothing before the script runs, so its fields never get to the address.
+    await tab.run(`${labelled('Name')}.select()`);
+    await tab.type('Eva');
+    await tab.press('Enter');
+    await tab.click('css=[aria-label="Ready"]');
+    await tab.click('css=[value="large"]');
+    await tab.click('css=[aria-label="Free"]');
+    await tab.type('mine');
+    await tab.run(`${labelled('Color')}.focus()`);
+    await tab.press('ArrowDown');
+    await tab.click('css=[aria-label="Note"]');
+    await tab.type('a not');
+    assert.equal(await tab.run('location.pathname + location.search'), '/');
+    await tab.join();
+    await tab.has('texts', 'Hello, Eva');
+    await tab.type('e');
+    const state = `JSON.stringify([${labelled('Name')}.value, ${labelled('Ready')}.checked, document.querySelector('[value="large"]').checked, ${labelled('Color')}.value, ${labelled('Free')}.value, ${labelled('Any')}.value, ${labelled('Note')}.value, ${labelled('Note')} === document.activeElement])`;
+    const expected = '["Eva",true,true,"green","mine","one","a note",true]';
+    assert.equal(await tab.run(state), expected);
+    // The program knows all of it: the next version changes nothing.
+    await tab.click('Count');
+    await tab.has('counts', 'joined');
+    await tab.pause(200);
+    assert.equal(await tab.run(state), expected.replace('true]', 'false]'));
+    assert.equal(await tab.run("[...document.querySelectorAll('form, input, textarea, select')].every((node) => node.isFirst)"), true);
+    assert.deepEqual(problemsOf(tab), []);
+    await tab.close();
+  },
+
+  async 'should select the text of a field that had the focus before, and hear about an image that was there'() {
+    const tab = await early();
+    await tab.join();
+    await tab.has('said', 'loaded');
+    assert.equal(await tab.run('getSelection().toString()'), 'Ana');
+    await tab.close();
+  },
+
+  async 'should open a dialog of the first version over the page'() {
+    const tab = await early('/dialog');
+    assert.equal(await tab.run("document.querySelector('dialog').open"), false);
+    await tab.release();
+    await tab.until("document.querySelector('dialog').matches(':modal')", 'the dialog opens');
+    await tab.press('Escape');
+    await tab.until("!document.querySelector('dialog')", 'the program hears that it closed');
+    await tab.close();
+  },
+
+  async 'should give a widget the parts of the first answer, with what the person wrote in them'() {
+    const tab = await early('/widget');
+    await tab.click('css=[aria-label="Inside"]');
+    await tab.run(`${labelled('Inside')}.isFirst = true; ${labelled('Inside')}.select()`);
+    await tab.type('Eva');
+    await tab.join();
+    await tab.until(`document.querySelector('article section espuki-part > [aria-label="Inside"]')?.isFirst`, 'the module has the part');
+    await tab.has('texts', 'Hello, Eva');
+    await tab.type('s');
+    await tab.has('texts', 'Hello, Evas');
+    assert.equal(await tab.run("document.querySelectorAll('espuki-part').length"), 1);
+    await tab.close();
+  },
+
+  async 'should put back the elements that the browser moved in the first answer'() {
+    const tab = await early('/moved');
+    const children = "JSON.stringify([...document.getElementById('around').childNodes].map((node) => node.textContent))";
+    assert.equal(await tab.run(children), '["before"]');
+    await tab.join();
+    assert.equal(await tab.run(children), '["before","","after"]');
+    assert.equal(await tab.run(`document.querySelectorAll('[aria-label="Inside"]').length`), 1);
+    await tab.close();
+  },
+
+  async 'should give random pages the same form from their HTML as without it'() {
+    const lines = execFileSync(versions, [String(Date.now() % 1_000_000)], { encoding: 'utf8', maxBuffer: 1e9 }).trim();
+    const different = await page.run(`(async () => {
+      const { openPage } = await import('/client.js');
+      const lines = ${JSON.stringify(lines)}.split('\\n').map((line) => JSON.parse(line));
+      const drawn = (html, ...versions) => {
+        // Whole documents have other rules than parts of one.
+        const root = document.adoptNode(new DOMParser().parseFromString('<!doctype html><body><div>' + html + '</div></body>', 'text/html').querySelector('div'));
+        document.body.append(root);
+        const page = openPage(root, () => {});
+        versions.forEach((children, place) => page.receive({ version: place + 1, answered: 0, ...children && { children } }));
+        const result = ${seen}(root);
+        page.close();
+        root.remove();
+        return result;
+      };
+      const different = [];
+      for (let at = 0; at < lines.length; at += 4) {
+        const [first, changes, second, html] = lines.slice(at, at + 4);
+        if (drawn(html, first, changes) !== drawn('', second)) different.push(at / 4);
+      }
+      return different;
+    })()`);
+    assert.deepEqual(different, []);
+  },
+
+  async 'should ask the server again when the person goes back to a page or loads it again'() {
+    const tab = await browser.page(firstSite.line.replace('Open ', ''), { width: 800, height: 600 });
+    const joined = () => tab.until("document.getElementById('said')?.textContent.includes('joined')", 'the page');
+    await joined();
+    const session = "document.getElementById('espuki-page').dataset.session";
+    const sessions = [await tab.run(session)];
+    await tab.run("location.href = '/arrived'");
+    await tab.until("document.querySelector('em')?.textContent === 'arrived'", 'the other document');
+    await joined();
+    for (const action of ['history.back()', 'location.reload()']) {
+      sessions.push(await tab.run(session));
+      await tab.run(action);
+      await tab.until(`location.pathname === '/' && ${session} !== ${JSON.stringify(sessions.at(-1))}`, 'a new answer');
+      await joined();
+    }
+    sessions.push(await tab.run(session));
+    assert.equal(new Set(sessions).size, 4);
+    await tab.close();
+  },
+
   async 'should find no problem in the page'() {
-    assert.deepEqual(page.problems.filter((problem) => !problem.includes('/favicon.ico')), []);
+    assert.deepEqual(problemsOf(page), []);
   },
 };
 
 const hasPassed = await runTests(tests);
 await browser.close();
-stop();
+menuSite.stop();
+firstSite.stop();
 rmSync(folder, { recursive: true });
 process.exit(hasPassed ? 0 : 1);

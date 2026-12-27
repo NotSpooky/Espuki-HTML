@@ -22,7 +22,7 @@ const passed = await runTests({
     let session = '';
     const { send } = browser.network;
     browser.network.send = (path, options) => { session = path.split('/')[2]; return send(path, options); };
-    const tab = browser.openTab();
+    const tab = await browser.openTab();
     await tab.until(() => tab.all('li').length === 2 && session, 'the first tasks');
     const cookie = [...browser.cookies].map(([name, value]) => `${name}=${value}`).join('; ');
     const body = '{"drawn":1}';

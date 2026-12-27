@@ -1,5 +1,6 @@
-# Writes messages for `tests/versions.mjs`: for each pair of random pages, the first one from nothing, the changes from
-# it to the second one, and the second one from nothing. The pages use few tags, keys and texts, so that they share many.
+# Writes messages for `tests/versions.mjs` and `tests/chromium.mjs`: for each pair of random pages, the first one from nothing, the
+# changes from it to the second one, the second one from nothing, and the HTML of the first one in the first answer of a server.
+# The pages use few tags, keys and texts, so that they share many.
 import "../../changes.espuki" only [{changes from _ to _}].
 
 import "../../html.espuki" only [
@@ -11,6 +12,10 @@ import "../../html.espuki" only [
 ].
 
 import "../../pages.espuki" only [{_ as json}].
+
+import "../../writing.espuki" only [{first version _}].
+
+import "json" only [{json of _}].
 
 # A number that depends on another one in no simple way.
 core {mixed NaturalNumber $seed} NaturalNumber {
@@ -79,7 +84,7 @@ core {messages for NaturalNumber $pair after NaturalNumber $start} U8String {
     changes from [] to first,
     changes from first to second,
     changes from [] to second
-  ] map {_ match [$none {"null"}, $some {(_ as json) $text}]}; separated by "\n"
+  ] map {_ match [$none {"null"}, $some {(_ as json) $text}]}; followed by [(json of (U8String of (first version first))) $text]; separated by "\n"
 }.
 
 core {start in (List of U8String) $arguments} (Result of NaturalNumber) {

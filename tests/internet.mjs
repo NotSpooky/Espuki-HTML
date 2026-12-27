@@ -27,9 +27,7 @@ function choose(tab, ...chosen) {
   field.dispatch('change');
 }
 async function openTab(browser) {
-  const document = await browser.ask('/');
-  const limit = /data-uploads="(\d+)"/.exec(document.text)[1];
-  const tab = browser.openTab('/', { 'data-uploads': limit });
+  const tab = await browser.openTab('/');
   await tab.until(() => presses(tab) === '0', 'the first page');
   return tab;
 }

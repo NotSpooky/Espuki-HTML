@@ -1,14 +1,17 @@
 # How HTML writes the parts of a page: for a page that a server sends, a file or an email.
 import "html.espuki" only [Element, HtmlText, Node, Url, {Html of _}, {trusted html _}].
 
-import "optionals" only [{_ or _}].
+import "optionals" only [{_ or _}, {first value for _ from _}].
 
 # What the writer knows about the elements around some nodes.
 Struct [
   # The open elements that the start of some other one would close.
   $open (List of U8String),
   # The value of the list of choices around them, whose choice is the selected one.
-  $chosen U8String?
+  $chosen U8String?,
+  # Whether `client.js` goes on with the page in the browser. It makes again what the browser reads in another way, so there
+  # is no assertion against it.
+  $goesOn Boolean
 ] → Surroundings.
 
 # The elements that a browser closes when another one starts inside them, with the ones that do it.
@@ -73,13 +76,34 @@ core {Element $element is the choice U8String $chosen} Boolean {
 core {attributes of Element $element inside Surroundings $around} U8String {
   (["select", "textarea"] contains (element $tag)) match [$true {(element $attributes) without "value"}, $false {element $attributes}] → attributes.
   (around $chosen) match [$none {false}, $some {element is the choice _}] → selected.
-  selected match [$true {attributes with "selected" as ""}, $false {attributes}]; entries of _; _ map {
+  selected match [$true {attributes with "selected" as ""}, $false {attributes}] → own.
+  (around $goesOn) match [$true {attributes own of element until the script runs}, $false {own}]; entries of _; _ map {
     _ → attribute.
     ((attribute $value) equals "") match [
       $true {[" ", attribute $key]},
       $false {[" ", attribute $key, "=\"", escaped (attribute $value), "\""]}
     ]; _ separated by ""
   }; separated by ""
+}.
+
+# The attributes of an element for a browser where `client.js` has not run yet. That script opens the dialogs over the rest of
+# the page and gives the widgets their values. A form that the program answers to does nothing until then: with the method of
+# dialogs, a browser does not send what the person wrote to the address of the page.
+core {
+  attributes (Map [$key U8String, $value U8String]) $attributes of Element $element until the script runs
+} (Map [$key U8String, $value U8String]) {
+  element $tag → tag.
+  (tag equals "dialog") match [
+    $true {attributes without "open"},
+    $false {
+      (tag equals "espuki-widget") match [
+        $true {attributes without "value"},
+        $false {
+          ((tag equals "form") and ((element $listeners) any {(_ $event) equals "submit"})) match [$true {attributes with "method" as "dialog"}, $false {attributes}]
+        }
+      ]
+    }
+  ]
 }.
 
 # Nodes as HTML.
@@ -89,13 +113,13 @@ core {nodes (List of Node) $nodes inside Surroundings $around} U8String {
 
 core {element Element $element inside Surroundings $around} U8String {
   element $tag → tag.
-  assert ((around $open) all {tag can start inside _}) because "A browser would end the element around this one before it starts, so the page would have another structure. A `p` only has words, and a link, a button or a form has none like itself.".
+  assert ((around $goesOn) or ((around $open) all {tag can start inside _})) because "A browser would end the element around this one before it starts, so the page would have another structure. A `p` only has words, and a link, a button or a form has none like itself.".
   ["<", tag, attributes of element inside around, ">"] separated by "" → start.
   (tag has no end) match [
     $true {start},
     $false {
       (tag equals "select") match [$true {(element $attributes) at "value"}, $false {around $chosen}] → chosen.
-      Surroundings [$open (open elements in tag after (around $open)), $chosen chosen] → inside.
+      around with [$open (open elements in tag after (around $open)), $chosen chosen] → inside.
       (tag equals "textarea") match [
         $true {escaped (((element $attributes) at "value") or "")},
         $false {
@@ -111,12 +135,45 @@ core {element Element $element inside Surroundings $around} U8String {
 
 # A part of a page as HTML writes it.
 core {written (Html of (Type $event)) $html} HtmlText {
-  trusted html (nodes (html $nodes) inside (Surroundings [$open [], $chosen nothing]))
+  trusted html (nodes (html $nodes) inside (Surroundings [$open [], $chosen nothing, $goesOn false]))
+}.
+
+# The first version of a page as HTML writes it for a browser where `client.js` goes on with it.
+core {first version (List of Node) $nodes} HtmlText {
+  trusted html (nodes nodes inside (Surroundings [$open [], $chosen nothing, $goesOn true]))
+}.
+
+# The words in some nodes.
+core {words in (List of Node) $nodes} U8String {
+  (nodes map {_ match [$text {_}, $element {words in (_ $children)}]}) separated by ""
+}.
+
+# The words of the first `h1` in some nodes, or nothing when there is none.
+core {heading in (List of Node) $nodes} U8String? {
+  first value for nodes from {
+    _ match [
+      $text {nothing},
+      $element {
+        ((_ $tag) equals "h1") match [$true {words in (_ $children)}, $false {heading in (_ $children)}]
+      }
+    ]
+  }
+}.
+
+# The title of the tab for a page of a site: its first `h1` and the title of the site (`@contract page-messages`).
+core {title of (List of Node) $nodes in U8String $site} U8String {
+  (heading in nodes) or "" → heading.
+  ((heading equals "") or (heading equals site)) match [$true {site}, $false {[heading, " - ", site] separated by ""}]
 }.
 
 # A whole page. The language of its text is the one that screen readers use.
 core {
   page U8String $title in U8String $language showing (Html of (Type $event)) $body (with styles (List of Url) $styles or []) (with scripts (List of Url) $scripts or [])
+} HtmlText {document title in language around (written body) with styles and scripts}.
+
+# A whole page around the HTML of its content.
+core {
+  document U8String $title in U8String $language around HtmlText $content with (List of Url) $styles and (List of Url) $scripts
 } HtmlText {
   styles map {
     ["<link rel=\"stylesheet\" href=\"", escaped (U8String of _), "\">"] separated by ""
@@ -133,7 +190,7 @@ core {
     links separated by "",
     programs separated by "",
     "</head><body>",
-    U8String of (written body),
+    U8String of content,
     "</body></html>\n"
   ] separated by "")
 }.

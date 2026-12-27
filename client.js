@@ -16,6 +16,10 @@ const REPLACED = new Set(['contextmenu', 'dragover', 'drop', 'submit']);
 // The events of something that a person drags over an element: when it gets there, and while it stays.
 const DRAGS = ['dragenter', 'dragover'];
 
+// The events that happen once by themselves, maybe before this script runs. An element of the document that answers to one of
+// them is made again, so that it happens again.
+const PASSING = new Set(['animationend', 'ended', 'error', 'load', 'play']);
+
 // The events with which a person uses a control, so a dialog that opens then belongs to it.
 const PRESSES = new Set(['click', 'contextmenu', 'dblclick', 'keydown']);
 
@@ -28,7 +32,19 @@ const REQUEST_SIZE = 1_048_576;
 const WIDGET = 'espuki-widget';
 const PART = 'espuki-part';
 
-// Keeps the content of `root` as the program says. `send` takes each message for the program, and `receive` gets the ones
+// Whether the person changed a field since the server wrote it, or the browser did, as when it fills a password. A new element
+// with the same HTML has the value that the browser made of what the server wrote.
+function isTouched(field) {
+  const box = globalThis.document.createElement('template');
+  box.innerHTML = field.outerHTML;
+  const fresh = box.content.firstChild;
+  if (field.localName === 'select') return [...field.options].some(({ selected }, place) => selected !== fresh.options[place].selected);
+  if (field.type === 'radio') return field.checked && !fresh.checked;
+  return field.value !== fresh.value || field.checked !== fresh.checked;
+}
+
+// Keeps the content of `root` as the program says. The first version takes the elements that `root` has already, because the
+// server wrote them in the document, so what the person did with them stays. `send` takes each message for the program, and `receive` gets the ones
 // that come from it. `upload` sends a file to the program: it gives what the program needs to know about it, and says
 // which part of the file has arrived, from 0 to 1.
 export function openPage(root, send, upload = async () => ({ refused: 'failed' })) {
@@ -38,6 +54,10 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   const heard = new Set();
   // The fields that the person or the program changed since they last had the values that the program wants.
   const unsettled = new Set();
+  // The field where the person is writing something that the program only hears about once they leave it.
+  let typing = null;
+  // The fields that the server wrote, where the person could type before this script ran.
+  const written = new Set();
   // How many groups of files each element is sending.
   const uploading = new WeakMap();
   // The widget of each element that has one: its module, the value that it shows and what the module gave.
@@ -67,17 +87,69 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       known.set(text, { parent });
       return text;
     }
-    const { tag, attributes, listeners, children, html } = description;
+    const { tag } = description;
     const namespace = NAMESPACES[tag] ?? (parent.localName === 'foreignObject' ? HTML : parent.namespaceURI);
     const node = document.createElementNS(namespace, tag);
+    fill(node, description, parent);
+    settleField(node);
+    return node;
+  }
+
+  // Makes an element what a description says. It is a new one, or one that the server wrote, which has most of it.
+  function fill(node, { tag, attributes, listeners, children, html }, parent) {
     known.set(node, { parent, children: [], listeners: [], fields: {} });
     if (tag === WIDGET) widgets.set(node, {});
     listen(node, listeners);
+    for (const name of node.getAttributeNames()) {
+      // The server writes the value of a list in the option that it selects.
+      if (!(name in attributes) && !(tag === 'option' && name === 'selected')) node.removeAttribute(name);
+    }
     for (const [name, value] of Object.entries(attributes)) setAttribute(node, name, value);
-    if (html !== undefined) node.innerHTML = html;
-    setChildren(node, children.map((child) => ({ added: child })), []);
-    settleField(node);
-    return node;
+    if (html === undefined) known.get(node).children = takeChildren(node, children);
+    else if (node.innerHTML !== html) node.innerHTML = html;
+  }
+
+  // Whether a node that the server wrote is the one of a description. The browser joins the texts that follow each other.
+  function suitsNode(node, description) {
+    if (typeof description === 'string') return node.nodeType === Node.TEXT_NODE && node.data.startsWith(description);
+    return node.localName === description.tag && !description.listeners.some(([name]) => PASSING.has(name));
+  }
+
+  // The children of a new element, or of one that the server wrote, whose nodes it takes. It makes the ones that are missing,
+  // such as the ones that a browser puts somewhere else, and removes the ones that nobody described.
+  function takeChildren(parent, descriptions) {
+    // The text of this field is its value.
+    if (parent.localName === 'textarea') return [];
+    let next = parent.firstChild;
+    const children = descriptions.map((description) => {
+      let found = description === '' ? null : next;
+      while (found && !suitsNode(found, description)) found = found.nextSibling;
+      if (!found) {
+        const node = create(description, parent);
+        // The module of a widget decides where its parts are.
+        if (parent.localName !== WIDGET) parent.insertBefore(node, next);
+        return node;
+      }
+      while (next !== found) next = removed(next);
+      if (typeof description !== 'string') {
+        fill(found, description, parent);
+        if (['input', 'select', 'textarea'].includes(description.tag)) written.add(found);
+      } else {
+        if (found.data.length > description.length) found.splitText(description.length);
+        known.set(found, { parent });
+      }
+      next = found.nextSibling;
+      return found;
+    });
+    while (next) next = removed(next);
+    return children;
+  }
+
+  // Removes a node and gives the one after it.
+  function removed(node) {
+    const next = node.nextSibling;
+    node.remove();
+    return next;
   }
 
   function setAttribute(node, name, value) {
@@ -90,10 +162,10 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       unsettled.add(node);
     } else if (name === 'style') {
       // A policy of the page can refuse the attribute, and never this.
-      node.style.cssText = value ?? '';
+      if (node.getAttribute(name) !== value) node.style.cssText = value ?? '';
     } else if (value === null) {
       node.removeAttribute(name);
-    } else {
+    } else if (node.getAttribute(name) !== value) {
       node.setAttribute(name, value);
       if (name === 'autofocus') chosen = node;
     }
@@ -107,12 +179,15 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
 
   function listen(node, listeners) {
     known.get(node).listeners = listeners;
-    for (const [name] of listeners) {
-      if (!heard.has(name)) root.addEventListener(name, hear, { capture: true, passive: false, signal: open.signal });
-      // The browser refuses a drop on an element that did not answer to the last one of these.
-      if (name === 'drop' && !heard.has(name)) for (const drag of DRAGS) root.addEventListener(drag, allowDrop, open);
-      heard.add(name);
-    }
+    for (const [name] of listeners) hearAll(name);
+  }
+
+  function hearAll(name) {
+    if (heard.has(name)) return;
+    heard.add(name);
+    root.addEventListener(name, hear, { capture: true, passive: false, signal: open.signal });
+    // The browser refuses a drop on an element that did not answer to the last one of these.
+    if (name === 'drop') for (const drag of DRAGS) root.addEventListener(drag, allowDrop, open);
   }
 
   // Gives a node the children that some changes make of its last ones.
@@ -166,9 +241,10 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   // Gives the fields the values that the program wants, once it has seen everything that the person did.
   function settle() {
     if (composing || answered < sent) return;
-    for (const node of unsettled) settleField(node);
+    for (const node of unsettled) if (node !== typing) settleField(node);
     settleDialogs();
     unsettled.clear();
+    if (typing) unsettled.add(typing);
     pressed = null;
   }
 
@@ -188,6 +264,17 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       node.showModal();
     }
     for (const opener of openers.values()) opener?.setAttribute('data-opener', '');
+  }
+
+  // Tells the program what the person did in the fields before this script ran.
+  function tellTouched() {
+    for (const field of written) {
+      if (!isTouched(field)) continue;
+      const isChoice = field.localName === 'select' || ['checkbox', 'file', 'radio'].includes(field.type);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      // The browser says it for a text when the person leaves the field.
+      if (isChoice || field !== document.activeElement) field.dispatchEvent(new Event('change', { bubbles: true }));
+    }
   }
 
   function pathOf(node) {
@@ -267,6 +354,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   function hear(event) {
     if (moving) return;
     if (known.get(event.target)?.fields !== undefined) unsettled.add(event.target);
+    if (event.type === 'change' && event.target === typing) typing = null;
     for (let node = event.target; node && node !== root; node = event.bubbles ? node.parentNode : null) {
       const [, reads] = known.get(node)?.listeners.find((listener) => suits(event, listener)) ?? [];
       if (reads === undefined) continue;
@@ -286,6 +374,9 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       else tell({ path: pathOf(node), name: event.type, detail: given });
       return;
     }
+    if (event.type === 'input' && event.target === document.activeElement) typing = event.target;
+    // The program does not take what the person wrote.
+    if (event.type === 'change') settle();
   }
 
   // What a widget shows: its value, and the names of its parts.
@@ -310,8 +401,12 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     try {
       const { default: draw } = await import(new URL(widget.module, document.baseURI));
       if (widgets.get(node) !== widget) return;
+      const focused = document.activeElement;
+      // The server wrote the parts where the module draws.
+      for (const part of known.get(node).children) if (part.parentNode === node) part.remove();
       widget.shown = shownBy(node);
       widget.parts = await draw(node, JSON.parse(node.getAttribute('value')), send, placePart) ?? {};
+      if (node.contains(focused) && document.activeElement === document.body) focused.focus();
       if (widgets.get(node) === widget) updateWidget(node, widget);
       else widget.parts.remove?.();
       settleWidgets();
@@ -366,6 +461,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     }
   }
 
+  // What the person writes, also in a field that answers to nothing.
+  for (const name of ['input', 'change']) hearAll(name);
   root.addEventListener('compositionstart', () => { composing = true; }, open);
   root.addEventListener('compositionend', () => { composing = false; settle(); }, open);
 
@@ -378,13 +475,15 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
         console.warn(`The program has no answer to the event ${message.unanswered}: the page changed before, or a widget sent a value of another type.`);
         return;
       }
-      // The program sends a version again when it does not know whether it arrived.
-      if (message.version <= version) return;
+      // The program sends a version again when it does not know whether it arrived. A message about an address has none.
+      if (!(message.version > version)) return;
+      const isFirst = version === 0;
       const focused = document.activeElement;
       if (message.children !== undefined) {
         moving = true;
         try {
-          setChildren(root, message.children, known.get(root).children);
+          if (isFirst) known.get(root).children = takeChildren(root, message.children.map(({ added }) => added));
+          else setChildren(root, message.children, known.get(root).children);
           if (chosen === null && focused !== root && root.contains(focused)) chosen = focused;
           if (chosen !== document.activeElement) chosen?.focus();
           chosen = null;
@@ -394,9 +493,12 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       }
       version = message.version;
       answered = message.answered;
+      if (isFirst) tellTouched();
       settle();
-      // The field got the focus from the page or from a dialog that opened.
-      if (document.activeElement !== focused && document.activeElement?.hasAttribute('autoselect')) document.activeElement.select();
+      // The field got the focus from the page or from a dialog that opened, or from the browser before this script ran.
+      const active = document.activeElement;
+      if (active?.hasAttribute('autoselect') && (active !== focused || (written.has(active) && !isTouched(active)))) active.select();
+      written.clear();
       send({ drawn: version });
       if (waiting !== null && answered === sent) tell(waiting);
       settleWidgets();
@@ -418,13 +520,16 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
 // after that, or when the program started again, a new page opens at the same address.
 export function connect(root) {
   const { document, history, location } = globalThis;
-  const siteTitle = document.title;
+  const siteTitle = root.getAttribute('data-title');
   const limit = Number(root.getAttribute('data-uploads'));
   const here = () => location.pathname + location.search;
   let source = null;
   let retry = 0;
   let page = null;
-  let session = '';
+  // The page that the program started for the document.
+  let session = root.getAttribute('data-session') ?? '';
+  // The number of the last address where the program sent the person.
+  let destination = 0;
   // The messages that the program may not have.
   let messages = [];
   let sending = false;
@@ -492,13 +597,14 @@ export function connect(root) {
     send({ visited: shown });
   }
 
-  // Goes to an address: inside the page when it is one of the site, or as any link otherwise.
-  function goTo(address) {
+  // Goes to an address: inside the page when it is one of the site, or as any link otherwise. It can take the place of the
+  // current one in the history.
+  function goTo(address, replaces = false) {
     const url = new URL(address, location.href);
     if (url.origin !== location.origin) {
-      location.assign(url.href);
+      location[replaces ? 'replace' : 'assign'](url.href);
     } else if (url.href !== location.href) {
-      history.pushState(null, '', url.href);
+      history[replaces ? 'replaceState' : 'pushState'](null, '', url.href);
       opening = url;
       visit();
     }
@@ -517,7 +623,9 @@ export function connect(root) {
 
   function receive(message) {
     if (message.address !== undefined) {
-      goTo(message.address);
+      // The program sends it again when the browser comes back.
+      if (message.number > destination) goTo(message.address, message.replaces);
+      destination = Math.max(destination, message.number);
       return;
     }
     if (message.missing) {
@@ -538,17 +646,22 @@ export function connect(root) {
 
   // The browser would open the same address again after an interruption, and the version is another one then.
   function open() {
-    if (page === null) shown = here();
-    const place = new URLSearchParams({ at: here(), session, version: page?.version ?? 0 });
+    const at = here();
+    if (page === null) shown = at;
+    const place = new URLSearchParams({ at, session, version: page?.version ?? 0 });
     source = new EventSource(`/changes?${place}`);
     source.addEventListener('session', ({ data }) => {
       if (data !== session) {
         session = data;
         messages = [];
-        shown = here();
+        destination = 0;
         page?.close();
-        page = openPage(root, send, upload);
+        page = null;
+        shown = at;
       }
+      page ??= openPage(root, send, upload);
+      // The person can have followed a link meanwhile.
+      visit();
       document.documentElement.removeAttribute('data-disconnected');
     });
     source.addEventListener('message', ({ data }) => receive(JSON.parse(data)));
@@ -570,6 +683,8 @@ export function connect(root) {
 
   root.addEventListener('click', followLink);
   globalThis.addEventListener('popstate', visit);
+  // The browser can keep a whole page and show it again with the button to go back, also after the person left their account.
+  globalThis.addEventListener('pageshow', ({ persisted }) => { if (persisted) location.reload(); });
   open();
 }
 

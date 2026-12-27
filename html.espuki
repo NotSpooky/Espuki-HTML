@@ -648,16 +648,20 @@ U8String made by [
 
 core {U8String $address is safe} Boolean {
   (List of Char) of address → characters.
-  first of (characters numbered) where {((List of Char) of ":/?#") contains (_ $item)}; match [
-    $none {true},
-    $some {
-      _ → mark.
-      U8String of (first (mark $index) of characters) → scheme.
-      ["https", "http", "mailto", "tel", "blob"] contains scheme → common.
-      (not ((mark $item) equals ":")) or (common or ((U8String of (first 11 of characters)) equals "data:image/"))
+  (characters any {_ at most " "}) match [
+    $true {false},
+    $false {
+      first of (characters numbered) where {((List of Char) of ":/?#") contains (_ $item)}; match [
+        $none {true},
+        $some {
+          _ → mark.
+          U8String of (first (mark $index) of characters) → scheme.
+          ["https", "http", "mailto", "tel", "blob"] contains scheme → common.
+          (not ((mark $item) equals ":")) or (common or ((U8String of (first 11 of characters)) equals "data:image/"))
+        }
+      ]
     }
-  ] → known.
-  known and (not (characters any {_ at most " "}))
+  ]
 }.
 
 # A text of HTML that can go into a page as it is.

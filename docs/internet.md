@@ -4,7 +4,7 @@ A program shows its pages to everybody when `serve` knows its public address:
 
 ```espuki
 import "html.espuki".
-import "pages.espuki" only [{Turn of _ and _}].
+import "pages.espuki" only [PageMoment, {Turn of _ and _}, {send _ to _}].
 import "server.espuki".
 
 Struct [$visitor U8String, $presses NaturalNumber] → Page.
@@ -30,6 +30,73 @@ shell {main} Nothing {
 
 The program still listens only at 127.0.0.1. A proxy on the same computer takes the requests of the internet, encrypts
 them, and sends them to the port of the program.
+
+## The first answer
+
+The first answer of the server has the content of the page and its title, so a search engine can read it and a person sees it
+before any script runs. The script then goes on with the same elements. What the person typed or chose meanwhile stays, and the
+program gets it as events. A program does nothing for this.
+
+The server cannot know whether a browser, a search engine or an attack asks for a page. So divide what a page does when it starts
+into two events:
+
+| Event | When the page gets it | What to do there |
+| --- | --- | --- |
+| the one of `visiting` | before the first answer, for every request | read what the page shows, such as the account and the rows of the database |
+| `$joined`, through `with moments` | when a browser has the page | start what costs something or changes something, such as a job or a call to a language model, and add the page to a list of open pages |
+
+This page of a lesson reads its title for the first answer, and asks for a summary only for somebody who is there:
+
+```espuki
+Struct [$title U8String, $summary U8String?] → Lesson.
+Sum [$opened NaturalNumber, $moment PageMoment, $summarized U8String] → LessonEvent.
+
+core {event for PageMoment $moment} LessonEvent {LessonEvent [$moment moment]}.
+core {summarized U8String $summary} LessonEvent {LessonEvent [$summarized summary]}.
+core {Lesson $lesson titled U8String $title} Lesson {lesson with [$title title]}.
+core {Lesson $lesson summarized as U8String $summary} Lesson {lesson with [$summary summary]}.
+
+shell {
+  lesson after (Turn of Lesson and LessonEvent) $turn reading (ShellBlock [$input NaturalNumber, $result U8String]) $read summarizing (ShellBlock [$input U8String, $result U8String]) $summarize
+} Lesson {
+  turn $page → page.
+  turn $state → lesson.
+  (turn $event) match [
+    # The first answer waits for this.
+    $opened {lesson titled (read of _)},
+    $moment {
+      _ match [
+        $joined {
+          async {
+            summarize of (lesson $title) → summary.
+            send (summarized summary) to page.
+          }.
+        },
+        $ended {nothing}
+      ].
+      lesson
+    },
+    $summarized {lesson summarized as _}
+  ]
+}.
+```
+
+The program gives the events of these moments to `serve`, after `visiting`:
+`serve ... visiting {event at _} with moments {event for _}`.
+
+- What the code does before it gives the state is in the first answer. What an `async` block sends later changes the page.
+- `$ended` is the last event of a page, when its browser did not come back or when the code of the program threw an exception. A page
+  that no browser joined gets it too, without `$joined` before it. To take the page out of a list, use its `$id`, a text that no
+  other page has.
+- When the first event goes to another address with `go to _ in _` or `replace address with _ in _`, the answer is
+  "303 See Other", and the browser goes there without showing anything.
+- A page waits 15 seconds for its browser, and 1,000 pages can wait at the same time. When there are more, or when the code of the
+  program throws an exception, the document has no content and the status "503 Service Unavailable". The script then asks for a new
+  page, so a person sees the same, only later, and a search engine comes back another day. Do not let the proxy put another page
+  in the place of the answers with that status.
+- What a person presses before the script runs does nothing, except the links. A form never sends its fields to an address then.
+- No cache keeps a document, because it can have what only its visitor may see. After the button to go back or a reload, the
+  browser asks for a new one.
 
 ## The proxy
 
@@ -144,5 +211,4 @@ starts again, a new page opens at the same address. Keep in a database what has 
 - The limit of `with uploads` is for one page, and a person can open many. Give the folder a disk or a quota of its own. The
   files stay there when the program stops, so empty the folder before the program starts.
 - The proxy has to limit how many requests somebody sends, with `limit_req` and `limit_conn` in nginx.
-- A search engine that does not run JavaScript sees an empty page.
 - One program serves the site. Two copies of it do not share their pages.

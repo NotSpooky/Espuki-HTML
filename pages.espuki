@@ -263,13 +263,28 @@ core {(List of NewChild) $children as json} JsonText {
 # A version of a page.
 core {Version of Type $event} Type {Struct [$number NaturalNumber, $html (Html of event)]}.
 
-# A version that a browser is drawing, with its message, which the browser gets again when it comes back without it.
-core {Sent of Type $event} Type {Struct [$version (Version of event), $message JsonText]}.
+# A version that a browser is drawing, with what is new in it, which the browser gets again when it comes back without it, and the
+# number of the last event that the program had seen.
+core {Sent of Type $event} Type {
+  Struct [
+    $version (Version of event),
+    $changes (List of NewChild)?,
+    $answered NaturalNumber
+  ]
+}.
 
-# A page in a browser: the version that it shows, the one that it is drawing, if any, and the number of the last event
-# that it knows that the program has seen.
+# A page in a browser: the version that it shows, the one that it is drawing, if any, the number of the last event
+# that it knows that the program has seen, the last address where the program sent the person, and whether a browser joined the
+# page. A browser that comes back gets that address again, and only goes there when it did not before. Until one joins, the
+# program makes no messages: the document has the first version, and a search engine needs no more.
 core {Screen of Type $event} Type {
-  Struct [$shown (Version of event), $drawing (Sent of event)?, $answered NaturalNumber]
+  Struct [
+    $shown (Version of event),
+    $drawing (Sent of event)?,
+    $answered NaturalNumber,
+    $destination Destination?,
+    $isJoined Boolean
+  ]
 }.
 
 # The page of a browser that shows nothing yet.
@@ -277,7 +292,37 @@ core {empty screen for Type $event} (Screen of event) {
   (Screen of event) [
     $shown ((Version of event) [$number 0, $html (no html)]),
     $drawing nothing,
-    $answered 0
+    $answered 0,
+    $destination nothing,
+    $isJoined true
+  ]
+}.
+
+# The screen of a page that starts with its document, before a browser joins it.
+core {empty document for Type $event} (Screen of event) {(empty screen for event) with [$isJoined false]}.
+
+core {(Screen of (Type $event)) $screen joined} (Screen of event) {screen with [$isJoined true]}.
+
+core {message of (Sent of (Type $event)) $sent} JsonText {
+  (sent $changes) match [$none {nothing}, $some {_ as json}] → (JsonText?) children.
+  object with [
+    member "version" as (json of ((sent $version) $number)),
+    member "answered" as (json of (sent $answered)),
+    member "children" as children
+  ]
+}.
+
+# The newest version that the program made for a browser.
+core {newest page of (Screen of (Type $event)) $screen} (Html of event) {
+  (screen $drawing) match [$none {(screen $shown) $html}, $some {(_ $version) $html}]
+}.
+
+core {
+  (Screen of (Type $event)) $screen going to Url $address in its place Boolean $replaces
+} (Screen of event) {
+  (screen $destination) match [$none {1}, $some {((_ $number) plus 1)!}] → number.
+  screen with [
+    $destination (Destination [$number number, $address address, $replaces replaces])
   ]
 }.
 
@@ -318,21 +363,13 @@ core {
   needed match [
     $false {(Drawing of event) [$screen screen, $message nothing]},
     $true {
-      ((shown $number) plus 1)! → number.
-      changes match [$none {nothing}, $some {_ as json}] → (JsonText?) children.
-      object with [
-        member "version" as (json of number),
-        member "answered" as (json of answered),
-        member "children" as children
-      ] → message.
-      (Drawing of event) [
-        $screen ((Screen of event) [
-          $shown shown,
-          $drawing ((Sent of event) [$version ((Version of event) [$number number, $html html]), $message message]),
-          $answered answered
-        ]),
-        $message message
-      ]
+      (Sent of event) [
+        $version ((Version of event) [$number ((shown $number) plus 1)!, $html html]),
+        $changes changes,
+        $answered answered
+      ] → sent.
+      (screen $isJoined) match [$true {message of sent}, $false {nothing}] → (JsonText?) message.
+      (Drawing of event) [$screen (screen with [$drawing sent, $answered answered]), $message message]
     }
   ]
 }.
@@ -345,7 +382,7 @@ core {
     $none {nothing},
     $some {
       _ → drawing.
-      (((drawing $version) $number) equals number) match [$true {nothing}, $false {(drawing $message)}]
+      (((drawing $version) $number) equals number) match [$true {nothing}, $false {message of drawing}]
     }
   ]
 }.
@@ -353,24 +390,57 @@ core {
 # --- The life of a page ---
 
 # What a page hears: the browser, the program itself with an event of its own or an address to go to, that the browser is
-# back after its connection ended, with the version that it shows, or that nobody sees the page any more.
+# back after its connection ended, with the version that it shows, a server that wants the page for its first answer, or that
+# nobody sees the page any more.
 core {News of Type $event} Type {
   Sum [
     $browser BrowserMessage,
     $program event,
-    $address Url,
+    $address (Struct [$address Url, $replaces Boolean]),
     $back NaturalNumber,
+    $asked (Queue of (Screen of event)),
     $closed Nothing
   ]
 }.
 
-# A page that is open: what it hears, and a text for the person who sees it, which is the same in each page and each
-# visit of one browser. Nobody can enter as that person with this text.
-core {Page of Type $event} Type {Struct [$news (Queue of (News of event)), $visitor U8String]}.
+# A page that is open: what it hears, a text for the person who sees it, which is the same in each page and each
+# visit of one browser, and a text that no other page has. Nobody can enter as that person, or use the page, with these texts.
+core {Page of Type $event} Type {Struct [$news (Queue of (News of event)), $visitor U8String, $id U8String]}.
+
+# What happens to a page, besides what the person does there: a browser joined it, or it ended, because its browser did not come
+# back or because the program failed. Each one happens once at most. The first answer goes out before a browser joins, so a page
+# that a search engine asked for ends without the first one.
+Sum [$joined Nothing, $ended Nothing] → PageMoment.
+
+core {browser joined} PageMoment {PageMoment [$joined nothing]}.
+
+core {page ended} PageMoment {PageMoment [$ended nothing]}.
 
 core {
-  page hearing (Queue of (News of (Type $event))) $news for visitor U8String $visitor
-} (Page of event) {(Page of event) [$news news, $visitor visitor]}.
+  page hearing (Queue of (News of (Type $event))) $news for visitor U8String $visitor (with id U8String $id or "")
+} (Page of event) {(Page of event) [$news news, $visitor visitor, $id id]}.
+
+core {
+  news of address Url $address for Type $event (in place of the current one Boolean $replaces or false)
+} (News of event) {(News of event) [$address [$address address, $replaces replaces]]}.
+
+core {news of a server asking with (Queue of (Screen of (Type $event))) $screens} (News of event) {(News of event) [$asked screens]}.
+
+core {message to go to Destination $destination} JsonText {
+  object with [
+    member "address" as (json of (U8String of (destination $address))),
+    member "number" as (json of (destination $number)),
+    member "replaces" as (json of (destination $replaces))
+  ]
+}.
+
+# The message with the address where the person has to go, if there is one and a browser to go there.
+core {message about the destination of (Screen of (Type $event)) $screen} JsonText? {
+  (screen $isJoined) match [
+    $false {nothing},
+    $true {(screen $destination) match [$none {nothing}, $some {message to go to _}]}
+  ]
+}.
 
 # What a program has to do for an event: the state before it, the event, and the page, which can hear more events later
 # (`send _ to _`).
@@ -379,10 +449,6 @@ core {Turn of Type $state and Type $event} Type {Struct [$state state, $event ev
 core {program news (Type $event) $sent} (News of event) {(News of event) [$program sent]}.
 
 core {browser news for Type $event with BrowserMessage $message} (News of event) {(News of event) [$browser message]}.
-
-core {news of address Url $address for Type $event} (News of event) {(News of event) [$address address]}.
-
-core {message to go to Url $address} JsonText {object with [member "address" as (json of (U8String of address))]}.
 
 # The program has no answer to an event, which the browser says to the people who develop the page.
 core {message without an answer to BrowserEvent $happened} JsonText {object with [member "unanswered" as (json of (happened $name))]}.
@@ -401,8 +467,14 @@ core {
 # Gives a page an event of the program, such as the answer of another system that an async block waited for.
 shell {send (Type $event) $sent to (Page of event) $page} Nothing {put (program news sent) in (page $news)}.
 
-# Shows another address in the browser of a page, which can be one of this site or not.
+# Shows another address in the browser of a page, as a link does. It can be one of this site or not.
 shell {go to Url $address in (Page of (Type $event)) $page} Nothing {put (news of address address for event) in (page $news)}.
+
+# Shows another address in the place of the current one, which goes away from the history of the browser. An address that sends a
+# person somewhere else needs this one, because with `go to _ in _` the button to go back would lead to it again.
+shell {replace address with Url $address in (Page of (Type $event)) $page} Nothing {
+  put (news of address address for event in place of the current one true) in (page $news)
+}.
 
 core {BrowserEvent $happened is after NaturalNumber $seen} Boolean {(happened $number) greater than seen}.
 
@@ -423,12 +495,19 @@ shell {
         $closed {nothing},
         $back {
           (message that drawn lost at version _) match [$none {nothing}, $some {tell of _}].
-          keep page drawn of state seen until seen hearing page showing view visiting visit changing change telling tell
+          drawn joined → joined.
+          (message about the destination of joined) match [$none {nothing}, $some {tell of _}].
+          keep page joined of state seen until seen hearing page showing view visiting visit changing change telling tell
         },
         $address {
-          tell of (message to go to _).
-          keep page drawn of state seen until seen hearing page showing view visiting visit changing change telling tell
-        },
+            drawn going to (_ $address) in its place (_ $replaces) → going.
+            (message about the destination of going) match [$none {nothing}, $some {tell of _}].
+            keep page going of state seen until seen hearing page showing view visiting visit changing change telling tell
+          },
+          $asked {
+            put drawn in _.
+            keep page drawn of state seen until seen hearing page showing view visiting visit changing change telling tell
+          },
         $program {
           change of (turn of page in state after _) → next.
           keep page drawn of next seen until seen hearing page showing view visiting visit changing change telling tell
@@ -473,3 +552,7 @@ shell {
     }
   ]
 }.
+
+# An address where the program sends the person: its number, which grows by one for each one of a page, and whether it takes
+# the place of the current address in the history of the browser.
+Struct [$number NaturalNumber, $address Url, $replaces Boolean] → Destination.

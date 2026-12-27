@@ -18,3 +18,11 @@ core {no text opens a tag or ends an attribute in U8String $text} Property {
 core {no address runs code in U8String $text} Property {
   (url from ("javascript:" joined with text)) match [$none {always true}, $some {always false}]
 }.
+
+# An answer that sends the browser to an address has it in a header, which ends at a line break.
+core {no address adds a line to an answer in U8String $text} Property {
+  (url from text) match [
+    $none {always true},
+    $some {always (not (((List of Char) of (U8String of _)) any {_ at most " "}))}
+  ]
+}.

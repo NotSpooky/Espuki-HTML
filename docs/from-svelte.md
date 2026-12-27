@@ -23,7 +23,10 @@ too, so its parent gives it everything that it shows.
 | `class:done={done}` | `$class ["task", "done" when done]` |
 | `style:margin-top="4px"` | `$style [$marginTop "4px"]` |
 | `{@html content}` | `$div [] (trusted html content)` |
-| `$effect`, `onMount`, `fetch` | the shell block of `answering`, and `send _ to _` for what comes later |
+| `load` of a page | what `answering` reads for the event of `visiting`, before the first answer |
+| `redirect(303, '/login')` | `replace address with (url to ["login"]) in page` |
+| `onDestroy`, and `onMount` in the browser | the events of `with moments` ([the first answer](internet.md#the-first-answer)) |
+| `$effect`, `fetch` | the shell block of `answering`, and `send _ to _` for what comes later |
 | stores and context | the state of the page, or a queue of the program for what several tabs share |
 | routes of SvelteKit | `visiting {event at _}`, with a `match` on the state |
 | `goto('/done')` | `go to (url to ["done"]) in page` |

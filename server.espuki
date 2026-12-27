@@ -20,13 +20,20 @@ import "html.espuki".
 import "pages.espuki" only [
   BrowserMessage,
   {News of _},
+  PageMoment,
+  {Screen of _},
   {Turn of _ and _},
+  {browser joined},
   {browser message in _ with files in _},
+  {empty document for _},
   {empty screen for _},
   {
     keep page _ of _ seen until _ hearing _ showing _ visiting _ changing _ telling _
   },
-  {page hearing _ for visitor _},
+  {news of a server asking with _},
+  {newest page of _},
+  {page ended},
+  {page hearing _ for visitor _ with id _},
   {turn of _ in _ after _}
 ].
 
@@ -222,24 +229,59 @@ shell {
   ]
 }.
 
-# What a page needs to start.
-Struct [
-  $name U8String,
-  $session U8String,
-  $visitor U8String,
-  $address Address,
-  $connection SystemStream
-] → NewPage.
-
 core {
-  new page U8String $session of U8String $visitor at Address $address in SystemStream $connection
-} NewPage {
-  NewPage [
+  new page U8String $session of U8String $visitor at Address $address through SystemStream? $connection or first for (Queue of (Screen of (Type $event)))? $screens
+} (NewPage of event) {
+  (NewPage of event) [
     $name (name of page session for visitor),
     $session session,
     $visitor visitor,
     $address address,
-    $connection connection
+    $connection connection,
+    $screens screens
+  ]
+}.
+
+# The state of a page after an event. When the code of the program throws, the page ends with the state that it had.
+shell {
+  state after (Turn of (Type $stateType) and (Type $event)) $turn by (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change or the end of (OpenPage of event) $page
+} stateType {
+  try {change of turn} catch {
+    print (warning (_ $message)).
+    end page.
+    turn $state
+  }
+}.
+
+# Shows a new page until nobody sees it any more, and gives it, or nothing when the server has no place for it. Its state starts
+# with the event of its address.
+shell {
+  show (NewPage of (Type $event)) $opened from (Type $stateType) $start telling (Queue of (PagesNews of event)) $news showing (Block [$input stateType, $result (Html of event)]) $view visiting (Block [$input Address, $result event?]) $visit answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change with moments (Block [$input PageMoment, $result event?]) $moments
+} (OpenPage of event)? {
+  queue (News of event) → heard.
+  queue Telling → outbox.
+  new page hearing heard and telling outbox through (opened $connection) with arrival (moments of (browser joined)) and end (moments of (page ended)) → known.
+  deferred Boolean → taken.
+  put (opened known as (opened $name) answering taken) in news.
+  (await (promise of taken)) match [
+    $false {nothing},
+    $true {
+      (opened $connection) match [$none {nothing}, $some {put (connected _) in outbox}].
+      async {tell browser from outbox as (opened $session) through (opened $connection)}.
+      async {
+        page hearing heard for visitor (opened $visitor) with id (opened $session) → page.
+        (visit of (opened $address)) match [
+          $none {start},
+          $some {state after (turn of page in start after _) by change or the end of known}
+        ] → first.
+        (opened $screens) match [$none {nothing}, $some {put (news of a server asking with _) in heard}].
+        keep page ((opened $connection) match [$none {empty document for event}, $some {empty screen for event}]) of first seen until 0 hearing page showing view visiting visit changing {state after _ by change or the end of known} telling {put (telling _) in outbox}.
+        (opened $screens) match [$none {nothing}, $some {close _}].
+        put (end of page) in outbox.
+        put (ended (opened $name) for event) in news.
+      }.
+      known
+    }
   ]
 }.
 
@@ -247,28 +289,9 @@ core {too many pages} HttpAnswer {
   refusal "503 Service Unavailable" because "The program has too many open pages."
 }.
 
-# Shows a new page until nobody sees it any more. Its state starts with the event of its address.
-shell {
-  show NewPage $opened from (Type $stateType) $start telling (Queue of (PagesNews of (Type $event))) $news and (Queue of Telling) $outbox showing (Block [$input stateType, $result (Html of event)]) $view visiting (Block [$input Address, $result event?]) $visit answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change
-} Nothing {
-  queue (News of event) → heard.
-  page hearing heard for visitor (opened $visitor) → page.
-  put (opened (new page hearing heard and telling outbox through (opened $connection)) as (opened $name)) in news.
-  put (connected (opened $connection)) in outbox.
-  async {tell browser from outbox as (opened $session) through (opened $connection)}.
-  async {
-    try {
-      (visit of (opened $address)) match [$none {start}, $some {change of (turn of page in start after _)}] → first.
-      keep page (empty screen for event) of first seen until 0 hearing page showing view visiting visit changing change telling {put (telling _) in outbox}.
-    } catch {print (warning (_ $message))}.
-    put (end of page) in outbox.
-    put (ended (opened $name) for event) in news.
-  }.
-}.
-
 # Answers a browser that asks for the changes of a page.
 shell {
-  answer SystemStream $connection for the changes of U8String $session of U8String $visitor from version NaturalNumber $version at Address $address telling (Queue of (PagesNews of (Type $event))) $news keeping it NaturalNumber $grace milliseconds showing (ShellBlock [$input NewPage, $result (Queue of Telling)]) $show
+  answer SystemStream $connection for the changes of U8String $session of U8String $visitor from version NaturalNumber $version at Address $address telling (Queue of (PagesNews of (Type $event))) $news keeping it NaturalNumber $grace milliseconds showing (ShellBlock [$input (NewPage of event), $result (OpenPage of event)?]) $show
 } Nothing {
   name of page session for visitor → name.
   deferred Visit → visit.
@@ -277,18 +300,220 @@ shell {
     $back {
       follow connection as number (_ $number) of name telling news and (_ $outbox) keeping it grace milliseconds
     },
-    $full {send (bytes of (too many pages)) to browser connection},
     $unknown {
       new secret; match [
         $failed {throw (message of _)},
         $succeeded {
-          new page _ of visitor at address in connection → opened.
-          show of opened → outbox.
-          follow connection as number 1 of (opened $name) telling news and outbox keeping it grace milliseconds
+          new page _ of visitor at address through connection or first for ((Queue of (Screen of event))? of nothing) → opened.
+          (show of opened) match [
+            $none {send (bytes of (too many pages)) to browser connection},
+            $some {
+              follow connection as number 1 of (opened $name) telling news and (_ $outbox) keeping it grace milliseconds
+            }
+          ]
         }
       ]
     }
   ]
+}.
+
+core {least of NaturalNumber $first and NaturalNumber $second} NaturalNumber {(first less than second) match [$true {first}, $false {second}]}.
+
+# Answers a browser that asks for the document of a page, which starts here, so the document has its first version. A page whose
+# program goes to another address before it shows anything sends the browser there. When the code of the program throws, or too
+# many pages wait for a browser and no code of the program runs, the browser gets its content from the changes of a new page.
+shell {
+  answer SystemStream $connection with the page at Address $address of Site $site for Visitor $visitor with U8String $secret telling (Queue of (PagesNews of (Type $event))) $news keeping it NaturalNumber $grace milliseconds showing (ShellBlock [$input (NewPage of event), $result (OpenPage of event)?]) $show
+} Nothing {
+  new secret; match [
+    $failed {throw (message of _)},
+    $succeeded {
+      _ → session.
+      queue (Screen of event) → screens.
+      new page session of (visitor $name) at address through nothing or first for screens → opened.
+      (show of opened) match [
+        $none {
+          send (bytes of (document of site for visitor with secret without content)) to browser connection
+        },
+        $some {
+          _ → page.
+          (take from screens) match [
+            $none {
+              send (bytes of (document of site for visitor with secret without content)) to browser connection
+            },
+            $some {
+              _ → screen.
+              (way from address of site in screen) match [
+                $some {
+                  _ → destination.
+                  end page.
+                  send (bytes of (going to destination for visitor with secret from site)) to browser connection.
+                },
+                $none {
+                  send (bytes of (document of site for visitor with secret showing ((newest page of screen) $nodes) of page session)) to browser connection.
+                  async {
+                    wait (least of grace and (time to join)) milliseconds.
+                    put (left (opened $name) after connection 0 for event) in news.
+                  }.
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# Answers the request of a connection. `show` shows a new page and gives it, or nothing when the server has no place for it.
+shell {
+  answer SystemStream $connection in Site $site telling (Queue of (PagesNews of (Type $event))) $news keeping pages NaturalNumber $grace milliseconds visiting (Block [$input Address, $result event?]) $visit showing (ShellBlock [$input (NewPage of event), $result (OpenPage of event)?]) $show
+} Nothing {
+  (result of (async {next request of connection after []}) within (request time) milliseconds) match [
+    $failed {send (bytes of (late request)) to browser connection},
+    $succeeded {
+      _ match [
+        $failed {nothing},
+        $succeeded {
+          _ match [
+            $partial {nothing},
+            $refused {send (bytes of _) to browser connection},
+            $complete {
+              _ → arrived.
+              arrived $body → before.
+              arrived $request → request.
+              request $size → size.
+              new secret; match [
+                $failed {throw (message of _)},
+                $succeeded {
+                  _ → secret.
+                  visitor of request in site or secret → visitor.
+                  (route of (request without cookies) in site for visitor visiting visit) match [
+                    $answer {send (bytes of _) to browser connection},
+                    $document {
+                      answer connection with the page at _ of site for visitor with secret telling news keeping it grace milliseconds showing show
+                    },
+                    $file {send file (_ $path) as (_ $type) to connection},
+                    $changes {
+                      answer connection for the changes of (_ $session) of (_ $visitor) from version (_ $version) at (_ $address) telling news keeping it grace milliseconds showing show
+                    },
+                    $said {
+                      name of page (_ $session) for (_ $visitor) → name.
+                      (size fits in the messages) match [
+                        $false {send (bytes of (too large)) to browser connection},
+                        $true {
+                          hear size bytes for name in connection after before with files in (site $uploads) telling news
+                        }
+                      ].
+                    },
+                    $upload {
+                      _ → asked.
+                      (size fits in (asked $uploads)) match [
+                        $false {send (bytes of (too large)) to browser connection},
+                        $true {
+                          take (upload of size bytes with secret for (name of page (asked $session) for (asked $visitor)) to (asked $uploads)) from connection after before telling news
+                        }
+                      ].
+                    }
+                  ]
+                }
+              ].
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# Answers every connection that arrives, each one in an async block. When the system gives no more connections, such as
+# when the program has too many, the next ones wait.
+shell {
+  answer connections of SystemListener $listener in Site $site telling (Queue of (PagesNews of (Type $event))) $news keeping pages NaturalNumber $grace milliseconds visiting (Block [$input Address, $result event?]) $visit showing (ShellBlock [$input (NewPage of event), $result (OpenPage of event)?]) $show
+} Nothing {
+  next connection of listener; match [
+    $failed {
+      print (system warning _).
+      wait 1000 milliseconds.
+    },
+    $succeeded {
+      _ → connection.
+      async {
+        try {
+          try {
+            answer connection in site telling news keeping pages grace milliseconds visiting visit showing show
+          } catch {print (warning (_ $message))}
+        } finally {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
+      }.
+    }
+  ].
+  answer connections of listener in site telling news keeping pages grace milliseconds visiting visit showing show
+}.
+
+# Does what `serve _` says, and forgets a page when nobody comes back to it for some milliseconds.
+shell {
+  serve U8String $title in U8String $language with (List of Url) $styles and FilePath? $folder and Uploads? $uploads at (port number) $sitePort published at Url? $published keeping pages NaturalNumber $grace milliseconds from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change visiting (Block [$input Address, $result event?]) $visit (with moments (Block [$input PageMoment, $result event?]) $moments or {nothing})
+} Nothing {
+  public address published → address.
+  place for uploads; match [
+    $failed {throw (_ $message)},
+    $succeeded {
+      _ → place.
+      new secret; match [
+        $failed {throw (message of _)},
+        $succeeded {
+          _ → key.
+          # The reports of failures show the site, which has the key.
+          hide key in error messages.
+          listen at "127.0.0.1" port sitePort; match [
+            $failed {throw (message of _)},
+            $succeeded {
+              _ → listener.
+              listening port of listener; match [
+                $failed {throw (message of _)},
+                $succeeded {
+                  site title in language with styles and folder and place at _ with key published at address → site.
+                  queue (PagesNews of event) → news.
+                  async {hear news for (no pages for event) with files in place}.
+                  print (greeting of site).
+                  answer connections of listener in site telling news keeping pages grace milliseconds visiting visit showing {
+                    show _ from start telling news showing view visiting visit answering change with moments moments
+                  }.
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}.
+
+# Shows pages in browsers until the program ends. `view` gives the page of a state, and `change` gives the state after an
+# event, and can have effects. The system chooses the port when it is 0.
+#
+# With `visiting`, the page has something at more addresses than `/`. The block gives the event for an address, or nothing
+# when there is nothing there: for the one where the page opens, and for the ones of the links to this site and of the
+# history of the browser, which do not load the page again. `go to _ in _` goes to another address. The title of the tab
+# is the first `h1` of the page and `title`.
+#
+# The first event of a page runs before its first answer, also when a search engine asks for it, so the answer has the content.
+# `with moments {PageEvent [$moment _]}` gives the page more events: when a browser joined it, which is the one for work that costs
+# something, and when the page ended.
+#
+# The page can also use the style sheets of `styles` and the files of a folder, and `with files _` takes files from the
+# person when there is a place for them: `with uploads (at most 20_000_000 bytes in (FilePath of "uploads"))`.
+shell {
+  serve U8String $title at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change visiting (Block [$input Address, $result event?]) $visit (with moments (Block [$input PageMoment, $result event?]) $moments or {nothing}) (with styles (List of Url) $styles or []) (with files in FilePath? $folder or nothing) (with uploads Uploads? $uploads or nothing) (published at Url? $published or nothing) (in U8String $language or "en")
+} Nothing {
+  serve title in language with styles and folder and uploads at sitePort published at published keeping pages (time to come back) milliseconds from start showing view answering change visiting visit with moments moments
+}.
+
+# The same for a site with one address.
+shell {
+  serve U8String $title at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change (with moments (Block [$input PageMoment, $result event?]) $moments or {nothing}) (with styles (List of Url) $styles or []) (with files in FilePath? $folder or nothing) (with uploads Uploads? $uploads or nothing) (published at Url? $published or nothing) (in U8String $language or "en")
+} Nothing {
+  serve title in language with styles and folder and uploads at sitePort published at published keeping pages (time to come back) milliseconds from start showing view answering change visiting {nothing} with moments moments
 }.
 
 # --- Files ---
@@ -406,91 +631,6 @@ shell {
   ]
 }.
 
-# Answers the request of a connection. `show` shows a new page and gives the queue of what goes to its browser.
-shell {
-  answer SystemStream $connection in Site $site telling (Queue of (PagesNews of (Type $event))) $news keeping pages NaturalNumber $grace milliseconds visiting (Block [$input Address, $result event?]) $visit showing (ShellBlock [$input NewPage, $result (Queue of Telling)]) $show
-} Nothing {
-  (result of (async {next request of connection after []}) within (request time) milliseconds) match [
-    $failed {send (bytes of (late request)) to browser connection},
-    $succeeded {
-      _ match [
-        $failed {nothing},
-        $succeeded {
-          _ match [
-            $partial {nothing},
-            $refused {send (bytes of _) to browser connection},
-            $complete {
-              _ → arrived.
-              arrived $body → before.
-              arrived $request → request.
-              request $size → size.
-              new secret; match [
-                $failed {throw (message of _)},
-                $succeeded {
-                  _ → secret.
-                  visitor of request in site or secret → visitor.
-                  (route of (request without cookies) in site for visitor visiting visit) match [
-                    $answer {send (bytes of _) to browser connection},
-                    $document {
-                      send (bytes of (document of site for visitor with secret)) to browser connection
-                    },
-                    $file {send file (_ $path) as (_ $type) to connection},
-                    $changes {
-                      answer connection for the changes of (_ $session) of (_ $visitor) from version (_ $version) at (_ $address) telling news keeping it grace milliseconds showing show
-                    },
-                    $said {
-                      name of page (_ $session) for (_ $visitor) → name.
-                      (size fits in the messages) match [
-                        $false {send (bytes of (too large)) to browser connection},
-                        $true {
-                          hear size bytes for name in connection after before with files in (site $uploads) telling news
-                        }
-                      ].
-                    },
-                    $upload {
-                      _ → asked.
-                      (size fits in (asked $uploads)) match [
-                        $false {send (bytes of (too large)) to browser connection},
-                        $true {
-                          take (upload of size bytes with secret for (name of page (asked $session) for (asked $visitor)) to (asked $uploads)) from connection after before telling news
-                        }
-                      ].
-                    }
-                  ]
-                }
-              ].
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}.
-
-# Answers every connection that arrives, each one in an async block. When the system gives no more connections, such as
-# when the program has too many, the next ones wait.
-shell {
-  answer connections of SystemListener $listener in Site $site telling (Queue of (PagesNews of (Type $event))) $news keeping pages NaturalNumber $grace milliseconds visiting (Block [$input Address, $result event?]) $visit showing (ShellBlock [$input NewPage, $result (Queue of Telling)]) $show
-} Nothing {
-  next connection of listener; match [
-    $failed {
-      print (system warning _).
-      wait 1000 milliseconds.
-    },
-    $succeeded {
-      _ → connection.
-      async {
-        try {
-          try {
-            answer connection in site telling news keeping pages grace milliseconds visiting visit showing show
-          } catch {print (warning (_ $message))}
-        } finally {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
-      }.
-    }
-  ].
-  answer connections of listener in site telling news keeping pages grace milliseconds visiting visit showing show
-}.
-
 # The place for the files that arrive, once its folder is there.
 input {place for Uploads? $uploads} (Result of (Uploads?)) {
   uploads match [$none {no place}, $some {made folder (_ $folder); uploads once _}]
@@ -500,63 +640,21 @@ core {no place} (Result of (Uploads?)) {[$succeeded nothing]}.
 
 core {Uploads? $uploads once (Result of FilePath) $folder} (Result of (Uploads?)) {folder match [$failed {[$failed _]}, $succeeded {[$succeeded uploads]}]}.
 
-# Does what `serve _` says, and forgets a page when nobody comes back to it for some milliseconds.
-shell {
-  serve U8String $title in U8String $language with (List of Url) $styles and FilePath? $folder and Uploads? $uploads at (port number) $sitePort published at Url? $published keeping pages NaturalNumber $grace milliseconds from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change visiting (Block [$input Address, $result event?]) $visit
-} Nothing {
-  public address published → address.
-  place for uploads; match [
-    $failed {throw (_ $message)},
-    $succeeded {
-      _ → place.
-      new secret; match [
-        $failed {throw (message of _)},
-        $succeeded {
-          _ → key.
-          # The reports of failures show the site, which has the key.
-          hide key in error messages.
-          listen at "127.0.0.1" port sitePort; match [
-            $failed {throw (message of _)},
-            $succeeded {
-              _ → listener.
-              listening port of listener; match [
-                $failed {throw (message of _)},
-                $succeeded {
-                  site title in language with styles and folder and place at _ with key published at address → site.
-                  queue (PagesNews of event) → news.
-                  async {hear news for (no pages for event) with files in place}.
-                  print (greeting of site).
-                  answer connections of listener in site telling news keeping pages grace milliseconds visiting visit showing {
-                    _ → opened.
-                    queue Telling → outbox.
-                    show opened from start telling news and outbox showing view visiting visit answering change.
-                    outbox
-                  }.
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}.
-
 # The time that a page waits for its browser: a person can come back to it after using another program of a phone.
 core {time to come back} NaturalNumber {300000}.
 
-# Shows pages in browsers until the program ends. `view` gives the page of a state, and `change` gives the state after an
-# event, and can have effects. The system chooses the port when it is 0.
-#
-# With `visiting`, the page has something at more addresses than `/`. The block gives the event for an address, or nothing
-# when there is nothing there: for the one where the page opens, and for the ones of the links to this site and of the
-# history of the browser, which do not load the page again. `go to _ in _` goes to another address. The title of the tab
-# is the first `h1` of the page and `title`.
-#
-# The page can also use the style sheets of `styles` and the files of a folder, and `with files _` takes files from the
-# person when there is a place for them: `with uploads (at most 20_000_000 bytes in (FilePath of "uploads"))`.
-shell {
-  serve U8String $title at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change (visiting (Block [$input Address, $result event?]) $visit or {nothing}) (with styles (List of Url) $styles or []) (with files in FilePath? $folder or nothing) (with uploads Uploads? $uploads or nothing) (published at Url? $published or nothing) (in U8String $language or "en")
-} Nothing {
-  serve title in language with styles and folder and uploads at sitePort published at published keeping pages (time to come back) milliseconds from start showing view answering change visiting visit
+# The time that a page waits for the browser that asked for its document.
+core {time to join} NaturalNumber {15000}.
+
+# What a page needs to start. A browser can ask for the document of a page, which gets the first screen, or directly for the
+# changes of a new one, through a connection.
+core {NewPage of Type $event} Type {
+  Struct [
+    $name U8String,
+    $session U8String,
+    $visitor U8String,
+    $address Address,
+    $connection SystemStream?,
+    $screens (Queue of (Screen of event))?
+  ]
 }.

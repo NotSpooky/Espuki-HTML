@@ -164,3 +164,8 @@ core {cookie U8String $name of HttpRequest $request} U8String? {
     }
   ]
 }.
+
+# What sends the browser to another address, which it asks for with GET.
+core {going to U8String $address with headers (List of U8String) $headers} HttpAnswer {
+  answer "303 See Other" with "" as "text/plain" and headers (["location: " joined with address] followed by headers)
+}.

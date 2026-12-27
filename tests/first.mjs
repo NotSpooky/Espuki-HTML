@@ -1,0 +1,188 @@
+// Asks for the documents of a site as a browser, a search engine and an impatient person do, and goes on with some of them:
+//
+//   node tests/first.mjs <program built from tests/tools/first.espuki>
+
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { openBrowser, runTests, start } from './tools/browser.mjs';
+import { all } from './tools/dom.mjs';
+
+const program = process.argv[2];
+assert(program, 'Write the path of the program.');
+
+const { line, stop } = await start(program, fileURLToPath(new URL('files', import.meta.url)));
+const address = new URL(line.replace('Open ', ''));
+const { origin } = address;
+const enter = async () => {
+  const browser = openBrowser(origin);
+  await browser.ask(address.pathname + address.search);
+  return browser;
+};
+// Only the last browser has the address and the history.
+const stranger = await enter();
+const browser = await enter();
+await browser.ask('/arrived');
+const { ask, openTab } = browser;
+const session = ({ text }) => /data-session="([0-9a-f]{32})"/.exec(text)?.[1];
+const withId = (tab, id) => tab.all('p').find((node) => node.getAttribute('id') === id)?.textContent;
+const said = (tab) => withId(tab, 'said').split(', ');
+const pause = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
+
+// What the program counted so far.
+async function counts() {
+  const tab = await openTab('/');
+  tab.press('Count');
+  await tab.until(() => withId(tab, 'counts').includes('joined') && said(tab).includes('joined'), 'the counts');
+  return Object.fromEntries([...withId(tab, 'counts').matchAll(/(\w+) (\d+)/g)].map(([, name, count]) => [name, Number(count)]));
+}
+
+const tests = {
+  async 'should answer with the content of the page, its title and the page to go on with'() {
+    const answer = await ask('/arrived');
+    assert.equal(answer.status, 200);
+    assert.equal(answer.headers['cache-control'], 'no-store');
+    assert.match(answer.text, /<title>Page arrived - First<\/title>/);
+    assert.match(answer.text, /<h1>Page <em>arrived<\/em><\/h1>/);
+    assert.match(answer.text, /<p id="texts">Hello, Ana<\/p>/);
+    assert.match(session(answer), /^[0-9a-f]{32}$/);
+  },
+
+  async 'should write what waits for the script so that a browser does nothing with it before'() {
+    const answer = await ask('/');
+    assert.match(answer.text, /<form method="dialog">/);
+    assert.match((await ask('/dialog')).text, /<dialog><button type="button">Close<\/button><\/dialog>/);
+    assert.match((await ask('/widget')).text, /<espuki-widget module="\/frame\.js"><espuki-part name="field"><input aria-label="Inside" value="Ana">/);
+  },
+
+  async 'should go on with the elements of the document, and get the first event only once'() {
+    const before = await counts();
+    let nodes = [];
+    const tab = await openTab('/arrived', ({ root }) => { nodes = ['h1', 'em', 'input', 'select', 'button', 'a'].flatMap((name) => all(root, name)); });
+    // The image answers to an event that can be over, so it is another one.
+    assert.deepEqual(['h1', 'em', 'input', 'select', 'button', 'a'].flatMap((name) => tab.all(name)), nodes);
+    const texts = tab.all('p').find((node) => node.getAttribute('id') === 'texts');
+    assert.deepEqual(texts.childNodes.map((node) => node.data), ['Hello, ', '', 'Ana']);
+    tab.type(tab.all('input')[0], 'Eva');
+    await tab.until(() => texts.textContent === 'Hello, Eva', 'the program answers');
+    const after = await counts();
+    assert.equal(after.opened - before.opened, 2);
+    assert.equal(after.joined - before.joined, 2);
+  },
+
+  async 'should tell the program what the person did before the script ran'() {
+    const tab = await openTab('/', ({ root }) => {
+      const inputs = all(root, 'input');
+      const byLabel = (name) => inputs.find((node) => node.getAttribute('aria-label') === name);
+      byLabel('Name').value = 'Isabella Maria';
+      byLabel('Ready').checked = true;
+      byLabel('Free').value = 'mine';
+      all(root, 'textarea')[0].value = 'a note';
+      const [small, large] = inputs.filter((node) => node.getAttribute('type') === 'radio');
+      [small.checked, large.checked] = [false, true];
+      all(root, 'select')[0].value = 'blue';
+    });
+    const field = (name) => tab.all('input').find((node) => node.getAttribute('aria-label') === name);
+    // The program only takes 8 letters.
+    await tab.until(() => withId(tab, 'texts') === 'Hello, Isabella' && field('Name').value === 'Isabella', 'the name');
+    await tab.until(() => tab.all('textarea')[0].value === 'a note', 'the note');
+    tab.press('Count');
+    await tab.until(() => said(tab).includes('joined'), 'the program sees everything');
+    assert.equal(field('Ready').checked, true);
+    assert.equal(field('Free').value, 'mine');
+    assert.deepEqual(tab.all('input').filter((node) => node.getAttribute('type') === 'radio').map((node) => node.checked), [false, true]);
+    assert.equal(tab.all('select')[0].value, 'blue');
+  },
+
+  async 'should send the browser to another address before it shows anything'() {
+    const away = await stranger.ask('/away');
+    assert.deepEqual([away.status, away.headers.location, away.text], [303, '/arrived?from=away', '']);
+    // What the program keeps for the visitor before it sends them to another site is for the same person who comes back.
+    assert.match(away.headers['set-cookie'][0], /^espuki-visitor-\d+=[0-9a-f]{32};/);
+    assert.equal((await ask('/guarded')).headers.location, '/arrived');
+    // Without an end, because the page is at that address already.
+    assert.equal((await ask('/same')).status, 200);
+  },
+
+  async 'should give the person an address where the program goes while no browser had the page'() {
+    const tab = await openTab('/later', () => pause(200));
+    await tab.until(() => tab.all('em')[0].textContent === 'arrived', 'the later address');
+    assert.deepEqual(tab.entries(), ['/later', '/arrived']);
+  },
+
+  async 'should show what the program does while no browser has the page'() {
+    const tab = await openTab('/late', () => pause(100));
+    await tab.until(() => said(tab).includes('late'), 'the late event');
+  },
+
+  async 'should put an address in the place of another one'() {
+    const tab = await openTab('/');
+    tab.press('Guarded');
+    await tab.until(() => tab.all('em')[0].textContent === 'arrived', 'the other address');
+    assert.deepEqual(tab.entries(), ['/', '/arrived']);
+    tab.back();
+    await tab.until(() => tab.all('em')[0].textContent === '', 'the first address');
+    // A browser that comes back gets the last address of the program again, and the person stays where they are.
+    const { streams } = browser;
+    const count = streams.length;
+    streams.at(-1).cut();
+    await tab.until(() => streams.length > count && !globalThis.document.documentElement.hasAttribute('data-disconnected'), 'the connection');
+    await pause(100);
+    assert.deepEqual([tab.entries(), tab.all('em')[0].textContent], [['/'], '']);
+  },
+
+  async 'should give the document without content when the program fails, and go on trying'() {
+    const answer = await ask('/fails');
+    assert.equal(answer.status, 503);
+    assert.match(answer.text, /<title>First<\/title>.*<div data-title="First" id="espuki-page"><\/div>/);
+  },
+
+  async 'should tell the program that a page ended, also when no browser joined it'() {
+    const before = await counts();
+    await ask('/away');
+    await ask('/fails');
+    const after = await counts();
+    assert.equal(after.opened - before.opened, 3);
+    assert.equal(after.ended - before.ended, 2);
+    assert.equal(after.joined - before.joined, 1);
+  },
+
+  async 'should show the same page, only later, when too many documents wait for a browser'() {
+    const before = await counts();
+    const answers = [];
+    await Promise.all(Array.from({ length: 16 }, async () => {
+      while (answers.length < 1100) { const place = answers.push(null) - 1; answers[place] = await ask('/arrived'); }
+    }));
+    const full = answers.filter(({ status }) => status === 503);
+    assert(full.length >= 100 && full.length < 200, `${full.length} documents without content`);
+    assert(full.every((answer) => session(answer) === undefined));
+    let begun = '';
+    const tab = await openTab('/arrived', ({ root }) => { begun = root.textContent; });
+    assert.equal(begun, '');
+    await tab.until(() => tab.all('em')[0]?.textContent === 'arrived', 'the page');
+    assert.equal(globalThis.document.title, 'Page arrived - First');
+    tab.type(tab.all('input')[0], 'Eva');
+    await tab.until(() => withId(tab, 'texts') === 'Hello, Eva', 'the program answers');
+    // No code of the program ran for the documents without content.
+    const { opened, joined } = await counts();
+    assert(opened - before.opened <= 1002, `${opened - before.opened} pages opened`);
+    assert.equal(joined - before.joined, 2);
+  },
+
+  async 'should end the pages that no browser joined after some seconds, and have places again'() {
+    const before = await counts();
+    const start = performance.now();
+    let ended = 0;
+    while (ended < 990) {
+      assert(performance.now() - start < 20_000, `Only ${ended} pages ended.`);
+      await pause(500);
+      ended = (await counts()).ended - before.ended;
+    }
+    assert.equal((await ask('/arrived')).status, 200);
+  },
+};
+
+const passed = await runTests(tests);
+browser.close();
+stop();
+// The pages that are open keep trying to reach the program, as they do in a browser.
+process.exit(passed ? 0 : 1);

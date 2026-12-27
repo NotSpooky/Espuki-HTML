@@ -16,7 +16,8 @@ import "pages.espuki" only [
   {News of _},
   {browser news for _ with _},
   {last news for _},
-  {news of a browser back with version _ for _}
+  {news of a browser back with version _ for _},
+  {program news _}
 ].
 
 import "requests.espuki" only [{start of answer _ with _}].
@@ -35,14 +36,16 @@ core {file limit} NaturalNumber {1000}.
 # there, or the end.
 Sum [$connected SystemStream, $message JsonText, $beat Nothing, $ended Nothing] → Telling.
 
-# A page: what it hears, what goes to its browser, the last connection, how many there were, and the files that
-# arrived, with the bytes of all of them.
+# A page: what it hears, what goes to its browser, the last connection, how many there were, the events that the program wants
+# when the first browser comes and when the page ends, and the files that arrived, with the bytes of all of them.
 core {OpenPage of Type $event} Type {
   Struct [
     $news (Queue of (News of event)),
     $outbox (Queue of Telling),
-    $connection SystemStream,
+    $connection SystemStream?,
     $visits NaturalNumber,
+    $arrival event?,
+    $end event?,
     $files (List of U8String),
     $bytes NaturalNumber
   ]
@@ -56,11 +59,10 @@ core {no pages for Type $event} (Pages of event) {(Pages of event) of []}.
 # The name of a page: the text that its browser has for it, and its visitor, so nobody else can use the page.
 core {name of page U8String $session for U8String $visitor} U8String {[session, visitor] separated by "/"}.
 
-# A browser that comes for a page: the number of its connection, or what to do without the page.
+# A browser that comes for a page: the number of its connection, or that the page is not there.
 Sum [
   $back (Struct [$number NaturalNumber, $outbox (Queue of Telling)]),
-  $unknown Nothing,
-  $full Nothing
+  $unknown Nothing
 ] → Visit.
 
 # A file that a browser wants to send to a page.
@@ -69,7 +71,8 @@ Struct [$page U8String, $file U8String, $size NaturalNumber, $uploads Uploads] �
 # What the server hears about its pages.
 core {PagesNews of Type $event} Type {
   Sum [
-    $opened (Struct [$name U8String, $page (OpenPage of event)]),
+    # The answer is whether the server has a place for the page.
+    $opened (Struct [$name U8String, $page (OpenPage of event), $taken (Deferred of Boolean)]),
     # A browser comes for a page, which it had with a version.
     $visited (Struct [
       $name U8String,
@@ -88,20 +91,25 @@ core {PagesNews of Type $event} Type {
   ]
 }.
 
+# A page before its first event. One that starts with the request for its document has no connection yet.
 core {
-  new page hearing (Queue of (News of (Type $event))) $news and telling (Queue of Telling) $outbox through SystemStream $connection
+  new page hearing (Queue of (News of (Type $event))) $news and telling (Queue of Telling) $outbox through SystemStream? $connection with arrival event? $arrival and end event? $end
 } (OpenPage of event) {
   (OpenPage of event) [
     $news news,
     $outbox outbox,
     $connection connection,
-    $visits 1,
+    $visits (connection match [$none {NaturalNumber of 0}, $some {1}]),
+    $arrival arrival,
+    $end end,
     $files [],
     $bytes 0
   ]
 }.
 
-core {opened (OpenPage of (Type $event)) $page as U8String $name} (PagesNews of event) {(PagesNews of event) [$opened [$name name, $page page]]}.
+core {
+  opened (OpenPage of (Type $event)) $page as U8String $name answering (Deferred of Boolean) $taken
+} (PagesNews of event) {(PagesNews of event) [$opened [$name name, $page page, $taken taken]]}.
 
 core {
   visited U8String $name with version NaturalNumber $version through SystemStream $connection answering (Deferred of Visit) $visit for Type $event
@@ -138,9 +146,31 @@ core {(OpenPage of (Type $event)) $page visited through SystemStream $connection
 
 core {visit of (OpenPage of (Type $event)) $page} Visit {Visit [$back [$number (page $visits), $outbox (page $outbox)]]}.
 
-# What to do for a browser whose page is not there.
-core {visit without a page beside (Pages of (Type $event)) $open} Visit {
-  ((length of open) less than (page limit)) match [$true {Visit [$unknown nothing]}, $false {Visit [$full nothing]}]
+core {unknown page} Visit {Visit [$unknown nothing]}.
+
+core {(OpenPage of (Type $event)) $page was never seen} Boolean {(page $visits) equals 0}.
+
+# Whether the server has a place for one more page.
+core {(Pages of (Type $event)) $open has a place for (OpenPage of event) $page} Boolean {
+  ((length of open) less than (page limit)) and ((not (page was never seen)) or ((count of (entries of open) where {(_ $value) was never seen}) less than (waiting page limit)))
+}.
+
+# Gives a page the event of the program for the first browser that comes, if there is one.
+shell {welcome a browser to (OpenPage of (Type $event)) $page} Nothing {
+  (page $arrival) match [$none {nothing}, $some {put (program news _) in (page $news)}]
+}.
+
+# Ends a page, which first gets the event of the program for its end, if there is one.
+shell {end (OpenPage of (Type $event)) $page} Nothing {
+  (page $end) match [$none {nothing}, $some {put (program news _) in (page $news)}].
+  put (last news for event) in (page $news).
+}.
+
+shell {leave SystemStream? $connection} Nothing {
+  connection match [
+    $none {nothing},
+    $some {(close _) match [$failed {nothing}, $succeeded {nothing}]}
+  ]
 }.
 
 core {
@@ -211,21 +241,35 @@ shell {
     $none {nothing},
     $some {
       _ match [
-        $opened {hear news for (open and (_ $name) showing (_ $page)) with files in uploads},
+        $opened {
+            _ → opened.
+            opened $page → page.
+            open has a place for page → isTaken.
+            complete (opened $taken) with isTaken.
+            isTaken match [
+              $false {open},
+              $true {
+                (page was never seen) match [$true {nothing}, $false {welcome a browser to page}].
+                open and (opened $name) showing page
+              }
+            ] → next.
+            hear news for next with files in uploads
+          },
         $visited {
           _ → visited.
           (open at (visited $name)) match [
             $none {
-              complete (visited $visit) with (visit without a page beside open).
+              complete (visited $visit) with (unknown page).
               hear news for open with files in uploads
             },
             $some {
               _ → before.
               # The browser left this connection, and a write that waits there ends.
-              (close (before $connection)) match [$failed {nothing}, $succeeded {nothing}].
+              leave (before $connection).
               before visited through (visited $connection) → page.
               put (connected (visited $connection)) in (page $outbox).
               put (news of a browser back with version (visited $version) for event) in (page $news).
+              (before was never seen) match [$true {welcome a browser to page}, $false {nothing}].
               complete (visited $visit) with (visit of page).
               hear news for (open and (visited $name) showing page) with files in uploads
             }
@@ -237,7 +281,7 @@ shell {
             $none {nothing},
             $some {
               _ → page.
-              (page had its last connection (left $number)) match [$true {put (last news for event) in (page $news)}, $false {nothing}].
+              (page had its last connection (left $number)) match [$true {end page}, $false {nothing}].
             }
           ].
           hear news for open with files in uploads
@@ -283,6 +327,34 @@ shell {
   ]
 }.
 
+# Writes to the browser of a page through its last connection, until the page ends. Nothing gets lost before the first
+# connection: a browser that comes says which version it has, and gets what it misses.
+shell {
+  tell browser from (Queue of Telling) $outbox as U8String $session through SystemStream? $connection
+} Nothing {
+  (take from outbox) match [
+    $none {nothing},
+    $some {
+      _ match [
+        $connected {
+          _ → next.
+          send (session start session) to browser next.
+          tell browser from outbox as session through next
+        },
+        $message {
+          tell (event with _) through connection.
+          tell browser from outbox as session through connection
+        },
+        $beat {
+          tell comment through connection.
+          tell browser from outbox as session through connection
+        },
+        $ended {leave connection}
+      ]
+    }
+  ]
+}.
+
 # The time that a browser has to take a message before the server closes its connection.
 core {writing time} NaturalNumber {30000}.
 
@@ -308,29 +380,8 @@ core {event with JsonText $message} (byte list) {utf8 bytes of (["data: ", messa
 # A comment, which a browser skips.
 core {comment} (byte list) {utf8 bytes of ":\n\n"}.
 
-# Writes to the browser of a page through its last connection, until the page ends.
-shell {
-  tell browser from (Queue of Telling) $outbox as U8String $session through SystemStream $connection
-} Nothing {
-  (take from outbox) match [
-    $none {nothing},
-    $some {
-      _ match [
-        $connected {
-          _ → next.
-          send (session start session) to browser next.
-          tell browser from outbox as session through next
-        },
-        $message {
-          send (event with _) to browser connection.
-          tell browser from outbox as session through connection
-        },
-        $beat {
-          send comment to browser connection.
-          tell browser from outbox as session through connection
-        },
-        $ended {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
-      ]
-    }
-  ]
-}.
+shell {tell (byte list) $content through SystemStream? $connection} Nothing {connection match [$none {nothing}, $some {send content to browser _}]}.
+
+# How many pages can wait at the same time for a browser that never came. Search engines and programs that only read the first
+# answer leave such pages behind.
+core {waiting page limit} NaturalNumber {1000}.

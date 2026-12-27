@@ -1,0 +1,246 @@
+# A site for the first answers of a server, which `tests/first.mjs` and `tests/chromium.mjs` use. The page of each address does
+# something else before a browser joins it, and says how many pages opened, joined and ended. The argument of the program is the
+# folder with `frame.js`.
+import "../../addresses.espuki" only [Address].
+
+import "../../html.espuki".
+
+import "../../pages.espuki" only [
+  PageMoment,
+  {Turn of _ and _},
+  {go to _ in _},
+  {replace address with _ in _},
+  {send _ to _}
+].
+
+import "../../server.espuki".
+
+import "../../widgets.espuki" only [{widget _ showing _ holding _}].
+
+# How many pages got their first event, a browser, and their last event.
+Struct [[$opened, $joined, $ended] NaturalNumber] → Counts.
+
+Struct [
+  $place U8String,
+  $counts Counts,
+  $name U8String,
+  $note U8String,
+  $isReady Boolean,
+  $size U8String,
+  $color U8String,
+  $said (List of U8String),
+  $hasDialog Boolean
+] → Page.
+
+Sum [
+  $opened U8String,
+  $moment PageMoment,
+  [$name, $note, $size, $color, $late] U8String,
+  $isReady Boolean,
+  [$sent, $loaded, $closed, $asked] Nothing
+] → PageEvent.
+
+core {event at Address $address} PageEvent? {
+  (address $parts) separated by "/" → place.
+  (["", "away", "late", "later", "same", "guarded", "arrived", "fails", "dialog", "widget", "moved"] contains place) match [
+    $true {PageEvent [$opened place]},
+    $false {nothing}
+  ]
+}.
+
+core {event for PageMoment $moment} PageEvent {PageEvent [$moment moment]}.
+
+core {first page} Page {
+  Page [
+    $place "",
+    $counts (Counts [[$opened, $joined, $ended] 0]),
+    $name "Ana",
+    $note "",
+    $isReady false,
+    $size "small",
+    $color "red",
+    $said [],
+    $hasDialog false
+  ]
+}.
+
+# --- The page ---
+
+core {choice of size U8String $size with U8String $chosen} (Html of PageEvent) {
+  $label [] [
+    $input [
+      $type "radio",
+      $name "size",
+      $value size,
+      $checked (size equals chosen),
+      $onchange (PageEvent [$size size])
+    ] [],
+    text size
+  ]
+}.
+
+core {fields of Page $page} (Html of PageEvent) {
+  $form [$onsubmit (PageEvent [$sent nothing])] [
+    # The program only takes 8 letters.
+    $input [
+      $ariaLabel "Name",
+      $name "name",
+      $value (page $name),
+      $autofocus true,
+      $autoselect true,
+      $oninput (with text {PageEvent [$name _]})
+    ] [],
+    $textarea [$ariaLabel "Note", $value (page $note), $onchange (with text {PageEvent [$note _]})] [],
+    $input [
+      $type "checkbox",
+      $ariaLabel "Ready",
+      $checked (page $isReady),
+      $onchange (with checked {PageEvent [$isReady _]})
+    ] [],
+    group of (["small", "large"] map {choice of size _ with (page $size)}),
+    $select [$ariaLabel "Color", $value (page $color), $onchange (with text {PageEvent [$color _]})] (["red", "green", "blue"] map {$option [$value _] _}),
+    # The program never hears about these ones.
+    $input [$ariaLabel "Free"] [],
+    $select [$ariaLabel "Any"] [$option [$disabled true] "none", $option [] "one", $option [] "two"],
+    $button [$type "submit"] "Send"
+  ]
+}.
+
+core {content of Page $page} (Html of PageEvent) {
+  page $place → place.
+  (place equals "widget") match [
+    $true {
+      widget (url "/frame.js") showing ["field"] holding [
+        [$name "field", $part ($input [$ariaLabel "Inside", $value (page $name), $oninput (with text {PageEvent [$name _]})] [])]
+      ]
+    },
+    $false {
+      (place equals "moved") match [
+        # A browser ends the paragraph before the block.
+        $true {$p [$id "around"] [$b [] "before", $div [] [$input [$ariaLabel "Inside", $value (page $name)] []], text "after"]},
+        $false {fields of page}
+      ]
+    }
+  ]
+}.
+
+core {counts line Counts $counts} U8String {
+  [
+    "opened", U8String of (counts $opened),
+    "joined", U8String of (counts $joined),
+    "ended", U8String of (counts $ended)
+  ] separated by " "
+}.
+
+core {page Page $page} (Html of PageEvent) {
+  $main [] [
+    $h1 [] [text "Page ", $em [] (page $place)],
+    $p [$id "counts"] (counts line (page $counts)),
+    $p [$id "said"] ((page $said) separated by ", "),
+    # Two texts and an empty one that the browser joins.
+    $p [$id "texts"] [text "Hello, ", text "", text (page $name)],
+    $img [$src (url "/dot.png"), $alt "", $onload (PageEvent [$loaded nothing])] [],
+    $button [$onclick (PageEvent [$asked nothing])] "Count",
+    $a [$href (url "/guarded")] "Guarded",
+    content of page,
+    ($dialog [$open true, $onclose (PageEvent [$closed nothing])] [$button [] "Close"]) when (page $hasDialog)
+  ]
+}.
+
+# --- What each event does ---
+
+core {Counts $counts after PageEvent $event} Counts {
+  event match [
+    $opened {counts with [$opened ((counts $opened) plus 1)!]},
+    $moment {
+      _ match [
+        $joined {counts with [$joined ((counts $joined) plus 1)!]},
+        $ended {counts with [$ended ((counts $ended) plus 1)!]}
+      ]
+    },
+    [$name, $note, $size, $color, $late, $isReady, $sent, $loaded, $closed, $asked] {counts}
+  ]
+}.
+
+core {Page $page saying U8String $words} Page {page with [$said ((page $said) followed by [words])]}.
+
+core {Page $page after PageEvent $event} Page {
+  event match [
+    $opened {page with [$place _, $hasDialog (_ equals "dialog")]},
+    $moment {_ match [$joined {page saying "joined"}, $ended {page}]},
+    $name {page with [$name (U8String of (first 8 of ((List of Char) of _)))]},
+    $note {page with [$note _]},
+    $size {page with [$size _]},
+    $color {page with [$color _]},
+    $late {page saying _},
+    $isReady {page with [$isReady _]},
+    $sent {page saying "sent"},
+    $loaded {page saying "loaded"},
+    $closed {page with [$hasDialog false]},
+    $asked {page}
+  ]
+}.
+
+core {(Turn of Page and PageEvent) $turn done with Counts $counts} Page {((turn $state) after (turn $event)) with [$counts counts]}.
+
+# What the shell has to do for an event.
+Sum [[$goes, $goesLater, $replaces] Url, $fails Nothing, $sends PageEvent, $none Nothing] → Errand.
+
+core {errand of PageEvent $event} Errand {
+  event match [
+    $opened {
+      _ → place.
+      (Map [$key U8String, $value Errand]) of [
+        [$key "away", $value (Errand [$goes (url "/arrived?from=away")])],
+        [$key "late", $value (Errand [$sends (PageEvent [$late "late"])])],
+        [$key "later", $value (Errand [$goesLater (url "/arrived")])],
+        [$key "same", $value (Errand [$goes (url "/same#part")])],
+        [$key "guarded", $value (Errand [$replaces (url "/arrived")])],
+        [$key "fails", $value (Errand [$fails nothing])]
+      ]; _ at place; match [$none {Errand [$none nothing]}, $some {_}]
+    },
+    [$moment, $name, $note, $size, $color, $late, $isReady, $sent, $loaded, $closed, $asked] {Errand [$none nothing]}
+  ]
+}.
+
+shell {do Errand $errand of (Turn of Page and PageEvent) $turn} Nothing {
+  turn $page → page.
+  errand match [
+    $goes {go to _ in page},
+    $replaces {replace address with _ in page},
+    $goesLater {
+      _ → address.
+      async {
+        wait 100 milliseconds.
+        go to address in page.
+      }.
+    },
+    $sends {
+      _ → event.
+      async {
+        wait 20 milliseconds.
+        send event to page.
+      }.
+    },
+    $fails {throw "The page fails."},
+    $none {nothing}
+  ]
+}.
+
+core {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
+
+input {given folder} (Result of FilePath) {program arguments; folder in _}.
+
+shell {main} Nothing {
+  given folder; match [$failed {throw (_ $message)}, $succeeded {_}] → folder.
+  # The counts of all the pages. Who takes them puts them back.
+  queue Counts → counted.
+  put ((first page) $counts) in counted.
+  serve "First" at 0 from (first page) showing {page _} answering {
+    _ → turn.
+    (take from counted) match [$none {throw "The counts are not there."}, $some {_ after (turn $event)}] → counts.
+    put counts in counted.
+    do (errand of (turn $event)) of turn.
+    turn done with counts
+  } visiting {event at _} with moments {event for _} with files in folder
+}.

@@ -20,9 +20,16 @@ check_files() {
   return $status
 }
 
-# Builds a program of the tests and gives it to a script with the rest of the arguments.
+# Builds programs of the tests and gives them to a script, which is the first argument.
 with_program() {
-  "$espuki" build "tests/tools/$2.espuki" "$results/$1" && node "tests/$1.mjs" "$results/$1"
+  script=$1
+  shift
+  for program in "$@"; do
+    "$espuki" build "tests/tools/$program.espuki" "$results/$script-$program" || return 1
+    set -- "$@" "$results/$script-$program"
+    shift
+  done
+  node "tests/$script.mjs" "$@"
 }
 
 start files check_files
@@ -34,18 +41,19 @@ start writing "$espuki" run tests/writing.espuki
 start client with_program client lines
 start versions with_program versions versions
 start server with_program server site
+start first with_program first first
 start long with_program long site
 start failures with_program failures failing
 start internet with_program internet internet
 if [ -n "$CHROMIUM" ]; then
-  start chromium with_program chromium menus
+  start chromium with_program chromium menus first versions
 else
   start chromium echo 'skipped the check in a real browser, because the variable CHROMIUM does not have the path of one'
 fi
 wait
 
 failed=0
-for name in files embed docs refused proofs writing client versions server long failures internet chromium; do
+for name in files embed docs refused proofs writing client versions server first long failures internet chromium; do
   cat "$results/$name.output"
   if [ "$(cat "$results/$name.status")" != 0 ]; then
     echo "The check $name failed."
