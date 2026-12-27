@@ -108,6 +108,14 @@ const tests = {
     await page.until("!document.querySelector('dialog')", 'the dialog closes');
   },
 
+  async 'should hear that an element got the focus and lost it'() {
+    const isSaid = (words) => page.until(`document.querySelector('output').textContent === '${words}'`, `the program hears of ${words}`);
+    await page.run("document.querySelector('output').focus()");
+    await isSaid('the focus');
+    await page.run("document.querySelector('#ask').focus()");
+    await isSaid('no focus');
+  },
+
   async 'should let the styles of a site say what a part of a widget is'() {
     const display = "(() => { const part = document.createElement('espuki-part'); document.body.append(part); const box = getComputedStyle(part).display; part.className = 'in-line'; const line = getComputedStyle(part).display; part.hidden = true; part.className = ''; const none = getComputedStyle(part).display; part.remove(); return [box, line, none]; })()";
     assert.deepEqual(await page.run(display), ['block', 'inline', 'none']);

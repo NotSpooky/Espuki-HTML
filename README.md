@@ -142,6 +142,7 @@ core {name field U8String $name} (Html of NameEvent) {
 - The options of a `$select` can stand for values of any type:
   `$select [$value (size among sizes), $onchange (with one of sizes {FormEvent [$chose _]})] (options for sizes named by {title of _})`.
 - The browser does nothing else with a link that has `$onclick`, or with a key that `on key` names.
+- `$onfocus` and `$onblur` are for the element itself, and `$onfocusin` and `$onfocusout` also for the ones inside it.
 - `$autofocus true` gives the focus to an element when it appears. With `$autoselect true` too, the text of the field is
   selected, so that the person can write another one in its place.
 - Give `$key` to the items of a list that can move or go away. Then each one keeps its element, its focus and its scroll.

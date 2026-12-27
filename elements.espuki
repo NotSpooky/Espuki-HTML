@@ -268,7 +268,7 @@ core {needed attribute of element Symbol $tag} U8String? {
 
 # The events that an element can answer to, with the names that HTML gives to their attributes.
 core {event names} (List of U8String) {
-  "onabort onanimationend oncancel onchange onclick onclose oncontextmenu oncopy oncut ondblclick ondragend ondragenter ondragleave ondragover ondragstart ondrop onended onerror onfocusin onfocusout oninput oninvalid onkeydown onkeyup onload onpaste onpause onplay onpointercancel onpointerdown onpointerenter onpointerleave onpointermove onpointerup onreset onscroll onselect onsubmit ontimeupdate ontoggle ontransitionend onwheel" split by " "
+  "onabort onanimationend oncancel onchange onclick onclose oncontextmenu oncopy oncut ondblclick ondragend ondragenter ondragleave ondragover ondragstart onblur ondrop onended onerror onfocus onfocusin onfocusout oninput oninvalid onkeydown onkeyup onload onpaste onpause onplay onpointercancel onpointerdown onpointerenter onpointerleave onpointermove onpointerup onreset onscroll onselect onsubmit ontimeupdate ontoggle ontransitionend onwheel" split by " "
 }.
 
 # The name of an attribute in HTML: a `-` and a lowercase letter for each uppercase one, as `stroke-width` for

@@ -18,7 +18,11 @@ core {menus page Menus $menus} (Html of MenuEvent) {
     group of ("top-left top-right bottom-left bottom-right" split by " "; _ map {menu button _}),
     (menus $open) match [$none {no html}, $some {open menu _}],
     $button [$id "ask", $onclick (MenuEvent [$asked nothing])] "Rename",
-    $output [] (menus $key),
+    $output [
+      $tabindex 0,
+      $onfocus (MenuEvent [$pressed "the focus"]),
+      $onblur (MenuEvent [$pressed "no focus"])
+    ] (menus $key),
     (field dialog) when (menus $hasField)
   ]
 }.
