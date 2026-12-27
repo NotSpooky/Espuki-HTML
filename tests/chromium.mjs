@@ -2,7 +2,8 @@
 // reader of HTML that puts elements where they can be: menus with the styles of the README, and what a person does before the
 // script of a page runs. The variable `CHROMIUM` of the environment has the path of the browser:
 //
-//   CHROMIUM=/usr/bin/chromium node tests/chromium.mjs <programs built from menus, first and versions.espuki of tests/tools>
+//   CHROMIUM=/usr/bin/chromium node tests/chromium.mjs <programs built from menus, first, versions and accounts.espuki
+//     of tests/tools>
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -12,8 +13,8 @@ import { join } from 'node:path';
 import { runTests, start } from './tools/browser.mjs';
 import { openBrowser } from './tools/chromium.mjs';
 
-const [menus, first, versions] = process.argv.slice(2);
-assert(versions, 'Write the paths of the three programs.');
+const [menus, first, versions, accounts] = process.argv.slice(2);
+assert(accounts, 'Write the paths of the four programs.');
 
 const [, menu] = /^```css\n(.*?)^```$/ms.exec(readFileSync(new URL('../README.md', import.meta.url), 'utf8'));
 const folder = mkdtempSync(join(tmpdir(), 'espuki-html-'));
@@ -29,7 +30,7 @@ writeFileSync(join(folder, 'menus.css'), `${menu}
 copyFileSync(new URL('files/frame.js', import.meta.url), join(folder, 'frame.js'));
 // A picture of one pixel.
 writeFileSync(join(folder, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
-const [menuSite, firstSite] = await Promise.all([start(menus, folder), start(first, folder)]);
+const [menuSite, firstSite, accountSite] = await Promise.all([start(menus, folder), start(first, folder), start(accounts)]);
 const browser = await openBrowser();
 const page = await browser.page(menuSite.line.replace('Open ', ''), { width: 800, height: 600 });
 await page.until("document.querySelector('[data-joined]')", 'the page opens');
@@ -317,6 +318,40 @@ const tests = {
     await tab.close();
   },
 
+  async 'should show who entered in every tab, and nobody after the person leaves'() {
+    const site = accountSite.line.replace('Open ', '');
+    const tab = await browser.page(site);
+    const nameIn = (page, name, path) => page.until(`document.querySelector('[data-joined] h1')?.textContent === '${name}' && location.pathname === '${path}'`, `${name} at ${path}`);
+    await nameIn(tab, 'Nobody', '/');
+    const other = await browser.page(new URL('/other', site).href, { cookies: tab.cookies });
+    await nameIn(other, 'Nobody', '/other');
+    for (const button of ['Enter', 'Enter later']) {
+      await tab.click(button);
+      await nameIn(tab, 'Ana', '/account');
+      await nameIn(other, 'Ana', '/other');
+      assert.equal(await tab.run('document.cookie'), '');
+      await tab.click('Leave');
+      await nameIn(tab, 'Nobody', '/');
+      await nameIn(other, 'Nobody', '/other');
+      await leave(tab, "location.href = '/account'");
+      await nameIn(tab, 'Nobody', '/account');
+    }
+    // The address of the page is the one that the program gives, with another place.
+    await tab.click('Enter later');
+    await tab.until("document.querySelector('[data-joined] h1')?.textContent === 'Ana' && location.hash === '#top'", 'the same address as the new visitor');
+    await leave(tab, "location.href = '/again'");
+    await nameIn(tab, 'Ana again', '/again');
+    await nameIn(other, 'Ana again', '/other');
+    await tab.click('Leave');
+    await nameIn(tab, 'Nobody', '/');
+    await nameIn(other, 'Nobody', '/other');
+    await leave(tab, 'history.back()');
+    await tab.until("location.pathname !== '/'", 'the document before');
+    await tab.until("document.querySelector('[data-joined] h1')?.textContent === 'Nobody'", 'nobody in the document before');
+    assert.deepEqual([...problemsOf(tab), ...problemsOf(other)], []);
+    await Promise.all([tab.close(), other.close()]);
+  },
+
   async 'should find no problem in the page'() {
     assert.deepEqual(problemsOf(page), []);
   },
@@ -326,5 +361,6 @@ const hasPassed = await runTests(tests);
 await browser.close();
 menuSite.stop();
 firstSite.stop();
+accountSite.stop();
 rmSync(folder, { recursive: true });
 process.exit(hasPassed ? 0 : 1);

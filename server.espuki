@@ -11,8 +11,6 @@
 # does not come back.
 import "addresses.espuki" only [Address].
 
-import "encodings" only [{hexadecimal text of _}].
-
 import "files.espuki" only [Uploads, {made folder _}, {name for a file of _ bytes with _}].
 
 import "html.espuki".
@@ -33,7 +31,10 @@ import "pages.espuki" only [
   {news of a server asking with _},
   {newest page of _},
   {page ended},
-  {page hearing _ for visitor _ at network address _ with id _},
+  {
+    page hearing _ for visitor _ at network address _ with id _ asking for visitors in _
+  },
+  VisitorRequest,
   {turn of _ in _ after _}
 ].
 
@@ -163,16 +164,12 @@ core {wrong messages} HttpAnswer {
   refusal "400 Bad Request" because "The page sent something that is not a message of `client.js`."
 }.
 
+# The page ended, or belongs to the visitor that the browser was before. The browser opens a new one.
+core {no page any more} HttpAnswer {refusal "410 Gone" because "The page is not there any more."}.
+
 core {too large} HttpAnswer {refusal "413 Content Too Large" because "The body is too long."}.
 
 # --- What the program answers ---
-
-# A text that nobody can guess, for a key or for the name of a page.
-core {secret in (Result of (byte list) or SystemError) $bytes} (Result of U8String or SystemError) {
-  bytes match [$failed {[$failed _]}, $succeeded {[$succeeded (hexadecimal text of _)]}]
-}.
-
-input {new secret} (Result of U8String or SystemError) {random list of 16 bytes; secret in _}.
 
 core {failed response} Response {(response "The program could not answer.") with [$status 500]}.
 
@@ -281,7 +278,7 @@ shell {
 # Shows a new page until nobody sees it any more, and gives it, or nothing when the server has no place for it. Its state starts
 # with the event of its address.
 shell {
-  show (NewPage of (Type $event)) $opened from (Type $stateType) $start telling (Queue of (PagesNews of event)) $news showing (Block [$input stateType, $result (Html of event)]) $view visiting (Block [$input Address, $result event?]) $visit answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change with moments (Block [$input PageMoment, $result event?]) $moments
+  show (NewPage of (Type $event)) $opened from (Type $stateType) $start telling (Queue of (PagesNews of event)) $news showing (Block [$input stateType, $result (Html of event)]) $view visiting (Block [$input Address, $result event?]) $visit answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change with moments (Block [$input PageMoment, $result event?]) $moments asking for visitors in (Queue of VisitorRequest) $renewals
 } (OpenPage of event)? {
   queue (News of event) → heard.
   queue Telling → outbox.
@@ -294,7 +291,7 @@ shell {
       (opened $connection) match [$none {nothing}, $some {put (connected _) in outbox}].
       async {tell browser from outbox as (opened $session) through (opened $connection)}.
       async {
-        page hearing heard for visitor ((opened $visitor) $name) at network address ((opened $visitor) $networkAddress) with id (opened $session) → page.
+        page hearing heard for visitor ((opened $visitor) $name) at network address ((opened $visitor) $networkAddress) with id (opened $session) asking for visitors in renewals → page.
         (visit of (opened $address)) match [
           $none {start},
           $some {state after (turn of page in start after _) by change or the end of known}
@@ -344,6 +341,25 @@ shell {
 
 core {least of NaturalNumber $first and NaturalNumber $second} NaturalNumber {(first less than second) match [$true {first}, $false {second}]}.
 
+# The secret of the new visitor that the browser of a page becomes, or nothing when the program did not ask for one.
+shell {
+  secret for the new visitor of U8String $name from (Queue of (PagesNews of (Type $event))) $news
+} U8String? {
+  deferred (U8String?) → collected.
+  put (collecting name answering collected for event) in news.
+  await (promise of collected)
+}.
+
+# Gives the browser of a page the cookie of its new visitor. The page keeps the secret, so a browser that did not get the answer
+# can ask again. The other pages of the browser load again as the new visitor.
+shell {
+  answer SystemStream $connection for the new visitor of U8String $name in Site $site for Visitor $visitor telling (Queue of (PagesNews of (Type $event))) $news
+} Nothing {
+  (secret for the new visitor of name from news) → secret.
+  send (bytes of (answer for the new visitor of visitor with secret in site)) to browser connection.
+  secret match [$none {nothing}, $some {put (renewed name for event) in news}].
+}.
+
 # Answers a browser that asks for the document of a page, which starts here, so the document has its first version. A page whose
 # program goes to another address before it shows anything sends the browser there. When the code of the program throws, or too
 # many pages wait for a browser and no code of the program runs, the browser gets its content from the changes of a new page.
@@ -371,8 +387,11 @@ shell {
               (way from address of site in screen) match [
                 $some {
                   _ → destination.
+                  # A person who enters in the first event of a page, as one who comes back from another site, gets the new cookie here.
+                  (secret for the new visitor of (opened $name) from news) → newSecret.
+                  send (bytes of (going to (destination $address) for (visitor renewed when newSecret) with (newSecret or secret) from site)) to browser connection.
                   end page.
-                  send (bytes of (going to destination for visitor with secret from site)) to browser connection.
+                  newSecret match [$none {nothing}, $some {put (renewed (opened $name) for event) in news}].
                 },
                 $none {
                   send (bytes of (document of site for visitor with secret showing ((newest page of screen) $nodes) of page session at (moment now))) to browser connection.
@@ -495,8 +514,11 @@ shell {
           (messages in _ with files in uploads) match [
             $none {send (bytes of (wrong messages)) to browser connection},
             $some {
-              put (said _ in name for event) in news.
-              send (bytes of done) to browser connection.
+              _ → messages.
+              deferred Boolean → taken.
+              put (said messages in name answering taken for event) in news.
+              (await (promise of taken)) match [$true {done}, $false {no page any more}] → answer.
+              send (bytes of answer) to browser connection.
             }
           ]
         }
@@ -560,6 +582,9 @@ shell {
                         }
                       ].
                     },
+                    $renewal {
+                      answer connection for the new visitor of (name of page (_ $session) for (visitor $name)) in site for visitor telling news
+                    },
                     $upload {
                       _ → asked.
                       (size fits in (asked $uploads)) match [
@@ -613,6 +638,19 @@ core {no place} (Result of (Uploads?)) {[$succeeded nothing]}.
 
 core {Uploads? $uploads once (Result of FilePath) $folder} (Result of (Uploads?)) {folder match [$failed {[$failed _]}, $succeeded {[$succeeded uploads]}]}.
 
+# Gives the server what the pages ask about their visitors.
+shell {
+  pass (Queue of VisitorRequest) $renewals on to (Queue of (PagesNews of (Type $event))) $news
+} Nothing {
+  (take from renewals) match [
+    $none {nothing},
+    $some {
+      put (renewing _ for event) in news.
+      pass renewals on to news
+    }
+  ]
+}.
+
 # Does what `serve _` says, and forgets a page when nobody comes back to it for some milliseconds.
 shell {
   serve U8String $title in U8String $language with (List of Url) $styles and FilePath? $folder and Uploads? $uploads at (port number) $sitePort published at Url? $published keeping pages NaturalNumber $grace milliseconds from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change visiting (Block [$input Address, $result event?]) $visit responding (ShellBlock [$input Request, $result Response?]) $respond (with moments (Block [$input PageMoment, $result event?]) $moments or {nothing})
@@ -638,9 +676,11 @@ shell {
                   site title in language with styles and folder and place at _ with key published at address → site.
                   queue (PagesNews of event) → news.
                   async {hear news for (no pages for event) with files in place}.
+                  queue VisitorRequest → renewals.
+                  async {pass renewals on to news}.
                   print (greeting of site).
                   answer connections of listener in site telling news keeping pages grace milliseconds visiting visit responding respond showing {
-                    show _ from start telling news showing view visiting visit answering change with moments moments
+                    show _ from start telling news showing view visiting visit answering change with moments moments asking for visitors in renewals
                   }.
                 }
               ]

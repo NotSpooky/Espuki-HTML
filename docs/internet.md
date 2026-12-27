@@ -4,17 +4,17 @@ A program shows its pages to everybody when `serve` knows its public address:
 
 ```espuki
 import "html.espuki".
-import "pages.espuki" only [PageMoment, {Turn of _ and _}, {send _ to _}].
+import "pages.espuki" only [PageMoment, {Page of _}, {Turn of _ and _}, {renew the visitor of _ with _}, {send _ to _}].
 import "server.espuki".
 
-Struct [$visitor U8String, $presses NaturalNumber] → Page.
+Struct [$visitor U8String, $presses NaturalNumber] → Greeting.
 Sum [$opened Nothing, $pressed Nothing] → PageEvent.
 
-core {page Page $state} (Html of PageEvent) {
+core {page Greeting $state} (Html of PageEvent) {
   $main [] [$h1 [] "Hello", $button [$onclick (PageEvent [$pressed nothing])] (U8String of (state $presses))]
 }.
 
-core {(Turn of Page and PageEvent) $turn done} Page {
+core {(Turn of Greeting and PageEvent) $turn done} Greeting {
   turn $state → state.
   (turn $event) match [
     $opened {state with [$visitor ((turn $page) $visitor)]},
@@ -23,7 +23,7 @@ core {(Turn of Page and PageEvent) $turn done} Page {
 }.
 
 shell {main} Nothing {
-  serve "Hello" at 4300 from (Page [$visitor "", $presses 0]) showing {page _} answering {_ done}
+  serve "Hello" at 4300 from (Greeting [$visitor "", $presses 0]) showing {page _} answering {_ done}
     visiting {(PageEvent?) [$some (PageEvent [$opened nothing])]} published at (url "https://hello.example.com")
 }.
 ```
@@ -194,16 +194,61 @@ not give certificates of ML-DSA yet.
 
 Each browser gets a cookie with a secret, which only goes through HTTPS and which no script can read. The code of your
 program never sees it, and neither do the reports of its failures. It gets `$visitor` in the page of each turn: a text
-that is always the same for one browser, made from the secret with SHA-256. To let a person enter, check their password
-and save the `$visitor` with their account in the database. When a page opens, look for its `$visitor` there. Somebody
-who reads the database cannot enter with that text. To leave, delete it.
+that is always the same for one secret, made from it with SHA-256. The database has the `$visitor` of each person who
+entered, with their account, so look for it there when a page opens. Somebody who reads the database cannot enter with that
+text. `visiting` gives the first event of a page, so the state can have the account from the start.
 
-`visiting` gives the first event of a page, so the state can have the account from the start.
+### Entering and leaving
 
-The page also has their `$networkAddress`, for limits such as the messages that somebody without an account can send. It comes
-from the header `x-forwarded-for`, which anybody can write, so the proxy has to put the real address there, as the configuration
-above does. The program takes the last address of the header, and only when the site is published. It is nothing when the proxy
-sends none. Many people can share one address, and one person can have many, most of all with IPv6.
+A browser keeps its secret for 400 days. Give it another one each time that a person enters or leaves. Otherwise, a copy that
+somebody took of the cookie works again when the person enters again. `renew the visitor of _ with _` does it:
+
+```espuki
+Struct [$visitor U8String, $account U8String] → Session.
+
+core {session of U8String $account for U8String $visitor} Session {Session [$visitor visitor, $account account]}.
+
+# For a person whose password is right, or who comes back from the site where they entered.
+shell {
+  enter U8String $account in (Page of PageEvent) $page saving (ShellBlock [$input Session, $result Nothing]) $save
+} Nothing {
+  renew the visitor of page with {
+    _ → visitor.
+    save of (session of account for visitor).
+    url "/"
+  }
+}.
+
+shell {leave (Page of PageEvent) $page deleting (ShellBlock [$input U8String, $result Nothing]) $delete} Nothing {
+  renew the visitor of page with {
+    delete of (page $visitor).
+    url "/"
+  }
+}.
+```
+
+The block gets the `$visitor` that the browser will have, and the `$visitor` of the page is still the one before. The address that
+the block gives is the one that the browser loads as the new visitor. When the block gives nothing, the browser stays as it was.
+
+- The browser can only get the new cookie after the block ended, so the session is already in the database when it comes.
+- In the first event of a page, as at the address where another site sends a person who entered there, the answer is "303 See
+  Other" with the new cookie. In a page that is open, `client.js` asks for the cookie, and asks again when the network loses the
+  answer.
+- A browser that never gets the cookie leaves a session that nobody can use, and the person enters again. Give each session an end
+  in the database, and delete the ones that are over.
+- The other tabs of the browser load again as the new visitor, and lose what the person was writing there. When the browser never
+  gets the cookie, they load again after 10 seconds. Until then, their pages can still send events, and their state can have an
+  account that left already. So look for the `$visitor` in the database again before you change or show something that only the
+  account may.
+- To give a long session another secret near its end, do the same in the first event of a page, with the address of that page. Save
+  the new session, and let the one before work for 30 seconds more, because other tabs can still be asking with it.
+
+### The network address
+
+The page also has the `$networkAddress` of the person, for limits such as the messages that somebody without an account can send.
+It comes from the header `x-forwarded-for`, which anybody can write, so the proxy has to put the real address there, as the
+configuration above does. The program takes the last address of the header, and only when the site is published. It is nothing
+when the proxy sends none. Many people can share one address, and one person can have many, most of all with IPv6.
 
 ## Connections that fail
 

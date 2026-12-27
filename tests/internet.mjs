@@ -113,7 +113,7 @@ const tests = {
     const thief = openBrowser(origin, secure);
     await thief.ask('/');
     const press = JSON.stringify({ event: { number: 9, version: 2, path: [0, 1], name: 'click', detail: 'nothing' } });
-    assert.equal((await thief.ask(`/events/${session()}`, { method: 'POST', body: press, headers: { origin } })).status, 204);
+    assert.equal((await thief.ask(`/events/${session()}`, { method: 'POST', body: press, headers: { origin } })).status, 410);
     assert.equal((await thief.ask(`/files/${session()}`, { method: 'POST', body: 'a', headers: { origin } })).status, 413);
     await pause(50);
     assert.equal(presses(tab), '1');

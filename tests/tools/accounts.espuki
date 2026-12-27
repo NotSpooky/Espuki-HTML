@@ -1,0 +1,161 @@
+# A site where people enter and leave, which `tests/accounts.mjs` and `tests/chromium.mjs` use. It keeps the name of the person for
+# each `$visitor`. The address `/back` is the one where another site sends a person who entered there, and `/again` gives a person
+# another secret. The argument of the program is `break` to fail while a person enters.
+import "../../addresses.espuki" only [Address].
+
+import "../../html.espuki".
+
+import "../../pages.espuki" only [{Page of _}, {Turn of _ and _}, {renew the visitor of _ with _}].
+
+import "../../server.espuki".
+
+import "optionals" only [{_ or _}].
+
+# The names of the people who entered, by their visitors.
+Map [$key U8String, $value U8String] → Accounts.
+
+Struct [$place U8String, $visitor U8String, $name U8String?, $presses NaturalNumber] → Tab.
+
+Sum [
+  $opened U8String,
+  [$entered, $enteredLater, $refused, $failed, $left, $pressed] Nothing
+] → TabEvent.
+
+core {event at Address $address} TabEvent {TabEvent [$opened ((address $parts) separated by "/")]}.
+
+core {tab page Tab $tab} (Html of TabEvent) {
+  $main [] [
+    $h1 [] ((tab $name) or "Nobody"),
+    $p [] (tab $visitor),
+    $p [] (tab $place),
+    $button [$onclick (TabEvent [$pressed nothing])] (U8String of (tab $presses)),
+    $button [$onclick (TabEvent [$entered nothing])] "Enter",
+    $button [$onclick (TabEvent [$enteredLater nothing])] "Enter later",
+    $button [$onclick (TabEvent [$refused nothing])] "Enter wrong",
+    $button [$onclick (TabEvent [$failed nothing])] "Fail",
+    $button [$onclick (TabEvent [$left nothing])] "Leave"
+  ]
+}.
+
+core {(Turn of Tab and TabEvent) $turn done with Accounts $accounts} Tab {
+  turn $state → tab.
+  (turn $page) $visitor → visitor.
+  (turn $event) match [
+    $opened {Tab [$place _, $visitor visitor, $name (accounts at visitor), $presses 0]},
+    $pressed {tab with [$presses ((tab $presses) plus 1)!]},
+    [$entered, $enteredLater, $refused, $failed, $left] {tab}
+  ]
+}.
+
+# What the shell has to do for an event of a page.
+Sum [[$enter, $enterLater, $refuse, $fail, $leave, $again, $none] Nothing] → Errand.
+
+core {errand of (Turn of Tab and TabEvent) $turn with Accounts $accounts} Errand {
+  (turn $event) match [
+    $opened {
+      _ → place.
+      ((accounts at ((turn $page) $visitor)) equals "Ana") → isAna.
+      (place equals "back") match [
+        $true {Errand [$enter nothing]},
+        $false {
+          ((place equals "again") and isAna) match [$true {Errand [$again nothing]}, $false {Errand [$none nothing]}]
+        }
+      ]
+    },
+    $entered {Errand [$enter nothing]},
+    $enteredLater {Errand [$enterLater nothing]},
+    $refused {Errand [$refuse nothing]},
+    $failed {Errand [$fail nothing]},
+    $left {Errand [$leave nothing]},
+    $pressed {Errand [$none nothing]}
+  ]
+}.
+
+core {Accounts $accounts with U8String $visitor as the person U8String $name} Accounts {accounts with visitor as name}.
+
+core {Accounts $accounts without the person U8String $visitor} Accounts {accounts without visitor}.
+
+shell {accounts in (Queue of Accounts) $kept} Accounts {
+  (take from kept) match [$none {throw "The accounts are not there."}, $some {_}] → accounts.
+  put accounts in kept.
+  accounts
+}.
+
+shell {keep U8String $visitor as U8String $name in (Queue of Accounts) $kept} Nothing {
+  (take from kept) match [
+    $none {throw "The accounts are not there."},
+    $some {put (_ with visitor as the person name) in kept}
+  ].
+}.
+
+shell {forget U8String $visitor in (Queue of Accounts) $kept} Nothing {
+  (take from kept) match [
+    $none {throw "The accounts are not there."},
+    $some {put (_ without the person visitor) in kept}
+  ].
+}.
+
+core {U8String $visitor unless broken Boolean $isBroken} U8String {
+  assert (not isBroken) because "The program breaks while a person enters.".
+  visitor
+}.
+
+shell {
+  do Errand $errand of (Page of TabEvent) $page in (Queue of Accounts) $kept breaking Boolean $isBroken
+} Nothing {
+  errand match [
+    $enter {
+      renew the visitor of page with {
+        _ → visitor.
+        keep (visitor unless broken isBroken) as "Ana" in kept.
+        url "/account"
+      }
+    },
+    # Saving takes a while, and the page does something else meanwhile.
+    $enterLater {
+      async {
+        renew the visitor of page with {
+          _ → visitor.
+          wait 300 milliseconds.
+          keep visitor as "Ana" in kept.
+          url "/account#top"
+        }
+      }.
+    },
+    $refuse {renew the visitor of page with {(Url?) of nothing}},
+    $fail {renew the visitor of page with {throw "The database does not answer."}},
+    $leave {
+      renew the visitor of page with {
+        forget (page $visitor) in kept.
+        url "/"
+      }
+    },
+    $again {
+      renew the visitor of page with {
+        _ → visitor.
+        forget (page $visitor) in kept.
+        keep visitor as "Ana again" in kept.
+        url "/again"
+      }
+    },
+    $none {nothing}
+  ]
+}.
+
+core {breaks (List of U8String) $arguments} (Result of Boolean) {[$succeeded (arguments contains "break")]}.
+
+input {chosen break} (Result of Boolean) {breaks (program arguments)}.
+
+core {nobody} Accounts {Accounts of []}.
+
+shell {main} Nothing {
+  chosen break; match [$failed {throw (_ $message)}, $succeeded {_}] → isBroken.
+  queue Accounts → kept.
+  put (nobody) in kept.
+  serve "Accounts" at 0 from (Tab [[$place, $visitor] "", $name nothing, $presses 0]) showing {tab page _} answering {
+    _ → turn.
+    accounts in kept → accounts.
+    do (errand of turn with accounts) of (turn $page) in kept breaking isBroken.
+    turn done with accounts
+  } visiting {event at _}
+}.

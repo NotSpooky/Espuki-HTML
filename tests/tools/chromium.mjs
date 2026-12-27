@@ -7,7 +7,8 @@
 //   await page.picture('page.png'); console.log(page.problems); await browser.close();
 //
 // `isPhone` gives a page with touch and without scroll bars that take space, and `isDark` one with the dark theme. `held` is the
-// address of what the page does not get until `release`, such as `*/client.js`.
+// address of what the page does not get until `release`, such as `*/client.js`. Each page has cookies of its own, except one with
+// the `cookies` of another page, which is another tab of the same browser.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -50,8 +51,8 @@ export async function openBrowser() {
     socket.send(JSON.stringify({ id: last, method, params, sessionId }));
   });
 
-  async function page(address, { width = 1280, height = 800, isPhone = false, isDark = false, scale = 1, held = null } = {}) {
-    const { browserContextId } = await call('Target.createBrowserContext');
+  async function page(address, { width = 1280, height = 800, isPhone = false, isDark = false, scale = 1, held = null, cookies = null } = {}) {
+    const browserContextId = cookies ?? (await call('Target.createBrowserContext')).browserContextId;
     const { targetId } = await call('Target.createTarget', { url: 'about:blank', browserContextId });
     const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
     const send = (method, params) => call(method, params, sessionId);
@@ -111,7 +112,7 @@ export async function openBrowser() {
       throw new Error(`Nothing to press: ${what}`);
     };
     return {
-      send, run, find, where, until, problems, resize, dark, pause,
+      send, run, find, where, until, problems, resize, dark, pause, cookies: browserContextId,
       async release() {
         // The ones of a document that the page left are not there any more.
         for (const requestId of waitingRequests.splice(0)) await send('Fetch.continueRequest', { requestId }).catch(() => {});

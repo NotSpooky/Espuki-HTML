@@ -9,13 +9,21 @@
 # after it: then the turn takes the place of the one before (`tests/long.mjs`).
 import "files.espuki" only [Uploads, {_ with file _}].
 
+import "encodings" only [{hexadecimal text of _}].
+
+import "hashes" only [{sha256 of _}].
+
 import "json" only [JsonText].
+
+import "optionals" only [{_ has a value}].
 
 import "pages.espuki" only [
   BrowserMessage,
   {News of _},
   {browser news for _ with _},
   {last news for _},
+  {message to load},
+  VisitorRequest,
   {news of a browser back with version _ for _},
   {program news _}
 ].
@@ -27,6 +35,22 @@ import "streams".
 import "time".
 
 import "times.espuki" only [{time now}].
+
+# A text that nobody can guess, for a key, the name of a page or the cookie of a visitor.
+core {secret in (Result of (byte list) or SystemError) $bytes} (Result of U8String or SystemError) {
+  bytes match [$failed {[$failed _]}, $succeeded {[$succeeded (hexadecimal text of _)]}]
+}.
+
+input {new secret} (Result of U8String or SystemError) {random list of 16 bytes; secret in _}.
+
+# The text that a program has for the visitor whose cookie has a secret. Nobody can get the secret from it.
+core {visitor with secret U8String $secret} U8String {hexadecimal text of (sha256 of (utf8 bytes of secret))}.
+
+# A visitor that a browser becomes. The browser can get the secret once the program saved what belongs to the visitor.
+Struct [$secret U8String, $isSaved Boolean] → NewVisitor.
+
+# The time that a browser has to come for its new visitor before its other pages load again without it.
+core {time to become a visitor} NaturalNumber {10000}.
 
 # How many pages the server keeps at the same time.
 core {page limit} NaturalNumber {10000}.
@@ -48,6 +72,8 @@ core {OpenPage of Type $event} Type {
     $visits NaturalNumber,
     $arrival event?,
     $end event?,
+    # The visitor that the browser of the page becomes, if the program asked for one.
+    $newVisitor NewVisitor?,
     $files (List of U8String),
     $bytes NaturalNumber
   ]
@@ -85,7 +111,18 @@ core {PagesNews of Type $event} Type {
     # Nobody came back after a connection of a page.
     $left (Struct [$name U8String, $number NaturalNumber]),
     $ended U8String,
-    $said (Struct [$name U8String, $messages (List of BrowserMessage)]),
+    # The answer is whether the page is there.
+    $said (Struct [
+      $name U8String,
+      $messages (List of BrowserMessage),
+      $taken (Deferred of Boolean)
+    ]),
+    # The program makes a new visitor of the browser of a page.
+    $renewing VisitorRequest,
+    # The browser of a page comes for the secret of its new visitor. There is none before the program saved what belongs to it.
+    $collecting (Struct [$name U8String, $secret (Deferred of (U8String?))]),
+    # The browser of a page with a name has another visitor from now on.
+    $renewed U8String,
     # The answer is whether the page can have the file.
     $sending (Struct [$upload Upload, $taken (Deferred of Boolean)]),
     # The file did not arrive.
@@ -104,6 +141,7 @@ core {
     $visits (connection match [$none {NaturalNumber of 0}, $some {1}]),
     $arrival arrival,
     $end end,
+    $newVisitor nothing,
     $files [],
     $bytes 0
   ]
@@ -123,7 +161,17 @@ core {left U8String $name after connection NaturalNumber $number for Type $event
 
 core {ended U8String $name for Type $event} (PagesNews of event) {(PagesNews of event) [$ended name]}.
 
-core {said (List of BrowserMessage) $messages in U8String $name for Type $event} (PagesNews of event) {(PagesNews of event) [$said [$name name, $messages messages]]}.
+core {renewing VisitorRequest $asked for Type $event} (PagesNews of event) {(PagesNews of event) [$renewing asked]}.
+
+core {
+  collecting U8String $name answering (Deferred of (U8String?)) $secret for Type $event
+} (PagesNews of event) {(PagesNews of event) [$collecting [$name name, $secret secret]]}.
+
+core {renewed U8String $name for Type $event} (PagesNews of event) {(PagesNews of event) [$renewed name]}.
+
+core {
+  said (List of BrowserMessage) $messages in U8String $name answering (Deferred of Boolean) $taken for Type $event
+} (PagesNews of event) {(PagesNews of event) [$said [$name name, $messages messages, $taken taken]]}.
 
 core {sending Upload $upload answering (Deferred of Boolean) $taken for Type $event} (PagesNews of event) {(PagesNews of event) [$sending [$upload upload, $taken taken]]}.
 
@@ -168,6 +216,19 @@ shell {end (OpenPage of (Type $event)) $page} Nothing {
   put (last news for event) in (page $news).
 }.
 
+# Ends some pages whose browser has another visitor now, and makes it load their addresses again as that one.
+shell {load again each of (List of (OpenPage of (Type $event))) $pages} Nothing {
+  first of pages; match [
+    $none {nothing},
+    $some {
+      _ → page.
+      put (telling (message to load)) in (page $outbox).
+      end page.
+      load again each of (rest of pages)
+    }
+  ]
+}.
+
 shell {leave SystemStream? $connection} Nothing {
   connection match [
     $none {nothing},
@@ -200,6 +261,41 @@ core {(OpenPage of (Type $event)) $page without Upload $upload} (OpenPage of eve
       ]
     }
   ]
+}.
+
+core {
+  (OpenPage of (Type $event)) $page before the visitor with secret U8String $secret
+} (OpenPage of event) {page with [$newVisitor (NewVisitor [$secret secret, $isSaved false])]}.
+
+# Whether the program saved what belongs to the last visitor that a page asked for.
+core {(OpenPage of (Type $event)) $page expects U8String $visitor} Boolean {
+  (page $newVisitor) match [$none {false}, $some {(visitor with secret (_ $secret)) equals visitor}]
+}.
+
+core {(OpenPage of (Type $event)) $page with its new visitor saved} (OpenPage of event) {
+  (page $newVisitor) match [$none {page}, $some {page with [$newVisitor (_ with [$isSaved true])]}]
+}.
+
+# The secret that the browser of a page gets, or nothing when no visitor waits for it.
+core {secret for the page U8String $name in (Pages of (Type $event)) $open} U8String? {
+  (open at name) match [
+    $none {nothing},
+    $some {
+      (_ $newVisitor) match [
+        $none {nothing},
+        $some {(_ $isSaved) match [$true {_ $secret}, $false {nothing}]}
+      ]
+    }
+  ]
+}.
+
+# The other pages of the visitor of a page. Their names have the visitor at the end (`name of page _ for _`).
+core {pages beside U8String $name in (Pages of (Type $event)) $open} (List of (OpenPage of event)) {
+  last of (name split by "/") → visitor.
+  ((entries of open) keep {
+    _ $key → other.
+    (not (other equals name)) and ((last of (other split by "/")) equals visitor)
+  }) map {_ $value}
 }.
 
 core {path of Upload $upload} FilePath {((upload $uploads) $folder) with file (upload $file)}.
@@ -295,7 +391,62 @@ shell {
         },
         $said {
           _ → said.
+          complete (said $taken) with ((open at (said $name)) has a value).
           (open at (said $name)) match [$none {nothing}, $some {pass (said $messages) on to (_ $news)}].
+          hear news for open with files in uploads
+        },
+        $renewing {
+          _ → asked.
+          name of page (asked $id) for (asked $visitor) → name.
+          (asked $step) match [
+            $wanted {
+              _ → wanted.
+              new secret; match [
+                $failed {
+                  fail wanted with (message of _).
+                  open
+                },
+                $succeeded {
+                  _ → secret.
+                  complete wanted with (visitor with secret secret).
+                  # The program also saves what it has to when the page ended.
+                  (open at name) match [
+                    $none {open},
+                    $some {open and name showing (_ before the visitor with secret secret)}
+                  ]
+                }
+              ]
+            },
+            $saved {
+              _ → saved.
+              # The browser may never come for its new visitor, and its other pages still show the one before.
+              async {
+                wait (time to become a visitor) milliseconds.
+                put (renewed name for event) in news.
+              }.
+              (open at name) match [
+                $none {
+                  complete (saved $isExpected) with false.
+                  open
+                },
+                $some {
+                  _ → page.
+                  page expects (saved $visitor) → isExpected.
+                  complete (saved $isExpected) with isExpected.
+                  isExpected match [$true {open and name showing (page with its new visitor saved)}, $false {open}]
+                }
+              ]
+            }
+          ] → next.
+          hear news for next with files in uploads
+        },
+        $collecting {
+          _ → asked.
+          complete (asked $secret) with (secret for the page (asked $name) in open).
+          hear news for open with files in uploads
+        },
+        $renewed {
+          load again each of (pages beside _ in open).
           hear news for open with files in uploads
         },
         $sending {

@@ -391,8 +391,8 @@ The pages are for the person of the computer: the program only listens at 127.0.
 key, so other computers, other users and other pages of the browser cannot use it.
 
 With `published at (url "https://tasks.example.com")`, they are for everybody, through a proxy with HTTPS.
-[A site on the internet](docs/internet.md) has the configuration of the proxy, how to know who the visitor is, and what
-happens when a connection fails.
+[A site on the internet](docs/internet.md) has the configuration of the proxy, how to know who the visitor is, how a person
+enters and leaves, and what happens when a connection fails.
 
 ## Packages of JavaScript
 
@@ -427,7 +427,7 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 | `writing.espuki` | the HTML of a part as a text, and whole documents |
 | `times.espuki` | the texts of the countdowns, the calendar, and `time now` |
 | `changes.espuki` | the changes between two versions of a page |
-| `pages.espuki` | the messages between a page and its program, and `keep page`, `send` and `go to` |
+| `pages.espuki` | the messages between a page and its program, and `keep page`, `send`, `go to` and `renew the visitor of` |
 | `addresses.espuki` | how to read and write the addresses of a site |
 | `files.espuki` | the files that a person sends, and `keep` |
 | `widgets.espuki` | `widget`, for the parts that a JavaScript module draws |

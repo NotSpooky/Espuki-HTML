@@ -42,6 +42,7 @@ too, so its parent gives it everything that it shows.
 | `+server.ts` | `responding {response to _}` ([answers that are not pages](responses.md)) |
 | `event.getClientAddress()` | the `$networkAddress` of the page or the request |
 | `cookies` and `locals.user` | the `$visitor` of the page, with the account in the database |
+| `cookies.set` and `cookies.delete` for a session | `renew the visitor of page with {...}` ([entering and leaving](internet.md#entering-and-leaving)) |
 | an adapter of SvelteKit | `published at _`, with a proxy in front of the program |
 
 ## A component with state

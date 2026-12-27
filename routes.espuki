@@ -3,11 +3,9 @@ import "addresses.espuki" only [Address, {address in _}, {values in _}].
 
 import "client.espuki".
 
-import "encodings" only [{hexadecimal text of _}].
-
 import "files.espuki" only [Uploads].
 
-import "hashes" only [{code _ matches _}, {sha256 of _}].
+import "hashes" only [{code _ matches _}].
 
 import "html.espuki".
 
@@ -33,7 +31,9 @@ import "writing.espuki" only [
 
 import "optionals" only [{_ has a value}, {_ or _}, {values in _}].
 
-import "pages.espuki" only [{Screen of _}].
+import "pages.espuki" only [Destination, {Screen of _}, {as a new visitor}].
+
+import "sessions.espuki" only [{visitor with secret _}].
 
 import "algorithms" only [{_ starts with _}].
 
@@ -147,6 +147,8 @@ Sum [
   $changes (Struct [$session U8String, $version NaturalNumber, $address Address]),
   # What the browser says about a page, in the body.
   $said (Struct [$session U8String, $visitor U8String]),
+  # The cookie of the new visitor that the browser of a page becomes.
+  $renewal (Struct [$session U8String]),
   # A file for a page, in the body.
   $upload (Struct [$session U8String, $visitor U8String, $uploads Uploads])
 ] → Route.
@@ -184,7 +186,7 @@ core {
 core {visitor of HttpRequest $request in Site $site or U8String $secret} Visitor {
   cookie (cookie name "visitor" of site) of request → known.
   Visitor [
-    $name (hexadecimal text of (sha256 of (utf8 bytes of (known or secret)))),
+    $name (visitor with secret (known or secret)),
     $networkAddress (network address of request in site),
     $isNew (not (known has a value)),
     $canEnter (request can enter site)
@@ -275,15 +277,29 @@ core {address of Site $site in U8String $wanted} Address? {
   ((path equals "") or (path starts with "/")) match [$true {address in path}, $false {nothing}]
 }.
 
-# Where the program sent a page of an address before it showed anything, or nothing when that is the same address.
-core {way from Address $address of Site $site in (Screen of (Type $event)) $screen} Url? {
+# Where the program sent a page of an address before it showed anything, or nothing when that is the same address. A new visitor
+# loads it again in any case.
+core {way from Address $address of Site $site in (Screen of (Type $event)) $screen} Destination? {
   (screen $destination) match [
     $none {nothing},
     $some {
-      _ $address → wanted.
-      ((address of site in (U8String of wanted)) equals address) match [$true {nothing}, $false {wanted}]
+      _ → destination.
+      (address of site in (U8String of (destination $address))) equals address → isSame.
+      (isSame and (not ((destination $way) equals (as a new visitor)))) match [$true {nothing}, $false {destination}]
     }
   ]
+}.
+
+# A visitor whose browser needs the cookie with another secret, which the program asked for, or the same one without a secret.
+core {Visitor $visitor renewed when U8String? $secret} Visitor {
+  (secret has a value) match [$true {visitor with [$isNew true]}, $false {visitor}]
+}.
+
+# The answer to a browser that comes for the cookie of its new visitor. It is empty when the browser has it already.
+core {
+  answer for the new visitor of Visitor $visitor with U8String? $secret in Site $site
+} HttpAnswer {
+  answer "204 No Content" with "" as "text/plain" and headers (cookies of (visitor renewed when secret) with (secret or "") for site)
 }.
 
 # The answer that sends the browser of a visitor to an address.
@@ -412,7 +428,7 @@ core {route of HttpRequest $request in Site $site for Visitor $visitor} Route {
   ]
 }.
 
-# What a request asks for when it says something about a page: `/events/5f` or `/files/5f`.
+# What a request asks for when it says something about a page: `/events/5f`, `/visitor/5f` or `/files/5f`.
 core {message in HttpRequest $request in Site $site for Visitor $visitor} Route {
   (request $path) split by "/" → parts.
   (((request $method) equals "POST") and (((length of parts) equals 3) and ((parts at 0) equals ""))) match [
@@ -421,13 +437,18 @@ core {message in HttpRequest $request in Site $site for Visitor $visitor} Route 
       ((parts at 1) equals "events") match [
         $true {Route [$said [$session (parts at 2), $visitor (visitor $name)]]},
         $false {
-          (((parts at 1) equals "files") and ((site $uploads) has a value)) match [
-            $true {
-              Route [
-                $upload [$session (parts at 2), $visitor (visitor $name), $uploads (site $uploads)!]
+          ((parts at 1) equals "visitor") match [
+            $true {Route [$renewal [$session (parts at 2)]]},
+            $false {
+              (((parts at 1) equals "files") and ((site $uploads) has a value)) match [
+                $true {
+                  Route [
+                    $upload [$session (parts at 2), $visitor (visitor $name), $uploads (site $uploads)!]
+                  ]
+                },
+                $false {nothing here}
               ]
-            },
-            $false {nothing here}
+            }
           ]
         }
       ]

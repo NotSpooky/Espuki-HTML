@@ -317,12 +317,23 @@ core {newest page of (Screen of (Type $event)) $screen} (Html of event) {
   (screen $drawing) match [$none {(screen $shown) $html}, $some {(_ $version) $html}]
 }.
 
-core {
-  (Screen of (Type $event)) $screen going to Url $address in its place Boolean $replaces
-} (Screen of event) {
-  (screen $destination) match [$none {1}, $some {((_ $number) plus 1)!}] → number.
-  screen with [
-    $destination (Destination [$number number, $address address, $replaces replaces])
+core {(Screen of (Type $event)) $screen going to Url $address as Way $way} (Screen of event) {
+  (screen $destination) match [
+    $none {
+      screen with [$destination (Destination [$number 1, $address address, $way way])]
+    },
+    $some {
+      _ → last.
+      ((last $way) equals (as a new visitor)) match [
+        # The browser leaves the page, so nothing else can happen there.
+        $true {screen},
+        $false {
+          screen with [
+            $destination (Destination [$number ((last $number) plus 1)!, $address address, $way way])
+          ]
+        }
+      ]
+    }
   ]
 }.
 
@@ -396,7 +407,7 @@ core {News of Type $event} Type {
   Sum [
     $browser BrowserMessage,
     $program event,
-    $address (Struct [$address Url, $replaces Boolean]),
+    $address (Struct [$address Url, $way Way]),
     $back NaturalNumber,
     $asked (Queue of (Screen of event)),
     $closed Nothing
@@ -411,14 +422,22 @@ core {Page of Type $event} Type {
     $news (Queue of (News of event)),
     $visitor U8String,
     $networkAddress U8String?,
-    $id U8String
+    $id U8String,
+    # Where the server takes what the page asks about its visitor. A page in a window has no server.
+    $renewals (Queue of VisitorRequest)?
   ]
 }.
 
 core {
-  page hearing (Queue of (News of (Type $event))) $news for visitor U8String $visitor (at network address U8String? $networkAddress or nothing) (with id U8String $id or "")
+  page hearing (Queue of (News of (Type $event))) $news for visitor U8String $visitor (at network address U8String? $networkAddress or nothing) (with id U8String $id or "") (asking for visitors in (Queue of VisitorRequest)? $renewals or nothing)
 } (Page of event) {
-  (Page of event) [$news news, $visitor visitor, $networkAddress networkAddress, $id id]
+  (Page of event) [
+    $news news,
+    $visitor visitor,
+    $networkAddress networkAddress,
+    $id id,
+    $renewals renewals
+  ]
 }.
 
 # What happens to a page, besides what the person does there: a browser joined it, or it ended, because its browser did not come
@@ -430,9 +449,7 @@ core {browser joined} PageMoment {PageMoment [$joined nothing]}.
 
 core {page ended} PageMoment {PageMoment [$ended nothing]}.
 
-core {
-  news of address Url $address for Type $event (in place of the current one Boolean $replaces or false)
-} (News of event) {(News of event) [$address [$address address, $replaces replaces]]}.
+core {news of address Url $address as Way $way for Type $event} (News of event) {(News of event) [$address [$address address, $way way]]}.
 
 core {news of a server asking with (Queue of (Screen of (Type $event))) $screens} (News of event) {(News of event) [$asked screens]}.
 
@@ -440,7 +457,7 @@ core {message to go to Destination $destination} JsonText {
   object with [
     member "address" as (json of (U8String of (destination $address))),
     member "number" as (json of (destination $number)),
-    member "replaces" as (json of (destination $replaces))
+    member "way" as (json of (name of (destination $way)))
   ]
 }.
 
@@ -478,12 +495,73 @@ core {
 shell {send (Type $event) $sent to (Page of event) $page} Nothing {put (program news sent) in (page $news)}.
 
 # Shows another address in the browser of a page, as a link does. It can be one of this site or not.
-shell {go to Url $address in (Page of (Type $event)) $page} Nothing {put (news of address address for event) in (page $news)}.
+shell {go to Url $address in (Page of (Type $event)) $page} Nothing {put (news of address address as (as a link) for event) in (page $news)}.
 
 # Shows another address in the place of the current one, which goes away from the history of the browser. An address that sends a
 # person somewhere else needs this one, because with `go to _ in _` the button to go back would lead to it again.
-shell {replace address with Url $address in (Page of (Type $event)) $page} Nothing {
-  put (news of address address for event in place of the current one true) in (page $news)
+shell {replace address with Url $address in (Page of (Type $event)) $page} Nothing {put (news of address address as (as a replacement) for event) in (page $news)}.
+
+# What a program needs from the server to make a new visitor of the browser of a page. The secret of the new visitor stays in the
+# server, and the program gets the text that it has for that visitor.
+Sum [
+  $wanted (Deferred of U8String),
+  # The program saved what belongs to the new visitor, so the browser can become it. The answer is whether it will: the page can
+  # have ended, or asked for another one later.
+  $saved (Struct [$visitor U8String, $isExpected (Deferred of Boolean)])
+] → VisitorStep.
+
+Struct [$id U8String, $visitor U8String, $step VisitorStep] → VisitorRequest.
+
+core {
+  request of (Page of (Type $event)) $page for a new visitor answering (Deferred of U8String) $visitor
+} VisitorRequest {
+  VisitorRequest [
+    $id (page $id),
+    $visitor (page $visitor),
+    $step (VisitorStep [$wanted visitor])
+  ]
+}.
+
+core {
+  request of (Page of (Type $event)) $page to become U8String $visitor answering (Deferred of Boolean) $isExpected
+} VisitorRequest {
+  VisitorRequest [
+    $id (page $id),
+    $visitor (page $visitor),
+    $step (VisitorStep [$saved [$visitor visitor, $isExpected isExpected]])
+  ]
+}.
+
+# Makes a new visitor of the browser of a page, when a person enters or leaves, so nobody can use a copy of the cookie from before.
+# The block gets the text that the pages of the new visitor have in `$visitor`, saves what belongs to it, and gives the address that
+# the browser loads then. When it gives nothing, the browser stays as it was. Nobody can come as the new visitor before the block
+# ended.
+#
+#   renew the visitor of page with {_ → visitor. save the session of account for visitor. url "/"}
+shell {
+  renew the visitor of (Page of (Type $event)) $page with (ShellBlock [$input U8String, $result Url?]) $enter
+} Nothing {
+  (page $renewals) match [
+    $none {throw "Only a page that `serve` shows has a visitor who can change."},
+    $some {
+      _ → renewals.
+      deferred U8String → wanted.
+      put (request of page for a new visitor answering wanted) in renewals.
+      await (promise of wanted) → visitor.
+      (enter of visitor) match [
+        $none {nothing},
+        $some {
+          _ → address.
+          deferred Boolean → isExpected.
+          put (request of page to become visitor answering isExpected) in renewals.
+          (await (promise of isExpected)) match [
+            $true {put (news of address address as (as a new visitor) for event) in (page $news)},
+            $false {nothing}
+          ]
+        }
+      ]
+    }
+  ]
 }.
 
 core {BrowserEvent $happened is after NaturalNumber $seen} Boolean {(happened $number) greater than seen}.
@@ -510,7 +588,7 @@ shell {
           keep page joined of state seen until seen hearing page showing view visiting visit changing change telling tell
         },
         $address {
-          drawn going to (_ $address) in its place (_ $replaces) → going.
+          drawn going to (_ $address) as (_ $way) → going.
           (message about the destination of going) match [$none {nothing}, $some {tell of _}].
           keep page going of state seen until seen hearing page showing view visiting visit changing change telling tell
         },
@@ -563,6 +641,20 @@ shell {
   ]
 }.
 
-# An address where the program sends the person: its number, which grows by one for each one of a page, and whether it takes
-# the place of the current address in the history of the browser.
-Struct [$number NaturalNumber, $address Url, $replaces Boolean] → Destination.
+# How a browser goes to an address of the program: as a link does, in the place of the current address in its history, or as a new
+# visitor, who loads the address with another cookie.
+Sum [[$link, $replacement, $newVisitor] Nothing] → Way.
+
+core {as a link} Way {Way [$link nothing]}.
+
+core {as a replacement} Way {Way [$replacement nothing]}.
+
+core {as a new visitor} Way {Way [$newVisitor nothing]}.
+
+core {name of Way $way} U8String {
+  way match [$link {"link"}, $replacement {"replacement"}, $newVisitor {"newVisitor"}]
+}.
+
+# An address where the program sends the person: its number, which grows by one for each one of a page, and how the browser goes
+# there.
+Struct [$number NaturalNumber, $address Url, $way Way] → Destination.

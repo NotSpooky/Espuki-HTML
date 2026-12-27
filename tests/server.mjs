@@ -35,7 +35,7 @@ const tests = {
     const body = '{"drawn":1}';
     assert.equal((await ask('/events/a', { method: 'POST', body })).status, 403);
     assert.equal((await ask('/events/a', { method: 'POST', body, headers: { origin: 'http://127.0.0.1:1' } })).status, 403);
-    assert.equal((await ask('/events/a', { method: 'POST', body, headers: { origin } })).status, 204);
+    assert.equal((await ask('/events/a', { method: 'POST', body, headers: { origin } })).status, 410);
     assert.equal((await ask('/events/a', { method: 'POST', body: '{"drawn":-1}', headers: { origin } })).status, 400);
   },
 
