@@ -404,8 +404,22 @@ core {News of Type $event} Type {
 }.
 
 # A page that is open: what it hears, a text for the person who sees it, which is the same in each page and each
-# visit of one browser, and a text that no other page has. Nobody can enter as that person, or use the page, with these texts.
-core {Page of Type $event} Type {Struct [$news (Queue of (News of event)), $visitor U8String, $id U8String]}.
+# visit of one browser, their address in the network, which a site on the internet knows through its proxy, and a text that no
+# other page has. Nobody can enter as that person, or use the page, with these texts.
+core {Page of Type $event} Type {
+  Struct [
+    $news (Queue of (News of event)),
+    $visitor U8String,
+    $networkAddress U8String?,
+    $id U8String
+  ]
+}.
+
+core {
+  page hearing (Queue of (News of (Type $event))) $news for visitor U8String $visitor (at network address U8String? $networkAddress or nothing) (with id U8String $id or "")
+} (Page of event) {
+  (Page of event) [$news news, $visitor visitor, $networkAddress networkAddress, $id id]
+}.
 
 # What happens to a page, besides what the person does there: a browser joined it, or it ended, because its browser did not come
 # back or because the program failed. Each one happens once at most. The first answer goes out before a browser joins, so a page
@@ -415,10 +429,6 @@ Sum [$joined Nothing, $ended Nothing] → PageMoment.
 core {browser joined} PageMoment {PageMoment [$joined nothing]}.
 
 core {page ended} PageMoment {PageMoment [$ended nothing]}.
-
-core {
-  page hearing (Queue of (News of (Type $event))) $news for visitor U8String $visitor (with id U8String $id or "")
-} (Page of event) {(Page of event) [$news news, $visitor visitor, $id id]}.
 
 core {
   news of address Url $address for Type $event (in place of the current one Boolean $replaces or false)
@@ -500,14 +510,14 @@ shell {
           keep page joined of state seen until seen hearing page showing view visiting visit changing change telling tell
         },
         $address {
-            drawn going to (_ $address) in its place (_ $replaces) → going.
-            (message about the destination of going) match [$none {nothing}, $some {tell of _}].
-            keep page going of state seen until seen hearing page showing view visiting visit changing change telling tell
-          },
-          $asked {
-            put drawn in _.
-            keep page drawn of state seen until seen hearing page showing view visiting visit changing change telling tell
-          },
+          drawn going to (_ $address) in its place (_ $replaces) → going.
+          (message about the destination of going) match [$none {nothing}, $some {tell of _}].
+          keep page going of state seen until seen hearing page showing view visiting visit changing change telling tell
+        },
+        $asked {
+          put drawn in _.
+          keep page drawn of state seen until seen hearing page showing view visiting visit changing change telling tell
+        },
         $program {
           change of (turn of page in state after _) → next.
           keep page drawn of next seen until seen hearing page showing view visiting visit changing change telling tell

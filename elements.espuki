@@ -3,6 +3,7 @@
 # An element and an attribute have the names that HTML gives them. A name with a `-` is in camelCase in the code:
 # `$ariaLabel` is `aria-label` and `$strokeWidth` is `stroke-width`.
 import "optionals" only [{_ has a value}, {_ or _}].
+
 import "texts" only [{lowercase of _}].
 
 # What an element is: the place where it can be, the place that it is for other elements ("nothing" when it takes

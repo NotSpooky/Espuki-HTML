@@ -35,6 +35,8 @@ too, so its parent gives it everything that it shows.
 | `transition:` and `animate:` | transitions of CSS |
 | `<input type="file" bind:files>` | `$onchange (with files {...})` and `with uploads _` |
 | `use:action`, `{@attach ...}`, a package of npm | a `widget`, which a JavaScript module draws |
+| `+server.ts` | `responding {response to _}` ([answers that are not pages](responses.md)) |
+| `event.getClientAddress()` | the `$networkAddress` of the page or the request |
 | `cookies` and `locals.user` | the `$visitor` of the page, with the account in the database |
 | an adapter of SvelteKit | `published at _`, with a proxy in front of the program |
 

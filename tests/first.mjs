@@ -3,14 +3,20 @@
 //   node tests/first.mjs <program built from tests/tools/first.espuki>
 
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { openBrowser, runTests, start } from './tools/browser.mjs';
 import { all } from './tools/dom.mjs';
 
 const program = process.argv[2];
 assert(program, 'Write the path of the program.');
 
-const { line, stop } = await start(program, fileURLToPath(new URL('files', import.meta.url)));
+const folder = mkdtempSync(join(tmpdir(), 'espuki-html-'));
+// Only the first three names have a hash: a date, a word and a part of a hash are too short.
+const files = ['0123456789abcdef0.css', 'look-0123456789abcdef.css', 'app.3f2a9c1b7d4e6f803f2a9c1b.js', 'photo-20261227.png', 'a-capybara.png', 'a-0123456789abcde.css', '0123456789abcdeg.css'];
+for (const name of files) writeFileSync(join(folder, name), name);
+const { line, stop } = await start(program, folder);
 const address = new URL(line.replace('Open ', ''));
 const { origin } = address;
 const enter = async () => {
@@ -45,6 +51,21 @@ const tests = {
     assert.match(answer.text, /<h1>Page <em>arrived<\/em><\/h1>/);
     assert.match(answer.text, /<p id="texts">Hello, Ana<\/p>/);
     assert.match(session(answer), /^[0-9a-f]{32}$/);
+  },
+
+  async 'should let browsers keep the files whose name has a hash of their content'() {
+    const answers = await Promise.all(files.map((name) => ask(`/${name}`)));
+    assert.deepEqual(answers.map(({ text }) => text), files);
+    const kept = 'public, max-age=31536000, immutable';
+    assert.deepEqual(answers.map(({ headers }) => headers['cache-control']), [kept, kept, kept, ...Array(4).fill('no-store')]);
+    // The proxy of the guide gives the files itself, with the same rule.
+    const [, rule] = /location ~ "([^"]+)"/.exec(readFileSync(new URL('../docs/internet.md', import.meta.url), 'utf8'));
+    assert.deepEqual(files.map((name) => new RegExp(rule).test(`/${name}`)), [true, true, true, false, false, false, false]);
+  },
+
+  async 'should not believe a network address that somebody writes in a site without a proxy'() {
+    const answer = await ask('/', { headers: { 'x-forwarded-for': '203.0.113.7' } });
+    assert.match(answer.text, /<p id="network">unknown<\/p>/);
   },
 
   async 'should write what waits for the script so that a browser does nothing with it before'() {
@@ -184,5 +205,6 @@ const tests = {
 const passed = await runTests(tests);
 browser.close();
 stop();
+rmSync(folder, { recursive: true });
 // The pages that are open keep trying to reach the program, as they do in a browser.
 process.exit(passed ? 0 : 1);

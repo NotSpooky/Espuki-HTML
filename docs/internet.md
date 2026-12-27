@@ -126,8 +126,16 @@ server {
     try_files $uri @program;
     add_header x-content-type-options nosniff;
   }
+  # A file whose name has a hash of its content never changes.
+  location ~ "[/.-][0-9a-f]{16,}\.[0-9a-z]+$" {
+    try_files $uri @program;
+    add_header cache-control "public, max-age=31536000, immutable";
+    add_header x-content-type-options nosniff;
+  }
   location @program {
     proxy_pass http://127.0.0.1:4300;
+    # The address of who connected to this proxy, in the place of whatever they wrote in this header.
+    proxy_set_header x-forwarded-for $remote_addr;
     proxy_http_version 1.1;
     proxy_buffering off;
     proxy_request_buffering off;
@@ -186,6 +194,11 @@ and save the `$visitor` with their account in the database. When a page opens, l
 who reads the database cannot enter with that text. To leave, delete it.
 
 `visiting` gives the first event of a page, so the state can have the account from the start.
+
+The page also has their `$networkAddress`, for limits such as the messages that somebody without an account can send. It comes
+from the header `x-forwarded-for`, which anybody can write, so the proxy has to put the real address there, as the configuration
+above does. The program takes the last address of the header, and only when the site is published. It is nothing when the proxy
+sends none. Many people can share one address, and one person can have many, most of all with IPv6.
 
 ## Connections that fail
 

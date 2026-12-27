@@ -5,6 +5,8 @@ import "../../html.espuki" only [{url from _}].
 
 import "../../writing.espuki" only [{escaped _}].
 
+import "../../responses.espuki" only [{media type from _}].
+
 core {(List of Char) $written stays inside its place} Boolean {
   not ((written contains "<") or ((written contains ">") or (written contains "\"")))
 }.
@@ -24,5 +26,13 @@ core {no address adds a line to an answer in U8String $text} Property {
   (url from text) match [
     $none {always true},
     $some {always (not (((List of Char) of (U8String of _)) any {_ at most " "}))}
+  ]
+}.
+
+# The type of a response is in a header too.
+core {no media type adds a line to an answer in U8String $text} Property {
+  (media type from text) match [
+    $none {always true},
+    $some {always (not (((List of Char) of (U8String of _)) any {_ less than " "}))}
   ]
 }.

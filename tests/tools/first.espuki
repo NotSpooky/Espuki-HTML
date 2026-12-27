@@ -1,6 +1,6 @@
 # A site for the first answers of a server, which `tests/first.mjs` and `tests/chromium.mjs` use. The page of each address does
 # something else before a browser joins it, and says how many pages opened, joined and ended. The argument of the program is the
-# folder with `frame.js`.
+# folder with its files.
 import "../../addresses.espuki" only [Address].
 
 import "../../html.espuki".
@@ -17,11 +17,14 @@ import "../../server.espuki".
 
 import "../../widgets.espuki" only [{widget _ showing _ holding _}].
 
+import "optionals" only [{_ or _}].
+
 # How many pages got their first event, a browser, and their last event.
 Struct [[$opened, $joined, $ended] NaturalNumber] → Counts.
 
 Struct [
   $place U8String,
+  $network U8String,
   $counts Counts,
   $name U8String,
   $note U8String,
@@ -42,10 +45,19 @@ Sum [
 
 core {event at Address $address} PageEvent? {
   (address $parts) separated by "/" → place.
-  (["", "away", "late", "later", "same", "guarded", "arrived", "fails", "dialog", "widget", "moved"] contains place) match [
-    $true {PageEvent [$opened place]},
-    $false {nothing}
-  ]
+  ([
+    "",
+    "away",
+    "late",
+    "later",
+    "same",
+    "guarded",
+    "arrived",
+    "fails",
+    "dialog",
+    "widget",
+    "moved"
+  ] contains place) match [$true {PageEvent [$opened place]}, $false {nothing}]
 }.
 
 core {event for PageMoment $moment} PageEvent {PageEvent [$moment moment]}.
@@ -53,6 +65,7 @@ core {event for PageMoment $moment} PageEvent {PageEvent [$moment moment]}.
 core {first page} Page {
   Page [
     $place "",
+    $network "",
     $counts (Counts [[$opened, $joined, $ended] 0]),
     $name "Ana",
     $note "",
@@ -90,7 +103,11 @@ core {fields of Page $page} (Html of PageEvent) {
       $autoselect true,
       $oninput (with text {PageEvent [$name _]})
     ] [],
-    $textarea [$ariaLabel "Note", $value (page $note), $onchange (with text {PageEvent [$note _]})] [],
+    $textarea [
+      $ariaLabel "Note",
+      $value (page $note),
+      $onchange (with text {PageEvent [$note _]})
+    ] [],
     $input [
       $type "checkbox",
       $ariaLabel "Ready",
@@ -98,7 +115,11 @@ core {fields of Page $page} (Html of PageEvent) {
       $onchange (with checked {PageEvent [$isReady _]})
     ] [],
     group of (["small", "large"] map {choice of size _ with (page $size)}),
-    $select [$ariaLabel "Color", $value (page $color), $onchange (with text {PageEvent [$color _]})] (["red", "green", "blue"] map {$option [$value _] _}),
+    $select [
+      $ariaLabel "Color",
+      $value (page $color),
+      $onchange (with text {PageEvent [$color _]})
+    ] (["red", "green", "blue"] map {$option [$value _] _}),
     # The program never hears about these ones.
     $input [$ariaLabel "Free"] [],
     $select [$ariaLabel "Any"] [$option [$disabled true] "none", $option [] "one", $option [] "two"],
@@ -111,13 +132,26 @@ core {content of Page $page} (Html of PageEvent) {
   (place equals "widget") match [
     $true {
       widget (url "/frame.js") showing ["field"] holding [
-        [$name "field", $part ($input [$ariaLabel "Inside", $value (page $name), $oninput (with text {PageEvent [$name _]})] [])]
+        [
+          $name "field",
+          $part ($input [
+            $ariaLabel "Inside",
+            $value (page $name),
+            $oninput (with text {PageEvent [$name _]})
+          ] [])
+        ]
       ]
     },
     $false {
       (place equals "moved") match [
         # A browser ends the paragraph before the block.
-        $true {$p [$id "around"] [$b [] "before", $div [] [$input [$ariaLabel "Inside", $value (page $name)] []], text "after"]},
+        $true {
+          $p [$id "around"] [
+            $b [] "before",
+            $div [] [$input [$ariaLabel "Inside", $value (page $name)] []],
+            text "after"
+          ]
+        },
         $false {fields of page}
       ]
     }
@@ -126,9 +160,12 @@ core {content of Page $page} (Html of PageEvent) {
 
 core {counts line Counts $counts} U8String {
   [
-    "opened", U8String of (counts $opened),
-    "joined", U8String of (counts $joined),
-    "ended", U8String of (counts $ended)
+    "opened",
+    U8String of (counts $opened),
+    "joined",
+    U8String of (counts $joined),
+    "ended",
+    U8String of (counts $ended)
   ] separated by " "
 }.
 
@@ -136,6 +173,7 @@ core {page Page $page} (Html of PageEvent) {
   $main [] [
     $h1 [] [text "Page ", $em [] (page $place)],
     $p [$id "counts"] (counts line (page $counts)),
+    $p [$id "network"] (page $network),
     $p [$id "said"] ((page $said) separated by ", "),
     # Two texts and an empty one that the browser joins.
     $p [$id "texts"] [text "Hello, ", text "", text (page $name)],
@@ -181,10 +219,17 @@ core {Page $page after PageEvent $event} Page {
   ]
 }.
 
-core {(Turn of Page and PageEvent) $turn done with Counts $counts} Page {((turn $state) after (turn $event)) with [$counts counts]}.
+core {(Turn of Page and PageEvent) $turn done with Counts $counts} Page {
+  ((turn $state) after (turn $event)) with [$counts counts, $network (((turn $page) $networkAddress) or "unknown")]
+}.
 
 # What the shell has to do for an event.
-Sum [[$goes, $goesLater, $replaces] Url, $fails Nothing, $sends PageEvent, $none Nothing] → Errand.
+Sum [
+  [$goes, $goesLater, $replaces] Url,
+  $fails Nothing,
+  $sends PageEvent,
+  $none Nothing
+] → Errand.
 
 core {errand of PageEvent $event} Errand {
   event match [
@@ -199,7 +244,19 @@ core {errand of PageEvent $event} Errand {
         [$key "fails", $value (Errand [$fails nothing])]
       ]; _ at place; match [$none {Errand [$none nothing]}, $some {_}]
     },
-    [$moment, $name, $note, $size, $color, $late, $isReady, $sent, $loaded, $closed, $asked] {Errand [$none nothing]}
+    [
+      $moment,
+      $name,
+      $note,
+      $size,
+      $color,
+      $late,
+      $isReady,
+      $sent,
+      $loaded,
+      $closed,
+      $asked
+    ] {Errand [$none nothing]}
   ]
 }.
 

@@ -17,7 +17,7 @@ const library = fileURLToPath(new URL('..', import.meta.url));
 const folder = mkdtempSync(join(tmpdir(), 'espuki-html-'));
 
 const tauri = join(library, '../espuki-tauri/tauri.espuki');
-const documents = ['README.md', 'docs/from-svelte.md', 'docs/internet.md', 'docs/packages.md'];
+const documents = ['README.md', 'docs/from-svelte.md', 'docs/internet.md', 'docs/packages.md', 'docs/responses.md'];
 if (existsSync(tauri)) documents.push('docs/tauri.md');
 else console.log('skipped docs/tauri.md, because espuki-tauri is not next to this repository');
 

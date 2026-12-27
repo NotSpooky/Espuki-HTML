@@ -242,19 +242,19 @@ shell {
     $some {
       _ match [
         $opened {
-            _ → opened.
-            opened $page → page.
-            open has a place for page → isTaken.
-            complete (opened $taken) with isTaken.
-            isTaken match [
-              $false {open},
-              $true {
-                (page was never seen) match [$true {nothing}, $false {welcome a browser to page}].
-                open and (opened $name) showing page
-              }
-            ] → next.
-            hear news for next with files in uploads
-          },
+          _ → opened.
+          opened $page → page.
+          open has a place for page → isTaken.
+          complete (opened $taken) with isTaken.
+          isTaken match [
+            $false {open},
+            $true {
+              (page was never seen) match [$true {nothing}, $false {welcome a browser to page}].
+              open and (opened $name) showing page
+            }
+          ] → next.
+          hear news for next with files in uploads
+        },
         $visited {
           _ → visited.
           (open at (visited $name)) match [

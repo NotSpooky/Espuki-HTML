@@ -17,7 +17,8 @@ import "requests.espuki" only [
   {answer _ with _ as _ and headers _},
   {cookie _ of _},
   {going to _ with headers _},
-  {refusal _ because _}
+  {refusal _ because _},
+  {trimmed _}
 ].
 
 import "streams" only [{port number}, {utf8 bytes of _}].
@@ -25,8 +26,21 @@ import "streams" only [{port number}, {utf8 bytes of _}].
 import "writing.espuki" only [{document _ in _ around _ with _ and _}, {first version _}, {title of _ in _}].
 
 import "optionals" only [{_ has a value}, {_ or _}, {values in _}].
+
 import "pages.espuki" only [{Screen of _}].
+
 import "algorithms" only [{_ starts with _}].
+
+import "responses.espuki" only [
+  Keeping,
+  MediaType,
+  Request,
+  Response,
+  {file _ has the hash of its content},
+  {media type of file _},
+  {response from file _ as _},
+  {seconds of a year}
+].
 
 # What a program shows, and what a browser needs to see it. `published` is the address of the site on the internet. A site
 # without one is only for the person who has its key.
@@ -88,24 +102,85 @@ core {greeting of Site $site} TerminalText {
 }.
 
 # The person who uses a browser, without the secrets of the cookies that prove it: a name that the program can keep,
-# whether the browser needs a cookie, and whether the person can use the site. Nobody can get the cookie from the name.
-Struct [$name U8String, $isNew Boolean, $canEnter Boolean] → Visitor.
+# their address in the network, whether the browser needs a cookie, and whether the person can use the site. Nobody can get the
+# cookie from the name.
+Struct [$name U8String, $networkAddress U8String?, $isNew Boolean, $canEnter Boolean] → Visitor.
+
+# The address in the network of who sent a request, which only the proxy of a site on the internet knows. The last one of the
+# header is what the proxy wrote, and a visitor can invent the others. Without a proxy, anybody could write the whole header, so
+# there is no address.
+core {network address of HttpRequest $request in Site $site} U8String? {
+  (site $published) match [$none {nothing}, $some {(request $headers) at "x-forwarded-for"}] → (U8String?) forwarded.
+  forwarded match [
+    $none {nothing},
+    $some {
+      trimmed ((last of (_ split by ","))!) → address.
+      (address is a network address) match [$true {address}, $false {nothing}]
+    }
+  ]
+}.
+
+core {U8String $text is a network address} Boolean {
+  (List of Char) of text → characters.
+  (List of Char) of "0123456789abcdefABCDEF.:" → allowed.
+  length of characters → size.
+  ((size at least 2) and (size at most 45)) and (characters all {allowed contains _})
+}.
 
 # What a request asks for. The pages have a name made of the one of the page and the visitor, so a page is only
 # for its visitor.
 Sum [
   $answer HttpAnswer,
-  # The document of a page that starts at an address.
-  $document Address,
+  # Something at an address of the site, which `place of _` says when the program has no response for it.
+  $open Request,
   # The changes of a page from now on: of one that the browser had, with the version that it shows, or of a new one, which
   # starts at an address.
-  $changes (Struct [$session U8String, $version NaturalNumber, $address Address, $visitor U8String]),
+  $changes (Struct [$session U8String, $version NaturalNumber, $address Address]),
   # What the browser says about a page, in the body.
   $said (Struct [$session U8String, $visitor U8String]),
   # A file for a page, in the body.
-  $upload (Struct [$session U8String, $visitor U8String, $uploads Uploads]),
-  $file (Struct [$path FilePath, $type U8String])
+  $upload (Struct [$session U8String, $visitor U8String, $uploads Uploads])
 ] → Route.
+
+# What the site has at an address: a file of its folder, a page or nothing.
+Sum [$file Response, $document Nothing, $nothing HttpAnswer] → Place.
+
+core {no place at the address} HttpAnswer {refusal "404 Not Found" because "There is nothing at this address."}.
+
+# The browser sends the cookies of a computer to all of its ports, so their names have the port. On the internet, the
+# start of the name makes the browser refuse a cookie that another site of the same domain wrote.
+core {cookie name U8String $name of Site $site} U8String {
+  ((site $published) has a value) match [
+    $true {"__Host-espuki-" joined with name},
+    $false {["espuki", name, U8String of (Integer of (site $port))] separated by "-"}
+  ]
+}.
+
+core {
+  cookie U8String $name with U8String $value for Site $site lasting U8String $time
+} U8String {
+  ((site $published) has a value) match [$true {"; Secure"}, $false {""}] → secure.
+  [
+    "set-cookie: ",
+    cookie name name of site,
+    "=",
+    value,
+    "; HttpOnly; SameSite=Lax; Path=/",
+    secure,
+    time
+  ] separated by ""
+}.
+
+# The visitor who sends a request. The browser of a new one gets a cookie with the secret.
+core {visitor of HttpRequest $request in Site $site or U8String $secret} Visitor {
+  cookie (cookie name "visitor" of site) of request → known.
+  Visitor [
+    $name (hexadecimal text of (sha256 of (utf8 bytes of (known or secret)))),
+    $networkAddress (network address of request in site),
+    $isNew (not (known has a value)),
+    $canEnter (request can enter site)
+  ]
+}.
 
 # The cookie for the browser of a new visitor, which has the secret.
 core {cookies of Visitor $visitor with U8String $secret for Site $site} (List of U8String) {
@@ -163,40 +238,6 @@ core {
   ] followed by (cookies of visitor with secret for site))
 }.
 
-# The browser sends the cookies of a computer to all of its ports, so their names have the port. On the internet, the
-# start of the name makes the browser refuse a cookie that another site of the same domain wrote.
-core {cookie name U8String $name of Site $site} U8String {
-  ((site $published) has a value) match [
-    $true {"__Host-espuki-" joined with name},
-    $false {["espuki", name, U8String of (Integer of (site $port))] separated by "-"}
-  ]
-}.
-
-core {
-  cookie U8String $name with U8String $value for Site $site lasting U8String $time
-} U8String {
-  ((site $published) has a value) match [$true {"; Secure"}, $false {""}] → secure.
-  [
-    "set-cookie: ",
-    cookie name name of site,
-    "=",
-    value,
-    "; HttpOnly; SameSite=Lax; Path=/",
-    secure,
-    time
-  ] separated by ""
-}.
-
-# The visitor who sends a request. The browser of a new one gets a cookie with the secret.
-core {visitor of HttpRequest $request in Site $site or U8String $secret} Visitor {
-  cookie (cookie name "visitor" of site) of request → known.
-  Visitor [
-    $name (hexadecimal text of (sha256 of (utf8 bytes of (known or secret)))),
-    $isNew (not (known has a value)),
-    $canEnter (request can enter site)
-  ]
-}.
-
 # The address of a site in a text that a browser would open from one of its pages, or nothing for another site.
 core {address of Site $site in U8String $wanted} Address? {
   # A browser asks for the same address with any text after `#`.
@@ -229,31 +270,6 @@ core {
   going to (U8String of address) with headers (cookies of visitor with secret for site)
 }.
 
-# The type of a file for the end of its name.
-core {file types} (Map [$key U8String, $value U8String]) {
-  (Map [$key U8String, $value U8String]) of [
-    [$key "avif", $value "image/avif"],
-    [$key "css", $value "text/css; charset=utf-8"],
-    [$key "gif", $value "image/gif"],
-    [$key "ico", $value "image/x-icon"],
-    [$key "jpeg", $value "image/jpeg"],
-    [$key "jpg", $value "image/jpeg"],
-    [$key "js", $value "text/javascript; charset=utf-8"],
-    [$key "json", $value "application/json"],
-    [$key "mp3", $value "audio/mpeg"],
-    [$key "mp4", $value "video/mp4"],
-    [$key "pdf", $value "application/pdf"],
-    [$key "png", $value "image/png"],
-    [$key "svg", $value "image/svg+xml"],
-    [$key "ttf", $value "font/ttf"],
-    [$key "txt", $value "text/plain; charset=utf-8"],
-    [$key "webm", $value "video/webm"],
-    [$key "webp", $value "image/webp"],
-    [$key "woff", $value "font/woff"],
-    [$key "woff2", $value "font/woff2"]
-  ]
-}.
-
 # Whether a part of a path is the name of a file or a folder that the server shows. It never starts with a point, so no
 # path leaves the folder and nobody sees hidden files.
 core {U8String $part is a file name} Boolean {
@@ -263,53 +279,58 @@ core {U8String $part is a file name} Boolean {
   starts and (characters all {allowed contains _})
 }.
 
-core {nothing here} Route {
-  Route [$answer (refusal "404 Not Found" because "There is nothing at this address.")]
+core {nothing here} Route {Route [$answer (no place at the address)]}.
+
+# A file of the folder of the site. Browsers can keep one whose name changes with its content.
+core {file at U8String $path in FilePath $folder as MediaType $type} Response {
+  (file path has the hash of its content) match [
+    $true {Keeping [$everybody (seconds of a year)]},
+    $false {Keeping [$nobody nothing]}
+  ] → keeping.
+  (response from file (FilePath of ((U8String of folder) joined with path)) as type) with [$keeping keeping]
 }.
 
-# The type of the file that a path names, such as `/images/logo.png`, or none when it does not name one.
-core {file type of U8String $path} U8String? {
-  (file types) at ((path split by ".") at ((length of (path split by ".")) minus 1)!)
-}.
-
-# What there is at a path that is not one of the server: a file of the folder, or the page when it has something there. A site
-# always has a page at `/`.
+# What there is at an address for which the program has no response: a file of the folder, or the page when it has something there.
+# A site always has a page at `/`.
 core {
-  place of HttpRequest $request in Site $site visiting (Block [$input Address, $result (Type $event)?]) $visit
-} Route {
+  place of HttpRequest $request at Address $address in Site $site visiting (Block [$input Address, $result (Type $event)?]) $visit
+} Place {
   request $path → path.
-  (file type of path) match [
+  Place [$nothing (no place at the address)] → nowhere.
+  (media type of file path) match [
     $none {
-      (address in ([path, request $query] separated by "?")) match [
-        $none {nothing here},
-        $some {
-          _ → address.
-          ((path equals "/") or ((visit of address) has a value)) match [$true {Route [$document address]}, $false {nothing here}]
-        }
-      ]
+      ((path equals "/") or ((visit of address) has a value)) match [$true {Place [$document nothing]}, $false {nowhere}]
     },
     $some {
       _ → type.
       (site $files) match [
-        $none {nothing here},
+        $none {nowhere},
         $some {
           _ → folder.
-          (((path split by "/") without first 1) all {_ is a file name}) match [
-            $true {
-              Route [
-                $file [$path (FilePath of ((U8String of folder) joined with path)), $type type]
-              ]
-            },
-            $false {nothing here}
-          ]
+          (((path split by "/") without first 1) all {_ is a file name}) match [$true {Place [$file (file at path in folder as type)]}, $false {nowhere}]
         }
       ]
     }
   ]
 }.
 
+core {request for the program in HttpRequest $request of Visitor $visitor} Route {
+  (address in ([request $path, request $query] separated by "?")) match [
+    $none {nothing here},
+    $some {
+      Route [
+        $open (Request [
+          $address _,
+          $visitor (visitor $name),
+          $networkAddress (visitor $networkAddress)
+        ])
+      ]
+    }
+  ]
+}.
+
 # The changes for a page, as `/changes?at=%2Fdone&session=5f&version=3`. A new page has no session.
-core {changes for HttpRequest $request of Visitor $visitor} Route {
+core {changes for HttpRequest $request} Route {
   (values in (request $query)) match [$none {(Map [$key U8String, $value U8String]) of []}, $some {_}] → values.
   (values at "at") match [$none {nothing}, $some {address in _}] → (Address?) address.
   (values at "version") match [$none {nothing}, $some {NaturalNumber from _}] → (NaturalNumber?) version.
@@ -321,12 +342,52 @@ core {changes for HttpRequest $request of Visitor $visitor} Route {
     },
     $some {
       Route [
-        $changes [
-          $session ((values at "session") or ""),
-          $version (version or 0),
-          $address _,
-          $visitor (visitor $name)
-        ]
+        $changes [$session ((values at "session") or ""), $version (version or 0), $address _]
+      ]
+    }
+  ]
+}.
+
+# What a request asks for. In a site for one person, a browser gets the key as a cookie from the address with the key, and
+# then the address without it, so the key does not stay in the history.
+core {route of HttpRequest $request in Site $site for Visitor $visitor} Route {
+  ((site $published) has a value) or (not (((request $path) equals "/") and ((request $query) equals ("key=" joined with (site $key))))) → inside.
+  inside match [
+    $false {
+      Route [
+        $answer (going to "/" with headers [cookie "key" with (site $key) for site lasting ""])
+      ]
+    },
+    $true {
+      (visitor $canEnter) match [
+        $false {refused "Open the address that the program printed, which has its key."},
+        $true {
+          (request is sent by site) match [
+            $false {refused "Only the page of this site can send this."},
+            $true {
+              (((request $method) equals "GET") and (not ((request $path) equals "/changes"))) match [
+                $true {
+                  ((request $path) equals "/client.js") match [
+                    $true {
+                      Route [
+                        $answer (answer "200 OK" with (client script) as "text/javascript" and headers [])
+                      ]
+                    },
+                    $false {request for the program in request of visitor}
+                  ]
+                },
+                $false {
+                  (visitor $isNew) match [
+                    $true {refused "This site needs its cookie."},
+                    $false {
+                      ((request $method) equals "GET") match [$true {changes for request}, $false {message in request in site for visitor}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
       ]
     }
   ]
@@ -374,56 +435,3 @@ core {HttpRequest $request can enter Site $site} Boolean {
 }.
 
 core {refused U8String $reason} Route {Route [$answer (refusal "403 Forbidden" because reason)]}.
-
-# What a request asks for. In a site for one person, a browser gets the key as a cookie from the address with the key, and
-# then the address without it, so the key does not stay in the history. `visit` is code of the program that uses the
-# library, and the report of a failure there shows what this function received, so the request has no cookies here.
-core {
-  route of HttpRequest $request in Site $site for Visitor $visitor visiting (Block [$input Address, $result (Type $event)?]) $visit
-} Route {
-  ((site $published) has a value) or (not (((request $path) equals "/") and ((request $query) equals ("key=" joined with (site $key))))) → inside.
-  inside match [
-    $false {
-      Route [
-        $answer (going to "/" with headers [cookie "key" with (site $key) for site lasting ""])
-      ]
-    },
-    $true {
-      (visitor $canEnter) match [
-        $false {refused "Open the address that the program printed, which has its key."},
-        $true {
-          (request is sent by site) match [
-            $false {refused "Only the page of this site can send this."},
-            $true {
-              (((request $method) equals "GET") and (not ((request $path) equals "/changes"))) match [
-                $true {
-                  ((request $path) equals "/client.js") match [
-                    $true {
-                      Route [
-                        $answer (answer "200 OK" with (client script) as "text/javascript" and headers [])
-                      ]
-                    },
-                    $false {
-                      place of request in site visiting visit
-                    }
-                  ]
-                },
-                $false {
-                  (visitor $isNew) match [
-                    $true {refused "This site needs its cookie."},
-                    $false {
-                      ((request $method) equals "GET") match [
-                        $true {changes for request of visitor},
-                        $false {message in request in site for visitor}
-                      ]
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}.

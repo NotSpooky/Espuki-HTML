@@ -1,22 +1,30 @@
 # A site for the internet with files, which `tests/internet.mjs` uses. Its arguments are the address where it is published,
 # the folder for the files that arrive and the folder for the ones that it keeps. It forgets a page after some seconds
-# without a browser.
+# without a browser. It also has answers that are not pages: `/health`, `/drawing`, `/broken`, and the kept file at `/kept/` with
+# the name of the visitor who may see it.
 import "../../files.espuki".
 
 import "../../html.espuki".
 
 import "../../pages.espuki" only [{Turn of _ and _}].
 
+import "../../responses.espuki".
+
 import "../../server.espuki" only [
   {
-    serve _ in _ with _ and _ and _ at _ published at _ keeping pages _ milliseconds from _ showing _ answering _ visiting _
+    serve _ in _ with _ and _ and _ at _ published at _ keeping pages _ milliseconds from _ showing _ answering _ visiting _ responding _
   }
 ].
+
+import "optionals" only [{_ or _}].
+
+import "streams" only [{utf8 bytes of _}].
 
 Struct [
   $presses NaturalNumber,
   $files (List of ChosenFile),
   $visitor U8String,
+  $network U8String,
   $note U8String
 ] → Album.
 
@@ -59,14 +67,20 @@ core {album page Album $state} (Html of AlbumEvent) {
     ] [],
     $ul [] ((state $files) map {$li [] (described _)}),
     $button [$onclick (AlbumEvent [$kept nothing])] "Keep",
-    $p [] (state $visitor)
+    $p [] (state $visitor),
+    $p [] (state $network)
   ]
 }.
 
 core {(Turn of Album and AlbumEvent) $turn done} Album {
   turn $state → state.
   (turn $event) match [
-    $opened {state with [$visitor ((turn $page) $visitor)]},
+    $opened {
+      state with [
+        $visitor ((turn $page) $visitor),
+        $network (((turn $page) $networkAddress) or "unknown")
+      ]
+    },
     $pressed {state with [$presses ((state $presses) plus 1)!]},
     $chose {state with [$files _]},
     $kept {state},
@@ -74,7 +88,7 @@ core {(Turn of Album and AlbumEvent) $turn done} Album {
   ]
 }.
 
-core {first album} Album {Album [$presses 0, $files [], $visitor "", $note ""]}.
+core {first album} Album {Album [$presses 0, $files [], [$visitor, $network, $note] ""]}.
 
 core {asks to keep AlbumEvent $event} Boolean {event equals (AlbumEvent [$kept nothing])}.
 
@@ -100,6 +114,30 @@ shell {
   ]
 }.
 
+# --- The answers that are not pages ---
+
+core {response to Request $asked with files in FilePath $folder} Response? {
+  (asked $address) $parts → parts.
+  (Map [$key U8String, $value Response]) of [
+    [$key "health", $value (response "ok")],
+    [
+      $key "drawing",
+      $value ((response (utf8 bytes of "<svg xmlns=\"http://www.w3.org/2000/svg\"/>") as (media type "image/svg+xml")) with [$keeping (Keeping [$everybody 60])])
+    ],
+    [
+      $key "kept",
+      $value ((parts equals ["kept", asked $visitor]) match [
+        $true {
+          (response from file (place in folder) as (media type "text/plain")) with [$keeping (Keeping [$visitor 86400])]
+        },
+        $false {(response "There is no such file.") with [$status 404]}
+      ])
+    ]
+  ]; _ at ((first of parts) or "")
+}.
+
+core {Request $asked breaks} Boolean {((asked $address) $parts) equals ["broken"]}.
+
 Struct [$published Url?, $uploads Uploads, $kept FilePath] → Settings.
 
 core {settings in (List of U8String) $arguments} (Result of Settings) {
@@ -123,7 +161,11 @@ shell {main} Nothing {
         _ → turn.
         keep the first file of turn in (settings $kept).
         turn done
-      } visiting {AlbumEvent [$opened nothing]}
+      } visiting {AlbumEvent [$opened nothing]} responding {
+        _ → asked.
+        (asked breaks) match [$true {throw "The storage does not answer."}, $false {nothing}].
+        response to asked with files in (settings $kept)
+      }
     }
   ]
 }.

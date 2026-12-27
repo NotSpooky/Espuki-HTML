@@ -286,6 +286,9 @@ core {event at Address $address} CounterEvent? {
 `serve` also takes `with styles [url "/app.css"]`, `with files in (FilePath of "files")` for the files that the page can
 use, and `in "es"` for the language of the page. A file `favicon.ico` in that folder is the icon of the tab.
 
+With `responding {response to _}`, the program answers itself to some requests, such as a health check or a picture that only its
+owner may see. [Answers that are not pages](docs/responses.md) has examples, and says which files browsers keep.
+
 ## Who can open the pages
 
 The pages are for the person of the computer: the program only listens at 127.0.0.1, and the address that it prints has a
@@ -331,6 +334,7 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 | `addresses.espuki` | how to read and write the addresses of a site |
 | `files.espuki` | the files that a person sends, and `keep` |
 | `widgets.espuki` | `widget`, for the parts that a JavaScript module draws |
+| `responses.espuki` | the answers that are not pages, and the types of files |
 | `requests.espuki` | the part of HTTP that the server needs |
 | `routes.espuki` | what each request asks for, and who can ask for it |
 | `sessions.espuki` | the pages that are open, with their connections and their files |

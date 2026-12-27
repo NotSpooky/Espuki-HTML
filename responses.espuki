@@ -1,0 +1,141 @@
+# What a program answers to a request that is not for a page, such as a health check or a picture that only its owner may see:
+#
+#   core {response to Request $asked} Response? {
+#     (((asked $address) $parts) equals ["health"]) match [$true {response "ok"}, $false {nothing}]
+#   }.
+#
+#   serve ... visiting {event at _} responding {response to _}
+#
+# `docs/responses.md` has more examples. The files of the site are responses too (`routes.espuki`).
+import "addresses.espuki" only [Address].
+
+import "requests.espuki" only [{start of answer _ with _ and caching _}].
+
+import "streams" only [{byte}, {byte list}, {utf8 bytes of _}].
+
+# A request for an address of the site: who sends it, as `turn $page` says it.
+Struct [$address Address, $visitor U8String, $networkAddress U8String?] → Request.
+
+# The type of a response, such as `image/png`. It cannot add anything else to the headers of an answer.
+U8String made by [
+  # A type that the program writes.
+  core {media type U8String $written} MediaType {
+    assert (written is a media type) because "A media type has a kind and a name, such as `image/png` or `text/html; charset=utf-8`, without quotation marks.".
+    MediaType of written
+  },
+  # The type in a text from outside, such as the one that a browser gives to a file, if it is one.
+  core {media type from U8String $text} MediaType? {(text is a media type) match [$true {MediaType of text}, $false {nothing}]}
+] → MediaType.
+
+core {U8String $text is a media type} Boolean {
+  (List of Char) of text → characters.
+  (characters any {_ less than " "}) match [
+    $true {false},
+    $false {
+      (List of Char) of " !#$&'*+-./0123456789;=ABCDEFGHIJKLMNOPQRSTUVWXYZ^_abcdefghijklmnopqrstuvwxyz" → allowed.
+      text split by "/" → parts.
+      (((length of parts) equals 2) and (parts all {not (_ equals "")})) and (characters all {allowed contains _})
+    }
+  ]
+}.
+
+# Who can keep a response, and for how many seconds. With `$visitor`, only the browser of the person who asked. With `$everybody`,
+# also the caches on the way, for what is the same for all the visitors.
+Sum [$nobody Nothing, [$visitor, $everybody] NaturalNumber] → Keeping.
+
+Sum [$bytes (byte list), $file FilePath] → ResponseContent.
+
+# What a program answers to a request. `response _` and the others make one that nobody keeps, with the status 200, and `with`
+# changes it: `(response "There is no such picture.") with [$status 404]`.
+Struct [
+  $status (Bounded [$minimum 200, $maximum 599]),
+  $type MediaType,
+  $keeping Keeping,
+  $content ResponseContent
+] → Response.
+
+core {response with ResponseContent $content as MediaType $type} Response {
+  Response [
+    $status 200,
+    $type type,
+    $keeping (Keeping [$nobody nothing]),
+    $content content
+  ]
+}.
+
+# A response with a text.
+core {response U8String $text} Response {
+  response with (ResponseContent [$bytes (utf8 bytes of text)]) as (media type "text/plain; charset=utf-8")
+}.
+
+# A response with some bytes, such as the ones that a storage service gave.
+core {response (byte list) $content as MediaType $type} Response {response with (ResponseContent [$bytes content]) as type}.
+
+# A response with a file of this computer. When the file is not there, the answer is "404 Not Found".
+core {response from file FilePath $path as MediaType $type} Response {response with (ResponseContent [$file path]) as type}.
+
+core {caching for Keeping $keeping} U8String {
+  keeping match [
+    $nobody {"no-store"},
+    $visitor {"private, max-age=" joined with (U8String of _)},
+    $everybody {
+      _ → seconds.
+      # What stays for a year never changes, so a reload does not ask for it either.
+      (seconds at least (seconds of a year)) match [$true {", immutable"}, $false {""}] → change.
+      ["public, max-age=", U8String of seconds, change] separated by ""
+    }
+  ]
+}.
+
+core {seconds of a year} NaturalNumber {31536000}.
+
+# The answer of HTTP for a response whose content is some bytes.
+core {bytes of Response $response with (byte list) $content} (byte list) {
+  (start of answer (U8String of (Integer of (response $status))) with [
+    "content-type: " joined with (U8String of (response $type)),
+    "content-length: " joined with (U8String of (length of content)),
+    # A drawing or a document that somebody opens by itself cannot run code as the site.
+    "content-security-policy: default-src 'none'; style-src 'unsafe-inline'; sandbox"
+  ] and caching (caching for (response $keeping))) followed by content
+}.
+
+# The types of files for the end of their names.
+core {file types} (Map [$key U8String, $value MediaType]) {
+  (Map [$key U8String, $value MediaType]) of [
+    [$key "avif", $value (media type "image/avif")],
+    [$key "css", $value (media type "text/css; charset=utf-8")],
+    [$key "gif", $value (media type "image/gif")],
+    [$key "ico", $value (media type "image/x-icon")],
+    [$key "jpeg", $value (media type "image/jpeg")],
+    [$key "jpg", $value (media type "image/jpeg")],
+    [$key "js", $value (media type "text/javascript; charset=utf-8")],
+    [$key "json", $value (media type "application/json")],
+    [$key "mp3", $value (media type "audio/mpeg")],
+    [$key "mp4", $value (media type "video/mp4")],
+    [$key "pdf", $value (media type "application/pdf")],
+    [$key "png", $value (media type "image/png")],
+    [$key "svg", $value (media type "image/svg+xml")],
+    [$key "ttf", $value (media type "font/ttf")],
+    [$key "txt", $value (media type "text/plain; charset=utf-8")],
+    [$key "webm", $value (media type "video/webm")],
+    [$key "webp", $value (media type "image/webp")],
+    [$key "woff", $value (media type "font/woff")],
+    [$key "woff2", $value (media type "font/woff2")]
+  ]
+}.
+
+# The type of a file for its name or its path, such as `images/logo.png`, or nothing when the end of the name says none.
+core {media type of file U8String $name} MediaType? {(file types) at ((last of (name split by "."))!)}.
+
+# Whether the name of a file has a hash of its content, such as `app-3f2a9c1b7d4e6f80.css`: 16 digits of base 16 or more, alone or
+# after a `-` or a point. Fewer could be a date or a word. The proxy of `docs/internet.md` has the same rule.
+core {file U8String $path has the hash of its content} Boolean {
+  ((last of (path split by "/"))!) split by "." → parts.
+  ((length of parts) at least 2) and (((last of ((parts at ((length of parts) minus 2)!) split by "-"))!) is a hash)
+}.
+
+core {U8String $text is a hash} Boolean {
+  (List of Char) of text → characters.
+  (List of Char) of "0123456789abcdef" → digits.
+  ((length of characters) at least 16) and (characters all {digits contains _})
+}.

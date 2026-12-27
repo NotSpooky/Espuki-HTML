@@ -44,20 +44,8 @@ core {refusal U8String $status because U8String $reason} HttpAnswer {answer stat
 
 core {refused U8String $status because U8String $reason} HttpReading {HttpReading [$refused (refusal status because reason)]}.
 
-# The lines before the body of an answer, with the last empty one.
-core {start of answer U8String $status with (List of U8String) $headers} (byte list) {
-  utf8 bytes of ((flattened [
-    ["HTTP/1.1 " joined with status],
-    headers,
-    [
-      "cache-control: no-store",
-      "connection: close",
-      "x-content-type-options: nosniff",
-      "",
-      ""
-    ]
-  ]) separated by "\r\n")
-}.
+# The same for an answer that nobody keeps.
+core {start of answer U8String $status with (List of U8String) $headers} (byte list) {start of answer status with headers and caching "no-store"}.
 
 core {bytes of HttpAnswer $answer} (byte list) {
   ["content-length: " joined with (U8String of (length of (answer $body)))] → size.
@@ -168,4 +156,21 @@ core {cookie U8String $name of HttpRequest $request} U8String? {
 # What sends the browser to another address, which it asks for with GET.
 core {going to U8String $address with headers (List of U8String) $headers} HttpAnswer {
   answer "303 See Other" with "" as "text/plain" and headers (["location: " joined with address] followed by headers)
+}.
+
+# The lines before the body of an answer, with the last empty one.
+core {
+  start of answer U8String $status with (List of U8String) $headers and caching U8String $caching
+} (byte list) {
+  utf8 bytes of ((flattened [
+    ["HTTP/1.1 " joined with status],
+    headers,
+    [
+      "cache-control: " joined with caching,
+      "connection: close",
+      "x-content-type-options: nosniff",
+      "",
+      ""
+    ]
+  ]) separated by "\r\n")
 }.

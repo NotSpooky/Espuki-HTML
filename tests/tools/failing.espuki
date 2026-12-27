@@ -1,7 +1,10 @@
-# A site whose code fails for an address with more than two parts, which `tests/failures.mjs` uses.
+# A site whose code fails for an address with three parts, when it chooses the page, and for one with more, when it answers itself.
+# `tests/failures.mjs` uses it.
 import "../../addresses.espuki" only [Address].
 
 import "../../html.espuki".
+
+import "../../responses.espuki" only [Request, Response].
 
 import "../../server.espuki".
 
@@ -10,8 +13,13 @@ core {visit of Address $address} (Address?) {
   address
 }.
 
+core {response to Request $asked} Response? {
+  assert ((length of ((asked $address) $parts)) at most 3) because "The address has more than three parts.".
+  nothing
+}.
+
 core {page of Address $address} (Html of Address) {$main [] [$p [] ((address $parts) separated by "/")]}.
 
 shell {main} Nothing {
-  serve "Failing" at 0 from (Address [$parts [], $query []]) showing {page of _} answering {_ $event} visiting {visit of _}
+  serve "Failing" at 0 from (Address [$parts [], $query []]) showing {page of _} answering {_ $event} visiting {visit of _} responding {response to _}
 }.

@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import { tmpdir } from 'node:os';
@@ -199,6 +199,53 @@ const tests = {
     browser.close();
   },
 
+  async 'should tell the program the address of the visitor in the network, which nobody can invent'() {
+    const browser = openBrowser(origin, secure);
+    const network = (tab) => tab.all('p')[1].textContent;
+    assert.match(network(await openTab(browser)), /^(::ffff:)?127\.0\.0\.1$|^::1$/);
+    const invented = await browser.ask('/', { headers: { 'x-forwarded-for': '203.0.113.7' } });
+    assert(!invented.text.includes('203.0.113.7'));
+    // What the program gets from a proxy that adds the address to the ones that the visitor wrote, and other texts.
+    const direct = openBrowser(`http://127.0.0.1:${target}`);
+    const said = async (forwarded) => /<p>([^<]*)<\/p><\/main>/.exec((await direct.ask('/', { headers: { 'x-forwarded-for': forwarded } })).text)[1];
+    assert.equal(await said('203.0.113.7, 198.51.100.4'), '198.51.100.4');
+    assert.equal(await said('2001:db8::1'), '2001:db8::1');
+    for (const wrong of ['<b>', '', '1.2.3.4,', 'unknown', '1'.repeat(46)]) assert.equal(await said(wrong), 'unknown', wrong);
+    browser.close();
+  },
+
+  async 'should give the answers of the program that are not pages'() {
+    const browser = openBrowser(origin, secure);
+    const health = await browser.ask('/health');
+    assert.deepEqual([health.status, health.text, health.headers['content-type'], health.headers['cache-control']], [200, 'ok', 'text/plain; charset=utf-8', 'no-store']);
+    // A computer that only asks whether the program lives is no visitor.
+    assert.equal(health.headers['set-cookie'], undefined);
+    const drawing = await browser.ask('/drawing');
+    assert.deepEqual([drawing.headers['content-type'], drawing.headers['cache-control']], ['image/svg+xml', 'public, max-age=60']);
+    assert.match(drawing.headers['content-security-policy'], /sandbox/);
+    assert.equal((await browser.ask('/broken')).status, 500);
+    assert.equal((await browser.ask('/health')).status, 200);
+    browser.close();
+  },
+
+  async 'should give a file only to the visitor who may see it'() {
+    const browser = openBrowser(origin, secure);
+    const tab = await openTab(browser);
+    const address = `/kept/${tab.all('p')[0].textContent}`;
+    // The program has no file yet.
+    assert.equal((await browser.ask(address)).status, 404);
+    writeFileSync(join(kept, 'first'), 'only for me');
+    const mine = await browser.ask(address);
+    assert.deepEqual([mine.status, mine.text, mine.headers['cache-control']], [200, 'only for me', 'private, max-age=86400']);
+    const other = openBrowser(origin, secure);
+    await other.ask('/');
+    for (const stranger of [other, openBrowser(origin, secure)]) {
+      const theirs = await stranger.ask(address);
+      assert.deepEqual([theirs.status, theirs.text, theirs.headers['cache-control']], [404, 'There is no such file.', 'no-store']);
+    }
+    browser.close();
+  },
+
   async 'should take the files that the person chooses or leaves on an element'() {
     const browser = openBrowser(origin, secure);
     const tab = await openTab(browser);
@@ -286,7 +333,7 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'ML-DSA-87', '-nodes', '-key
 const rules = { minVersion: 'TLSv1.3', ecdhCurve: 'MLKEM1024 / X25519MLKEM768', ciphers: 'TLS_AES_256_GCM_SHA384' };
 let target = 0;
 const proxy = https.createServer({ key: readFileSync(key), cert: readFileSync(cert), ...rules }, (request, answer) => {
-  const asked = http.request({ host: '127.0.0.1', port: target, path: request.url, method: request.method, headers: request.headers, agent: false }, (given) => {
+  const asked = http.request({ host: '127.0.0.1', port: target, path: request.url, method: request.method, headers: { ...request.headers, 'x-forwarded-for': request.socket.remoteAddress }, agent: false }, (given) => {
     answer.writeHead(given.statusCode, given.headers);
     given.pipe(answer);
     given.on('error', () => answer.destroy());
