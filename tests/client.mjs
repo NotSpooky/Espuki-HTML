@@ -256,6 +256,27 @@ const tests = {
     await page.end();
   },
 
+  async 'should go on giving a widget its values while the person writes in a field that its module made'() {
+    const { calls } = await import('./files/list.js');
+    calls.length = 0;
+    const page = open();
+    await page.settled();
+    page.escape();
+    await page.until(() => calls.length === 1, 'the module draws');
+    const widget = page.named('espuki-widget');
+    const field = document.createElement('input');
+    widget.insertBefore(field, null);
+    field.focus();
+    for (const id of [0, 1]) {
+      field.value += 'a';
+      field.dispatch('input');
+      widget.send({ id });
+      await page.until(() => calls.length === 2 + id, 'the module gets the next value');
+    }
+    assert.equal(field.value, 'aa');
+    await page.end();
+  },
+
   async 'should let a widget place parts of the page, which the program goes on changing'() {
     const { calls } = await import('./files/list.js');
     calls.length = 0;
