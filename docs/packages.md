@@ -57,8 +57,11 @@ npm install leaflet
 npx esbuild map.js --bundle --format=esm --minify --outfile=files/map.js
 ```
 
-The page only runs scripts of the site. If a package wants to load one from another site, copy it to the folder too. It
-can still use images, styles and data of other sites with `https:`.
+The page only runs scripts of the site. If a package wants to load one from another site, copy it to the folder too.
+
+**Pictures, styles, fonts and data of other sites need a permission too**, in
+[the settings of the site](../README.md#what-the-pages-can-load). A map with tiles of `https://tiles.example.com` needs that site in
+`$pictures`, and a package that asks another site for data needs it in `$connections`.
 
 ## Parts of the page inside a widget
 
@@ -259,6 +262,75 @@ context does (picture of places).
   `import "javascript" only [{js _} as {value _}].`
 - `picture with [$steps ((picture $steps) running ...)]` in one expression changes the list in its place. When the new steps are ready before,
   each step copies the whole list, which `espuki copies` shows.
+
+## A picture of another site
+
+A mail or a document of somebody else can have pictures of any site. When the page loads one, its site learns the network address of
+the reader and when they read the text. So show a button first, and load the picture only after the person presses it.
+
+The page cannot get the permission for one more site then, because a browser never changes what an open page can load. The library
+has a function that shows the picture in a small frame, whose document can load pictures of that one site and nothing else:
+
+```js
+import { framedPicture } from '/outside-picture.js';
+
+export default function (element, { address, description, button, failure }) {
+  const press = document.createElement('button');
+  const message = document.createElement('p');
+  press.textContent = `${button} ${new URL(address).host}`;
+  message.setAttribute('role', 'status');
+  press.onclick = async () => {
+    press.disabled = true;
+    message.textContent = '';
+    try {
+      await framedPicture(element, address, { description });
+      press.remove();
+      message.remove();
+    } catch {
+      message.textContent = failure;
+      press.disabled = false;
+    }
+  };
+  element.append(press, message);
+}
+```
+
+The program gives the address and the words:
+
+```espuki
+Struct [$address U8String, $description U8String, $button U8String, $failure U8String] → OutsidePicture.
+
+core {picture at U8String $address described as U8String $description} (Html of Never) {
+  widget (url "/outside.js") showing (OutsidePicture [
+    $address address,
+    $description description,
+    $button "Fetch from",
+    $failure "The picture did not come. It may be gone, or its site may have moved it."
+  ])
+}.
+```
+
+Show this widget only for whole addresses with `https://`, because `new URL(address)` fails for others. `other site of _` in
+`site_settings.espuki` says which ones have a site.
+
+`framedPicture` puts the frame at the end of the element, and gives it once the picture is there. These are its options:
+
+| Option | What it is |
+| --- | --- |
+| `description` | the text for people who do not see the picture |
+| `title` | the text under the pointer |
+| `width`, `height` | the size in pixels. With one of them, the other one follows the proportions of the picture. Without them, it has its own size |
+| `patience` | how many milliseconds the picture can take, 30,000 without it |
+
+- The frame is never wider than its element, and it is transparent where the picture is.
+- The promise fails when no picture comes, and the frame is gone then. That also happens when the site sends the browser to another
+  site, because the person only chose the first one, and with an address that does not start with `https://`.
+- Nothing in the frame can run, and it has no forms. The other site never gets the address of the page. In Chromium it gets no
+  cookies either, and in other browsers their own rules for cookies decide.
+- The server of the program does not load the picture. It only gives the document of the frame, and only to a frame of its own pages.
+- A frame that moves to another place of the page loads its picture again.
+- When a tool puts the module and its packages in one file, leave this script out of it, as with
+  `npx esbuild outside.js --bundle --format=esm --external:/outside-picture.js --outfile=files/outside.js`.
 
 ## The values
 

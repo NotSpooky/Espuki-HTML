@@ -42,10 +42,14 @@ espuki library add . html <address or path of this repository> <commit>
 The command writes the version in `libraries.espuki`, and copies the library to `.espuki/libraries`, which Git does not
 need. After cloning the project, `espuki library fetch .` makes the copies again.
 
+> **Warning: before you bring an app up to date, look for what its pages load from other sites.** Pictures, sounds, videos, fonts,
+> frames and requests of other sites stop until the app [allows them](#what-the-pages-can-load). Earlier versions allowed every
+> address with `https://`.
+
 A file that only uses some names can say so: `import "html.espuki" only [{_ _ _}, {Html of _}].` has the elements, whose
 function is `{_ _ _}`, and the type of the parts.
 
-The library needs the `espuki` compiler of the commit f343a45 or a newer one, and 46e8b1d for widgets that are programs in Espuki.
+The library needs the `espuki` compiler of the commit b9f8590 or a newer one.
 
 If you know Svelte, read [the guide for Svelte](docs/from-svelte.md).
 
@@ -425,6 +429,52 @@ With `published at (url "https://tasks.example.com")`, they are for everybody, t
 [A site on the internet](docs/internet.md) has the configuration of the proxy, how to know who the visitor is, how a person
 enters and leaves, and what happens when a connection fails.
 
+## What the pages can load
+
+**A page loads nothing from other sites until its program allows it.** So a mistake in the HTML of the program, or a text that a
+stranger wrote, cannot tell another site who reads the page. The browser refuses the rest, and its console names each address.
+
+`serve` takes everything about a site in one value too, its settings. There, `$loads` has the other sites:
+
+```espuki
+import "site_settings.espuki".
+
+core {settings of the atlas} SiteSettings {
+  (settings of the site "Atlas") with [
+    $files (FilePath of "files"),
+    $loads ((only own addresses) with [
+      $pictures (the sites [other site "https://tiles.example.com"]),
+      $media (every https site)
+    ])
+  ]
+}.
+
+shell {show atlas} Nothing {
+  serve (settings of the atlas) at 4300 from (Integer of 0) showing {counter _} answering {(_ $state) after (_ $event)}
+}.
+```
+
+| In `$loads` | What it allows |
+| --- | --- |
+| `$pictures` | pictures, also the ones of CSS |
+| `$media` | sounds and videos |
+| `$styles` | style sheets that another sheet or a script loads. A sheet in the `$styles` of the settings needs nothing here |
+| `$fonts` | the fonts of style sheets |
+| `$frames` | pages of other sites in an `$iframe` |
+| `$connections` | what scripts ask for, as the module of a widget with `fetch` or a `WebSocket` |
+
+- `the sites [...]` allows only the ones of the list. A site is `https://` and the name of a host, perhaps with a port, and the program
+  stops at any other text. For an address that comes from outside, `other site of _` gives its site, or nothing when it has none.
+- `every https site` allows all of them. Use it only when people choose the addresses, as in a program for notes with pictures.
+- The addresses of the site itself always work. So do pictures from `data:` and `blob:`, fonts from `data:`, and sounds, videos and
+  workers from `blob:`.
+- Scripts only come from the site itself, and no setting changes that.
+- The settings are for all the pages of the program, because a browser keeps the ones of the first page while the person goes to others.
+- For a picture in a text of somebody else, such as a mail, [ask the person first](docs/packages.md#a-picture-of-another-site) and leave
+  the page closed.
+- The settings also have the `$title`, the `$language`, the `$styles`, the `$files`, the `$uploads`, the `$published` address, and the
+  `$patience`: how long a page waits for its browser. After them, `serve` takes `visiting`, `responding` and `with moments`.
+
 ## Packages of JavaScript
 
 `widget (url "/map.js") showing places` is a part that a JavaScript module draws, such as a map or a chart of a package of
@@ -469,14 +519,17 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 | `requests.espuki` | the part of HTTP that the server needs |
 | `routes.espuki` | what each request asks for, and who can ask for it |
 | `sessions.espuki` | the pages that are open, with their connections and their files |
+| `site_settings.espuki` | what a site says about itself, and what its pages can load |
+| `outside_pictures.espuki` | the document that shows one picture of another site in a frame |
 | `server.espuki` | `serve`, which shows pages in browsers |
 | `client.js` | the side of the browser, and `client.espuki` has it as a text |
 | `page_steps.js` | the side of the browser of the steps, and `page_steps_script.espuki` has it as a text |
+| `outside_picture.js` | `framedPicture` for the modules of widgets, and `outside_picture_script.espuki` has it as a text |
 
-To add an element or an attribute, change its rule in `elements.espuki`. After a change in `client.js` or
-`page_steps.js`, run `node tests/tools/embed.mjs`. Whoever changes a message or a step changes both sides, which have the tags
+To add an element or an attribute, change its rule in `elements.espuki`. After a change in `client.js`,
+`page_steps.js` or `outside_picture.js`, run `node tests/tools/embed.mjs`. Whoever changes a message or a step changes both sides, which have the tags
 `@contract page-messages` and `@contract page-steps`.
 
 `tests/run.sh path/to/espuki` runs every check in a few seconds. It needs Node.js 24 or newer and OpenSSL 3.5 or newer. The tests use a small copy
-of the DOM in `tests/tools/dom.mjs`. With the path of Chromium in the variable `CHROMIUM` of the environment, the menus are
-also tested in that browser, without a window.
+of the DOM in `tests/tools/dom.mjs`. With the path of Chromium in the variable `CHROMIUM` of the environment, the menus and
+the pictures of other sites are also tested in that browser, without a window.

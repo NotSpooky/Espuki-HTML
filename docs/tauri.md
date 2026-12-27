@@ -93,5 +93,8 @@ shell {main} Nothing {
 }.
 ```
 
+What the window can load from other sites is in the `csp` of its own `tauri.conf.json`, because no server sends rules for it.
+For the same reason, `/outside-picture.js` is not there.
+
 The widgets of [Packages of JavaScript](packages.md) work in the window too. A field for files does not, because
 there is no server to take them: use the dialog of the app, which gives the path of a file.

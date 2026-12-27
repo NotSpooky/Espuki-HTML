@@ -295,6 +295,8 @@ starts again, a new page opens at the same address. Keep in a database what has 
 
 - Only the page of the site can send events and files: the program checks the header `origin`, and each page belongs to its
   visitor.
+- The pages load nothing from other sites, except what [the settings of the site](../README.md#what-the-pages-can-load) allow. The
+  program sends these rules to the browser in the header `content-security-policy`, so do not let the proxy change it.
 - The program keeps 10,000 pages open at most, and each one uses a connection. Let the program have that many files:
   `LimitNOFILE=20000` in a service of systemd.
 - An assertion that fails stops the program, with all its pages, and its report has the values of the page. Let the system

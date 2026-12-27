@@ -45,6 +45,7 @@ too, so its parent gives it everything that it shows.
 | `cookies` and `locals.user` | the `$visitor` of the page, with the account in the database |
 | `cookies.set` for a session, with its `maxAge` | `renew the visitor of page lasting 604_800 with {...}` ([entering and leaving](internet.md#entering-and-leaving)) |
 | `cookies.delete` for a session | `renew the visitor of page with {...}` |
+| `kit.csp` in `svelte.config.js` | `$loads` in the settings of the site ([what the pages can load](../README.md#what-the-pages-can-load)) |
 | an adapter of SvelteKit | `published at _`, with a proxy in front of the program |
 
 ## A component with state
