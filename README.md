@@ -464,16 +464,18 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 | `files.espuki` | the files that a person sends, and `keep` |
 | `widgets.espuki` | `widget`, for the parts that a JavaScript module draws |
 | `widget_programs.espuki` | what a program in Espuki needs to be such a module |
+| `page_steps.espuki` | many steps for the objects of a page in one call, such as a whole picture |
 | `responses.espuki` | the answers that are not pages, and the types of files |
 | `requests.espuki` | the part of HTTP that the server needs |
 | `routes.espuki` | what each request asks for, and who can ask for it |
 | `sessions.espuki` | the pages that are open, with their connections and their files |
 | `server.espuki` | `serve`, which shows pages in browsers |
 | `client.js` | the side of the browser, and `client.espuki` has it as a text |
+| `page_steps.js` | the side of the browser of the steps, and `page_steps_script.espuki` has it as a text |
 
-To add an element or an attribute, change its rule in `elements.espuki`. After a change in `client.js`, run
-`node tests/tools/embed.mjs`. Whoever changes a message changes both sides, which have the tag
-`@contract page-messages`.
+To add an element or an attribute, change its rule in `elements.espuki`. After a change in `client.js` or
+`page_steps.js`, run `node tests/tools/embed.mjs`. Whoever changes a message or a step changes both sides, which have the tags
+`@contract page-messages` and `@contract page-steps`.
 
 `tests/run.sh path/to/espuki` runs every check in a few seconds. It needs Node.js 24 or newer and OpenSSL 3.5 or newer. The tests use a small copy
 of the DOM in `tests/tools/dom.mjs`. With the path of Chromium in the variable `CHROMIUM` of the environment, the menus are

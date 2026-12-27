@@ -1,0 +1,257 @@
+# Many steps for the objects of a page in one call, such as a whole picture for a canvas. A program for a page (`widget_programs.espuki`)
+# can call each function with the module "javascript", but a picture can have ten thousand calls. Core code makes the steps as a value
+# here, and shell code gives all of them to the page together.
+#
+#   (no steps) setting "fillStyle" to (js "red"); _ running "fillRect" with numbers [0.0, 0.0, 10.0, 10.0]     the steps
+#   context does steps                                  goes through them with an object of the page
+#   js (the same "Path2D" from ("M _ _ L _ _" with numbers places))     an object that the page makes once for each group of numbers
+#
+# The page can keep an object under a name, which later steps use. A function for each name lets the compiler find a wrong one:
+#
+#   core {fall} KeptObject {kept object "fall"}.
+#   _ keeping (fall) from "createLinearGradient" with numbers [0.0, 0.0, 0.0, 90.0]
+#   _ running "addColorStop" with [js 0.0, js "red"] on (fall)
+#   _ setting "fillStyle" to (js (fall))
+#   _ keeping (style) from the member "style" on element       what a member has
+#
+# After `on` goes a kept object or a JavaScriptObject of the program. Without it, a step is for the object of `_ does _`. The page has the kept
+# objects until the program ends or a step forgets them, also for later calls.
+#
+# A function that adds steps to a value with other parts writes `picture with [$steps ((picture $steps) running ...)]` in one expression. When
+# the new steps are ready before, both values have the list at the same time, so each step copies it. `espuki copies` shows that.
+import "javascript" only [
+  JavaScriptObject,
+  JavaScriptValue,
+  PageFunction,
+  ValueKind,
+  {count of _},
+  {finish _ after _},
+  {known kind _},
+  {object in _ from _},
+  {ready value of kind _},
+  {value of _ from _}
+].
+
+import "c" only [{natural32}].
+
+import "page_steps_script.espuki" only [{page steps script}].
+
+# The functions of `page_steps.js`. @contract page-steps
+core {step functions} PageLibrary {PageLibrary of (page steps script)}.
+
+# ---- values ------------------------------------------------------------------------------------------
+
+# An object that the page keeps for the program under a name.
+U8String → KeptObject.
+
+core {kept object U8String $name} KeptObject {KeptObject of name}.
+
+# A text with a number in the place of each `_`, such as "M _ _ L _ _" for a path. The page writes the numbers, as JavaScript does.
+Struct [$words U8String, $numbers (List of Float64)] → FilledText.
+
+core {U8String $words with numbers (List of Float64) $numbers} FilledText {FilledText [$words words, $numbers numbers]}.
+
+# An object that a constructor of the browser makes from a text, such as "Path2D". The page makes it once and gives the same one for
+# the same words and numbers, which takes much less time, so nothing should change it.
+Struct [$constructor U8String, $text FilledText] → SameObject.
+
+core {the same U8String $constructor from FilledText $text} SameObject {SameObject [$constructor constructor, $text text]}.
+
+# A value of a step, as `JavaScriptArgument` for a call. `$numbers` becomes a list of JavaScript.
+Sum [
+  $nothing Nothing,
+  $truth Boolean,
+  $number Float64,
+  $text U8String,
+  $numbers (List of Float64),
+  $object JavaScriptObject,
+  $function PageFunction,
+  $kept KeptObject,
+  $filled FilledText,
+  $same SameObject
+] → StepValue.
+
+core {js Nothing $nothing} StepValue {StepValue [$nothing nothing]}.
+
+core {js Boolean $truth} StepValue {StepValue [$truth truth]}.
+
+core {js Float64 $number} StepValue {StepValue [$number number]}.
+
+core {js U8String $text} StepValue {StepValue [$text text]}.
+
+core {js (List of Float64) $numbers} StepValue {StepValue [$numbers numbers]}.
+
+core {js JavaScriptObject $object} StepValue {StepValue [$object object]}.
+
+core {js PageFunction $function} StepValue {StepValue [$function function]}.
+
+core {js KeptObject $kept} StepValue {StepValue [$kept kept]}.
+
+core {js FilledText $filled} StepValue {StepValue [$filled filled]}.
+
+core {js SameObject $same} StepValue {StepValue [$same same]}.
+
+# ---- steps -------------------------------------------------------------------------------------------
+
+# Some steps. The numbers and the texts of all of them are one after another, as `page_steps.js` reads them.
+Struct [$numbers (List of Float64), $texts (List of U8String)] → PageSteps.
+
+core {no steps} PageSteps {PageSteps [$numbers [], $texts []]}.
+
+# The object that a step is for after `on`: one that the page keeps or one of the program.
+TypeIn [KeptObject, JavaScriptObject] → StepOwner.
+
+# The start of a step for the object of `_ does _`: its kind, and how many values it has.
+core {PageSteps $steps then Float64 $kind of U8String $name with NaturalNumber $count values} PageSteps {
+  steps with [$numbers ((steps $numbers) followed by [kind, (exact Float64 of count)]), $texts ((steps $texts) followed by [name])]
+}.
+
+# The start of a step for another object. The number of the kind says which one it is.
+core {
+  PageSteps $steps then Float64 $kind of U8String $name with NaturalNumber $count values on KeptObject $owner
+} PageSteps {
+  steps with [
+    $numbers ((steps $numbers) followed by [(kind plus 8.0)!, (exact Float64 of count)]),
+    $texts ((steps $texts) followed by [U8String of owner, name])
+  ]
+}.
+
+core {
+  PageSteps $steps then Float64 $kind of U8String $name with NaturalNumber $count values on JavaScriptObject $owner
+} PageSteps {
+  steps with [
+    $numbers ((steps $numbers) followed by [(kind plus 16.0)!, (exact Float64 of count), (number of owner)]),
+    $texts ((steps $texts) followed by [name])
+  ]
+}.
+
+core {number of JavaScriptObject $object} Float64 {exact Float64 of (NaturalNumber of ((natural32) of object))}.
+
+core {PageSteps $steps giving numbers (List of Float64) $numbers} PageSteps {
+  steps with [$numbers ((steps $numbers) followed by numbers)]
+}.
+
+core {PageSteps $steps giving text U8String $text} PageSteps {steps with [$texts ((steps $texts) followed by [text])]}.
+
+# A value of a step: the number of its kind, and what it has.
+core {PageSteps $steps giving StepValue $value} PageSteps {
+  value match [
+    $nothing {steps giving numbers [0.0]},
+    $truth {steps giving numbers [_ match [$false {1.0}, $true {2.0}]]},
+    $number {steps giving numbers [3.0, _]},
+    $text {steps giving text _; _ giving numbers [4.0]},
+    $object {steps giving numbers [5.0, number of _]},
+    $function {steps giving text (U8String of _); _ giving numbers [6.0]},
+    $kept {steps giving text (U8String of _); _ giving numbers [7.0]},
+    $filled {
+      _ → filled.
+      steps giving numbers [8.0, exact Float64 of (length of (filled $numbers))]; _ giving numbers (filled $numbers); _ giving text (filled $words)
+    },
+    $numbers {
+      _ → numbers.
+      steps giving numbers [9.0, exact Float64 of (length of numbers)]; _ giving numbers numbers
+    },
+    $same {
+      _ → same.
+      same $text → text.
+      steps with [
+        $numbers ((steps $numbers) followed by [10.0, exact Float64 of (length of (text $numbers))]; _ followed by (text $numbers)),
+        $texts ((steps $texts) followed by [same $constructor, text $words])
+      ]
+    }
+  ]
+}.
+
+core {PageSteps $steps giving values (List of StepValue) $values} PageSteps {
+  values fold from steps {(_ $accumulated) giving (_ $item)}
+}.
+
+# A step for the object of `_ does _` whose result the page keeps.
+core {
+  PageSteps $steps then Float64 $kind of U8String $name with (List of StepValue) $values kept as KeptObject $kept
+} PageSteps {
+  steps then kind of name with (length of values) values; _ giving text (U8String of kept); _ giving values values
+}.
+
+# Changes a member of the object.
+core {PageSteps $steps setting U8String $member to StepValue $value} PageSteps {steps then 0.0 of member with 1 values; _ giving value}.
+
+core {PageSteps $steps setting U8String $member to StepValue $value on (StepOwner $ownerType) $owner} PageSteps {
+  steps then 0.0 of member with 1 values on owner; _ giving value
+}.
+
+# Calls a function of the object.
+core {PageSteps $steps running U8String $function with (List of StepValue) $values} PageSteps {
+  steps then 1.0 of function with (length of values) values; _ giving values values
+}.
+
+core {PageSteps $steps running U8String $function with (List of StepValue) $values on (StepOwner $ownerType) $owner} PageSteps {
+  steps then 1.0 of function with (length of values) values on owner; _ giving values values
+}.
+
+# The same with a list of numbers, which is faster.
+core {PageSteps $steps running U8String $function with numbers (List of Float64) $numbers} PageSteps {
+  steps then 2.0 of function with (length of numbers) values; _ giving numbers numbers
+}.
+
+core {
+  PageSteps $steps running U8String $function with numbers (List of Float64) $numbers on (StepOwner $ownerType) $owner
+} PageSteps {
+  steps then 2.0 of function with (length of numbers) values on owner; _ giving numbers numbers
+}.
+
+# Keeps the object that a function gives under a name, in the place of another one with it.
+core {PageSteps $steps keeping KeptObject $name from U8String $function with (List of StepValue) $values} PageSteps {
+  steps then 3.0 of function with values kept as name
+}.
+
+core {
+  PageSteps $steps keeping KeptObject $name from U8String $function with (List of StepValue) $values on (StepOwner $ownerType) $owner
+} PageSteps {
+  steps then 3.0 of function with (length of values) values on owner; _ giving text (U8String of name); _ giving values values
+}.
+
+# Keeps a new object of a constructor of the browser, such as "Path2D".
+core {PageSteps $steps keeping KeptObject $name as new U8String $constructor with (List of StepValue) $values} PageSteps {
+  steps then 4.0 of constructor with values kept as name
+}.
+
+# Keeps the object that a member has, such as the `style` of an element.
+core {PageSteps $steps keeping KeptObject $name from the member U8String $member} PageSteps {
+  steps then 5.0 of member with 0 values; _ giving text (U8String of name)
+}.
+
+core {
+  PageSteps $steps keeping KeptObject $name from the member U8String $member on (StepOwner $ownerType) $owner
+} PageSteps {
+  steps then 5.0 of member with 0 values on owner; _ giving text (U8String of name)
+}.
+
+core {PageSteps $steps forgetting KeptObject $name} PageSteps {steps then 6.0 of (U8String of name) with 0 values}.
+
+core {PageSteps $first and then PageSteps $second} PageSteps {
+  PageSteps [
+    $numbers ((first $numbers) followed by (second $numbers)),
+    $texts ((first $texts) followed by (second $texts))
+  ]
+}.
+
+# ---- the page ----------------------------------------------------------------------------------------
+
+# Goes through the steps with an object of the page. An exception names its step, and the later ones do not happen.
+shell {JavaScriptObject $object does PageSteps $steps} Nothing {finish "the steps" after (kind of the steps steps of object)}.
+
+input {kind of the steps PageSteps $steps of JavaScriptObject $object} (Result of ValueKind) {
+  known kind (call "page_steps_go" of (step functions) with [object, steps $numbers, count of (steps $numbers), steps $texts] giving (natural32))
+}.
+
+# The object that the page keeps under a name, for the calls that are not steps. The program gives it back as every other one.
+shell {object kept as KeptObject $name} JavaScriptObject {
+  value of (result of the object kept as name) from (text of name); object in _ from (text of name)
+}.
+
+core {text of KeptObject $name} U8String {U8String of name}.
+
+input {result of the object kept as KeptObject $name} (Result of JavaScriptValue) {
+  ready value of kind (call "page_steps_kept" of (step functions) with [text of name] giving (natural32))
+}.

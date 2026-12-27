@@ -232,6 +232,34 @@ shell {main} Nothing {
 
 `examples/garden.espuki` has a canvas with movement and a part of the page inside.
 
+### A whole picture in one call
+
+A picture on a canvas can have ten thousand calls. With `page_steps.espuki`, core code makes them as a value, and the program gives all
+of them to the page together:
+
+```text
+import "page_steps.espuki".
+
+core {fall} KeptObject {kept object "fall"}.
+
+core {picture of (List of Float64) $places} PageSteps {
+  (no steps) keeping (fall) from "createLinearGradient" with [js 0.0, js 0.0, js 0.0, js 90.0]; _ running "addColorStop" with [js 0.0, js "red"] on (fall); _ setting "fillStyle" to (js (fall)); _ running "fillRect" with numbers [0.0, 0.0, 300.0, 90.0]; _ running "stroke" with [js (the same "Path2D" from ("M _ _ L _ _" with numbers places))]
+}.
+
+context does (picture of places).
+```
+
+- Without `on`, a step is for the object before `does`. After `on` goes a kept object or a JavaScriptObject that the program has.
+- `keeping _ from _ with _` keeps what a function gives, `keeping _ as new _ with _` a new object, and `keeping _ from the member _` what a
+  member has, such as `style` of an element. Write one core function for each name, so the compiler finds a wrong one.
+- `the same _ from _` is an object that the page makes once for the same words and numbers. Use it for each path, and write its words in
+  the code: words that the program joins for each picture take longer to read.
+- A step that fails throws an exception with its number and its name, and the steps after it do not happen.
+- Both modules have a `js _`. A file that needs both gives one of them another name:
+  `import "javascript" only [{js _} as {value _}].`
+- `picture with [$steps ((picture $steps) running ...)]` in one expression changes the list in its place. When the new steps are ready before,
+  each step copies the whole list, which `espuki copies` shows.
+
 ## The values
 
 | Espuki | JavaScript |
@@ -252,4 +280,3 @@ program, and the console of the browser says so. A number with decimals is not a
 
 The program sends the whole value again when a part of it changes. With thousands of points, give the module an address
 where it can load them.
-

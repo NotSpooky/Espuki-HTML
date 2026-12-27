@@ -1,0 +1,53 @@
+# Steps for the pen of a page that `steps.mjs` gives (`page_steps.espuki`): each kind of step and of value, and the errors.
+import "../../page_steps.espuki".
+
+import "javascript" only [JavaScriptObject, {page}, {page function _}, {_ gets object _}, {_ gets number _}, {give back _}].
+
+core {list} KeptObject {kept object "list"}.
+
+core {shapes} KeptObject {kept object "shapes"}.
+
+core {style} KeptObject {kept object "style"}.
+
+core {written} FilledText {"M _ _ L _" with numbers [1.0, 2.5, -3.0]}.
+
+core {steps for the pen beside JavaScriptObject $other} PageSteps {
+  (no steps) setting "color" to (js "red"); _ running "line" with numbers [1.0, 2.0, 3.0, 4.5, 5.0, 6.0, 7.0]; _ running "all" with [
+    js nothing,
+    js false,
+    js true,
+    js 7.25,
+    js "año",
+    js [0.5, 2.0],
+    js (written),
+    js (page function "pressed"),
+    js other
+  ] → drawn.
+  drawn keeping (list) as new "Array" with [js "first"]; _ running "push" with [js (the same "Shape" from (written)), js (the same "Shape" from (written))] on (list); _ keeping (shapes) from "slice" with [js 1.0] on (list); _ running "all" with [js (shapes)]; _ forgetting (shapes) → kept.
+  kept keeping (style) from the member "style"; _ setting "width" to (js "12px") on (style); _ running "say" with numbers [3.0] on other; _ setting "size" to (js 2.0) on other; _ keeping (style) from the member "style" on other; _ setting "width" to (js "7px") on (style)
+}.
+
+core {steps with a problem} PageSteps {(no steps) setting "color" to (js "blue"); _ running "missing" with []; _ setting "color" to (js "green")}.
+
+core {steps with too few numbers} PageSteps {(no steps) setting "color" to (js ("_ and _" with numbers [1.0]))}.
+
+core {steps for a forgotten object} PageSteps {(no steps) running "push" with [] on (shapes)}.
+
+core {line U8String $text} TerminalText {TerminalText of text}.
+
+core {line for Float64 $number} TerminalText {TerminalText of (U8String of number)}.
+
+shell {try PageSteps $steps with JavaScriptObject $pen} Nothing {try {pen does steps} catch {print (line (_ $message))}}.
+
+shell {main} Nothing {
+  (page) gets object "pen" → pen.
+  (page) gets object "other" → other.
+  pen does (steps for the pen beside other).
+  pen does (steps for the pen beside other).
+  object kept as (list) → list.
+  print (line for (list gets number "length")).
+  give back list.
+  try (steps with a problem) with pen.
+  try (steps with too few numbers) with pen.
+  try (steps for a forgotten object) with pen.
+}.
