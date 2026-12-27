@@ -132,6 +132,10 @@ server {
   # The files of `with files in`, and the program for everything else.
   root /srv/hello/files;
   include mime.types;
+  # A file goes compressed when there is one with `.gz` at the end of its name beside it. Nothing else is compressed.
+  gzip off;
+  gzip_static on;
+  gzip_vary on;
   location / {
     try_files $uri @program;
     add_header x-content-type-options nosniff;
@@ -152,6 +156,11 @@ server {
   }
 }
 ```
+
+Compress the files of the folder when you put them there, which matters most for scripts, styles and WebAssembly:
+`gzip -9 -k files/*.js files/*.css files/*.wasm`. Never compress what the program answers. A page can have a secret and also a
+text that somebody else chose. The size of a compressed answer changes when both have the same letters, so somebody who only sees
+the sizes of encrypted answers could guess the secret.
 
 The connections only use TLS 1.3, with HKDF and SHA-384 to derive the keys and AES-256-GCM for the data. To agree on the
 keys, the proxy asks for ML-KEM-1024 whenever the browser has it.
