@@ -21,12 +21,13 @@ const KEYS = {
   Enter: [13, '\r'], Backspace: [8], Delete: [46], Tab: [9], Escape: [27], ArrowLeft: [37], ArrowUp: [38], ArrowRight: [39], ArrowDown: [40], Home: [36], End: [35], ' ': [32, ' '],
 };
 
-export async function openBrowser() {
+// `flags` are more words for the command of Chromium.
+export async function openBrowser(flags = []) {
   assert(process.env.CHROMIUM, 'The variable CHROMIUM of the environment needs the path of Chromium.');
   const profile = mkdtempSync(join(tmpdir(), 'chromium-'));
   // The browser takes the messages from one pipe and answers in another one, each with a zero at its end. It ends by itself when
   // the pipes are closed, so no browser stays when the process of the tests ends in any way.
-  const child = spawn(process.env.CHROMIUM, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-pipe', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.env.CHROMIUM, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-pipe', ...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const [toBrowser, fromBrowser] = child.stdio.slice(3);
   let last = 0;
   const waiting = new Map();

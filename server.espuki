@@ -60,6 +60,8 @@ import "time".
 
 import "responses.espuki" only [Request, Response, {bytes of _ with _}, {response _}].
 
+import "site_settings.espuki".
+
 # --- What arrives ---
 
 # How many bytes the messages of a browser can have.
@@ -650,12 +652,15 @@ shell {
   ]
 }.
 
-# Does what `serve _` says, and forgets a page when nobody comes back to it for some milliseconds.
+# Shows the pages of a site in browsers until the program ends, as the other forms of `serve _` below, with all that can be said about
+# the site in one value (`site_settings.espuki`). This is the form for what the others have no words for, such as what the pages can
+# load from other sites:
+#
+#   serve ((settings of the site "Notes") with [$loads ((only own addresses) with [$pictures (every https site)])]) at 4300 from ...
 shell {
-  serve U8String $title in U8String $language with (List of Url) $styles and FilePath? $folder and Uploads? $uploads at (port number) $sitePort published at Url? $published keeping pages NaturalNumber $grace milliseconds from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change visiting (Block [$input Address, $result event?]) $visit responding (ShellBlock [$input Request, $result Response?]) $respond (with moments (Block [$input PageMoment, $result event?]) $moments or {nothing})
+  serve SiteSettings $settings at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change visiting (Block [$input Address, $result event?]) $visit responding (ShellBlock [$input Request, $result Response?]) $respond (with moments (Block [$input PageMoment, $result event?]) $moments or {nothing})
 } Nothing {
-  public address published → address.
-  place for uploads; match [
+  place for (settings $uploads); match [
     $failed {throw (_ $message)},
     $succeeded {
       _ → place.
@@ -672,13 +677,13 @@ shell {
               listening port of listener; match [
                 $failed {throw (message of _)},
                 $succeeded {
-                  site title in language with styles and folder and place at _ with key published at address → site.
+                  site settings with files in place at _ with key → site.
                   queue (PagesNews of event) → news.
                   async {hear news for (no pages for event) with files in place}.
                   queue VisitorRequest → renewals.
                   async {pass renewals on to news}.
                   print (greeting of site).
-                  answer connections of listener in site telling news keeping pages grace milliseconds visiting visit responding respond showing {
+                  answer connections of listener in site telling news keeping pages (settings $patience) milliseconds visiting visit responding respond showing {
                     show _ from start telling news showing view visiting visit answering change with moments moments asking for visitors in renewals
                   }.
                 }
@@ -693,13 +698,10 @@ shell {
 
 # The same for a program that only has pages and files.
 shell {
-  serve U8String $title in U8String $language with (List of Url) $styles and FilePath? $folder and Uploads? $uploads at (port number) $sitePort published at Url? $published keeping pages NaturalNumber $grace milliseconds from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change visiting (Block [$input Address, $result event?]) $visit (with moments (Block [$input PageMoment, $result event?]) $moments or {nothing})
+  serve SiteSettings $settings at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change (visiting (Block [$input Address, $result event?]) $visit or {nothing}) (with moments (Block [$input PageMoment, $result event?]) $moments or {nothing})
 } Nothing {
-  serve title in language with styles and folder and uploads at sitePort published at published keeping pages grace milliseconds from start showing view answering change visiting visit responding {nothing} with moments moments
+  serve settings at sitePort from start showing view answering change visiting visit responding {nothing} with moments moments
 }.
-
-# The time that a page waits for its browser: a person can come back to it after using another program of a phone.
-core {time to come back} NaturalNumber {300000}.
 
 # Shows pages in browsers until the program ends. `view` gives the page of a state, and `change` gives the state after an
 # event, and can have effects. The system chooses the port when it is 0.
@@ -718,14 +720,14 @@ core {time to come back} NaturalNumber {300000}.
 shell {
   serve U8String $title at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change visiting (Block [$input Address, $result event?]) $visit (with moments (Block [$input PageMoment, $result event?]) $moments or {nothing}) (with styles (List of Url) $styles or []) (with files in FilePath? $folder or nothing) (with uploads Uploads? $uploads or nothing) (published at Url? $published or nothing) (in U8String $language or "en")
 } Nothing {
-  serve title in language with styles and folder and uploads at sitePort published at published keeping pages (time to come back) milliseconds from start showing view answering change visiting visit with moments moments
+  serve (settings of title in language with styles and folder and uploads published at published) at sitePort from start showing view answering change visiting visit with moments moments
 }.
 
 # The same for a site with one address.
 shell {
   serve U8String $title at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change (with moments (Block [$input PageMoment, $result event?]) $moments or {nothing}) (with styles (List of Url) $styles or []) (with files in FilePath? $folder or nothing) (with uploads Uploads? $uploads or nothing) (published at Url? $published or nothing) (in U8String $language or "en")
 } Nothing {
-  serve title in language with styles and folder and uploads at sitePort published at published keeping pages (time to come back) milliseconds from start showing view answering change visiting {nothing} with moments moments
+  serve (settings of title in language with styles and folder and uploads published at published) at sitePort from start showing view answering change visiting {nothing} with moments moments
 }.
 
 # The same, where the program also answers itself to some requests, as for a health check or a picture that only its owner may see
@@ -734,5 +736,5 @@ shell {
 shell {
   serve U8String $title at (port number) $sitePort from (Type $stateType) $start showing (Block [$input stateType, $result (Html of (Type $event))]) $view answering (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change visiting (Block [$input Address, $result event?]) $visit responding (ShellBlock [$input Request, $result Response?]) $respond (with moments (Block [$input PageMoment, $result event?]) $moments or {nothing}) (with styles (List of Url) $styles or []) (with files in FilePath? $folder or nothing) (with uploads Uploads? $uploads or nothing) (published at Url? $published or nothing) (in U8String $language or "en")
 } Nothing {
-  serve title in language with styles and folder and uploads at sitePort published at published keeping pages (time to come back) milliseconds from start showing view answering change visiting visit responding respond with moments moments
+  serve (settings of title in language with styles and folder and uploads published at published) at sitePort from start showing view answering change visiting visit responding respond with moments moments
 }.

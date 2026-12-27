@@ -1,0 +1,173 @@
+import "algorithms" only [{_ starts with _}].
+
+import "files.espuki" only [Uploads].
+
+import "html.espuki" only [Url].
+
+import "optionals" only [{values in _}].
+
+# Another site whose files the pages can load: `https://`, the plain name of a host and perhaps a port. It goes into the policy of the
+# pages, so nothing else can be in it.
+U8String made by [
+  # A site that the program writes, as `other site "https://tiles.example.com"`.
+  core {other site U8String $address} OtherSite {
+    assert ((site in address) equals ((U8String?) [$some address])) because "Another site is `https://` and the name of a host in lowercase, perhaps with a port, such as `https://tiles.example.com` or `https://example.com:8443`.".
+    OtherSite of address
+  },
+  # The site of an address from outside. There is none when the address does not start with `https://`, or when the host has the name of a
+  # user before it or other letters than the ones of ASCII, which browsers write as `xn--`.
+  core {other site of U8String $address} OtherSite? {(site in address) match [$none {nothing}, $some {OtherSite of _}]}
+] → OtherSite.
+
+# What the start of an address can have after `https://`. The policy of the pages has other signs between its parts, so an address cannot
+# add one.
+core {characters of a site} (List of Char) {(List of Char) of "abcdefghijklmnopqrstuvwxyz0123456789-.:"}.
+
+# The start of an address up to its host and its port, if it has the form that `OtherSite` needs.
+core {site in U8String $address} U8String? {
+  (address starts with "https://") match [
+    $false {nothing},
+    $true {
+      U8String of (((List of Char) of address) without first 8) → rest.
+      # One of these is after the host.
+      (((((rest split by "/") at 0) split by "?") at 0) split by "#") at 0 → authority.
+      ((List of Char) of authority) all {(characters of a site) contains _} → isPlain.
+      (isPlain and (authority is a host with or without a port)) match [$true {"https://" joined with authority}, $false {nothing}]
+    }
+  ]
+}.
+
+core {U8String $authority is a host with or without a port} Boolean {
+  authority split by ":" → parts.
+  (parts at 0) is the name of a host → isHost.
+  length of parts → count.
+  (count equals 1) or ((count equals 2) and ((last of parts)! is a port)) → isPort.
+  isHost and isPort
+}.
+
+core {U8String $name is the name of a host} Boolean {
+  ((length of ((List of Char) of name)) at most 253) and ((name split by ".") all {not (_ equals "")})
+}.
+
+core {U8String $text is a port} Boolean {
+  (NaturalNumber from text) match [
+    $none {false},
+    $some {((_ at least 1) and (_ at most 65535)) and ((U8String of _) equals text)}
+  ]
+}.
+
+# The other sites that can give the pages something of one kind.
+Sum [$sites (List of OtherSite), $every Nothing] → Sources.
+
+core {no other site} Sources {Sources [$sites []]}.
+
+core {the sites (List of OtherSite) $sites} Sources {Sources [$sites sites]}.
+
+# Everything that starts with `https://`. A mistake in the HTML of the program can then also load something from any site.
+core {every https site} Sources {Sources [$every nothing]}.
+
+# What the pages of a site can load from other sites. A browser refuses everything else, and nothing can change it once a page is open.
+Struct [
+  $pictures Sources,
+  # Sounds and videos.
+  $media Sources,
+  $styles Sources,
+  $fonts Sources,
+  # Pages of other sites in an `$iframe`.
+  $frames Sources,
+  # What scripts ask for, as the module of a widget with `fetch` or a `WebSocket`.
+  $connections Sources
+] → Loads.
+
+# What pages can load when their site says nothing else: only its own addresses, and what is inside of the page itself.
+core {only own addresses} Loads {
+  Loads [
+    $pictures (no other site),
+    $media (no other site),
+    $styles (no other site),
+    $fonts (no other site),
+    $frames (no other site),
+    $connections (no other site)
+  ]
+}.
+
+# Everything about a site except its pages: `(settings of the site "Notes") with [$published (url "https://notes.example.com")]`.
+Struct [
+  # The end of the title of each tab.
+  $title U8String,
+  $language U8String,
+  # The style sheets of all the pages. One of another site needs nothing in `$loads`.
+  $styles (List of Url),
+  # The folder with the files that the pages can use.
+  $files FilePath?,
+  # The place for the files that people send.
+  $uploads Uploads?,
+  # The address on the internet, if the site is there.
+  $published Url?,
+  $loads Loads,
+  # How many milliseconds a page waits for its browser: a person can come back to it after using another program of a phone.
+  $patience NaturalNumber
+] → SiteSettings.
+
+core {settings of the site U8String $title} SiteSettings {
+  SiteSettings [
+    $title title,
+    $language "en",
+    $styles [],
+    $files nothing,
+    $uploads nothing,
+    $published nothing,
+    $loads (only own addresses),
+    $patience 300_000
+  ]
+}.
+
+# The settings for the words of the short forms of `serve _`.
+core {
+  settings of U8String $title in U8String $language with (List of Url) $styles and FilePath? $files and Uploads? $uploads published at Url? $published
+} SiteSettings {
+  (settings of the site title) with [
+    $language language,
+    $styles styles,
+    $files files,
+    $uploads uploads,
+    $published published
+  ]
+}.
+
+core {addresses of Sources $sources} (List of U8String) {sources match [$sites {_ map {U8String of _}}, $every {["https:"]}]}.
+
+# A `WebSocket` has another start in its address.
+core {addresses for connections with Sources $sources} (List of U8String) {
+  sources match [
+    $sites {
+      flattened (_ map {[U8String of _, "wss://" joined with (((U8String of _) split by "//") at 1)]})
+    },
+    $every {["https:", "wss:"]}
+  ]
+}.
+
+core {rule U8String $start with (List of U8String) $addresses} U8String {([start] followed by addresses) separated by " "}.
+
+# The policy of the pages of a site, which the browser follows until the page is gone.
+core {policy of SiteSettings $settings} U8String {
+  settings $loads → loads.
+  # The site of each style sheet.
+  values in ((settings $styles) map {other site of (U8String of _)}) → styleSites.
+  [
+    "content-security-policy: default-src 'self'",
+    # Only the scripts of the site can run code in the page.
+    "script-src 'self' 'wasm-unsafe-eval'",
+    rule "connect-src 'self'" with (addresses for connections with (loads $connections)),
+    "worker-src 'self' blob:",
+    rule "style-src 'self' 'unsafe-inline'" with ((addresses of (the sites styleSites)) followed by (addresses of (loads $styles))),
+    rule "font-src 'self' data:" with (addresses of (loads $fonts)),
+    rule "img-src 'self' data: blob:" with (addresses of (loads $pictures)),
+    rule "media-src 'self' blob:" with (addresses of (loads $media)),
+    rule "frame-src 'self'" with (addresses of (loads $frames)),
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'"
+  ] separated by "; "
+}.

@@ -49,6 +49,7 @@ start first with_program first first
 start long with_program long site
 start failures with_program failures failing accounts
 start internet with_program internet internet
+start policy with_program policy pictures
 # The programs for a page need a linker, which can be the one of Rust.
 linker=$(ls -d "$HOME"/.rustup/toolchains/*/lib/rustlib/*/bin/gcc-ld 2>/dev/null | head -n 1)
 steps() {
@@ -61,7 +62,7 @@ in_browser() {
   for program in examples/garden tests/tools/clock; do
     PATH="$PATH:$linker" "$espuki" build --target wasm32-unknown-unknown "$program.espuki" "$results/$(basename "$program").wasm" || return 1
   done
-  with_program chromium menus first versions accounts waits plots
+  with_program chromium menus first versions accounts waits plots && with_program pictures pictures
 }
 
 if [ -n "$CHROMIUM" ]; then
@@ -72,7 +73,7 @@ fi
 wait
 
 failed=0
-for name in files embed docs refused proofs writing client versions times accounts waits widgets steps server first long failures internet chromium; do
+for name in files embed docs refused proofs writing client versions times accounts waits widgets steps server first long failures internet policy chromium; do
   cat "$results/$name.output"
   if [ "$(cat "$results/$name.status")" != 0 ]; then
     echo "The check $name failed."

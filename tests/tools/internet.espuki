@@ -10,15 +10,13 @@ import "../../pages.espuki" only [{Turn of _ and _}].
 
 import "../../responses.espuki".
 
-import "../../server.espuki" only [
-  {
-    serve _ in _ with _ and _ and _ at _ published at _ keeping pages _ milliseconds from _ showing _ answering _ visiting _ responding _
-  }
-].
+import "../../server.espuki" only [{serve _ at _ from _ showing _ answering _ visiting _ responding _}].
 
 import "optionals" only [{_ or _}].
 
 import "streams" only [{utf8 bytes of _}].
+
+import "../../site_settings.espuki".
 
 Struct [
   $presses NaturalNumber,
@@ -150,6 +148,10 @@ core {settings in (List of U8String) $arguments} (Result of Settings) {
   ]
 }.
 
+core {album site with Settings $settings} SiteSettings {
+  (settings of the site "Album") with [$uploads (settings $uploads), $published (settings $published), $patience 2500]
+}.
+
 input {given settings} (Result of Settings) {program arguments; settings in _}.
 
 shell {main} Nothing {
@@ -157,7 +159,7 @@ shell {main} Nothing {
     $failed {throw (_ $message)},
     $succeeded {
       _ → settings.
-      serve "Album" in "en" with [] and nothing and (settings $uploads) at 0 published at (settings $published) keeping pages 2500 milliseconds from (first album) showing {album page _} answering {
+      serve (album site with settings) at 0 from (first album) showing {album page _} answering {
         _ → turn.
         keep the first file of turn in (settings $kept).
         turn done

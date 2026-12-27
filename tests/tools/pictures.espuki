@@ -1,0 +1,61 @@
+import "../../html.espuki".
+
+import "../../server.espuki".
+
+import "../../site_settings.espuki".
+
+import "../../widgets.espuki" only [{widget _ showing _}].
+
+import "optionals" only [{_ or _}].
+
+core {picture page U8String $place} (Html of U8String) {
+  $main [] [
+    $h1 [] "Pictures",
+    # What a mistake in the HTML of a program would load.
+    ($div [$id "direct"] [
+      $img [$src (url "https://pictures.example.com/direct.png"), $alt "Direct"] [],
+      $video [$src (url "https://pictures.example.com/direct.mp4")] [],
+      $iframe [$src (url "https://pictures.example.com/direct.html"), $title "Direct"] [],
+      $a [$href (url "https://links.example.com/")] "A link"
+    ]) when (place equals "direct"),
+    widget (url "/pictures.js") showing place
+  ]
+}.
+
+core {loads for U8String $kind from U8String $site} Loads {
+  (kind equals "every") match [
+    $true {
+      (only own addresses) with [
+        $pictures (every https site),
+        $media (every https site),
+        $connections (every https site)
+      ]
+    },
+    $false {
+      (other site of site) match [
+        $none {only own addresses},
+        $some {
+          the sites [_] → sites.
+          (only own addresses) with [$pictures sites, $connections sites, $frames sites]
+        }
+      ]
+    }
+  ]
+}.
+
+core {picture site in (List of U8String) $arguments} (Result of SiteSettings) {
+  [
+    $succeeded ((settings of the site "Pictures") with [
+      $files (FilePath of (arguments at 0)),
+      $styles [url "https://styles.example.com/app.css", url "/pictures.css"],
+      $loads (loads for (arguments at 1) from (arguments at 2))
+    ])
+  ]
+}.
+
+input {given site} (Result of SiteSettings) {program arguments; picture site in _}.
+
+shell {main} Nothing {
+  given site; match [$failed {throw (_ $message)}, $succeeded {_}] → settings.
+  serve settings at 0 from "" showing {picture page _} answering {_ $event} visiting {(first of (_ $parts)) or ""}
+}.

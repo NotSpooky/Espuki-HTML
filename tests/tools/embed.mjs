@@ -1,5 +1,5 @@
 // Writes the scripts of the library as texts of Espuki files, because a library of Espuki only has Espuki files: `client.js` in
-// `client.espuki` and `page_steps.js` in `page_steps_script.espuki`. With `--check`, it only says whether they have the same code.
+// `client.espuki`, and the others in the files that `files` below names. With `--check`, it only says whether they have the same code.
 //
 //   node tests/tools/embed.mjs [--check]
 
@@ -13,6 +13,7 @@ const hash = (script) => createHash('sha256').update(script).digest('hex').slice
 const files = [
   ['client.js', 'client.espuki', (script) => `# A part of the SHA-256 of the script. Its address has it, so browsers keep the script until it changes.\ncore {client script hash} U8String {"${hash(script)}"}.\n\n${written('client script', 'client.js', script)}`],
   ['page_steps.js', 'page_steps_script.espuki', (script) => written('page steps script', 'page_steps.js', script)],
+  ['outside_picture.js', 'outside_picture_script.espuki', (script) => written('outside picture script', 'outside_picture.js', script)],
 ];
 for (const [source, target, moduleOf] of files) {
   const module = moduleOf(readFileSync(at(source), 'utf8'));

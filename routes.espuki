@@ -50,6 +50,10 @@ import "responses.espuki" only [
   {seconds of a year}
 ].
 
+import "site_settings.espuki" only [SiteSettings, {policy of _}].
+
+import "outside_pictures.espuki" only [{picture for the frame that _ asks for}, {script for outside pictures}].
+
 # What a program shows, and what a browser needs to see it. `published` is the address of the site on the internet. A site
 # without one is only for the person who has its key.
 Struct [
@@ -60,21 +64,25 @@ Struct [
   $uploads Uploads?,
   $port (port number),
   $key U8String,
-  $published Url?
+  $published Url?,
+  # The header with what the pages can load.
+  $policy U8String
 ] → Site.
 
+# The site of some settings, whose place for the files of people is ready.
 core {
-  site U8String $title in U8String $language with (List of Url) $styles and FilePath? $files and Uploads? $uploads at (port number) $sitePort with U8String $key published at Url? $published
+  site SiteSettings $settings with files in Uploads? $place at (port number) $sitePort with U8String $key
 } Site {
   Site [
-    $title title,
-    $language language,
-    $styles styles,
-    $files files,
-    $uploads uploads,
+    $title (settings $title),
+    $language (settings $language),
+    $styles (settings $styles),
+    $files (settings $files),
+    $uploads place,
     $port sitePort,
     $key key,
-    $published published
+    $published (public address (settings $published)),
+    $policy (policy of settings)
   ]
 }.
 
@@ -287,22 +295,10 @@ core {
   document (title of nodes inside around in (site $title)) in (site $language) around (first version (root $nodes) at now) with (site $styles) and [address of the script] and around → document.
   answer (status or (((around $attributes) at "status") or "200 OK")) with (U8String of document) as "text/html" and headers ([
     # Only the scripts of the site can run code in the page.
-    [
-      "content-security-policy: default-src 'self'",
-      "script-src 'self' 'wasm-unsafe-eval'",
-      "connect-src 'self' https: wss:",
-      "worker-src 'self' blob:",
-      "style-src 'self' https: 'unsafe-inline'",
-      "font-src 'self' https: data:",
-      "img-src 'self' https: data: blob:",
-      "media-src 'self' https: blob:",
-      "frame-src https:",
-      "object-src 'none'",
-      "base-uri 'none'",
-      "form-action 'self'",
-      "frame-ancestors 'none'"
-    ] separated by "; ",
-    "referrer-policy: no-referrer"
+    site $policy,
+    "referrer-policy: no-referrer",
+    # A browser looks up the names of the sites in links before anybody presses them, which tells others what the page has.
+    "x-dns-prefetch-control: off"
   ] followed by cookies)
 }.
 
@@ -422,46 +418,63 @@ core {changes for HttpRequest $request} Route {
   ]
 }.
 
+# Whether a request is for something of the library at an address.
+core {HttpRequest $request gets U8String $path} Boolean {((request $method) equals "GET") and ((request $path) equals path)}.
+
 # What a request asks for. In a site for one person, a browser gets the key as a cookie from the address with the key, and
-# then the address without it, so the key does not stay in the history.
+# then the address without it, so the key does not stay in the history. The document for the picture of another site is before all that,
+# because its frame has no cookies.
 core {route of HttpRequest $request in Site $site for Visitor $visitor} Route {
   ((site $published) has a value) or (not (((request $path) equals "/") and ((request $query) equals ("key=" joined with (site $key))))) → inside.
-  inside match [
+  (request gets "/outside-picture") match [
+    $true {Route [$answer (picture for the frame that request asks for)]},
     $false {
-      Route [
-        $answer (going to "/" with headers [cookie "key" with (site $key) for site lasting ""])
-      ]
-    },
-    $true {
-      (visitor $canEnter) match [
-        $false {refused "Open the address that the program printed, which has its key."},
+      inside match [
+        $false {
+          Route [
+            $answer (going to "/" with headers [cookie "key" with (site $key) for site lasting ""])
+          ]
+        },
         $true {
-          (request is sent by site) match [
-            $false {refused "Only the page of this site can send this."},
+          (visitor $canEnter) match [
+            $false {refused "Open the address that the program printed, which has its key."},
             $true {
-              (((request $method) equals "GET") and (not ((request $path) equals "/changes"))) match [
-                $true {
-                  ((request $path) equals "/client.js") match [
-                    $true {Route [$script (script asked with (request $query))]},
-                    $false {request for the program in request of visitor}
-                  ]
-                },
-                $false {
-                  (visitor $isNew) match [
-                    # The browser lost the cookie of its page. One that takes no cookies also comes here.
-                    $true {
-                      Route [
-                        $answer (((request $method) equals "GET") match [$true {no cookie any more}, $false {no page any more}])
-                      ]
-                    },
-                    $false {
-                      ((request $method) equals "GET") match [$true {changes for request}, $false {message in request in site for visitor}]
-                    }
-                  ]
-                }
+              (request is sent by site) match [
+                $false {refused "Only the page of this site can send this."},
+                $true {route inside of site for request of visitor}
               ]
             }
           ]
+        }
+      ]
+    }
+  ]
+}.
+
+# What a request asks for that comes from somebody who can use the site.
+core {route inside of Site $site for HttpRequest $request of Visitor $visitor} Route {
+  (((request $method) equals "GET") and (not ((request $path) equals "/changes"))) match [
+    $true {
+      (request gets "/client.js") match [
+        $true {Route [$script (script asked with (request $query))]},
+        $false {
+          (request gets "/outside-picture.js") match [
+            $true {Route [$script (script for outside pictures)]},
+            $false {request for the program in request of visitor}
+          ]
+        }
+      ]
+    },
+    $false {
+      (visitor $isNew) match [
+        # The browser lost the cookie of its page. One that takes no cookies also comes here.
+        $true {
+          Route [
+            $answer (((request $method) equals "GET") match [$true {no cookie any more}, $false {no page any more}])
+          ]
+        },
+        $false {
+          ((request $method) equals "GET") match [$true {changes for request}, $false {message in request in site for visitor}]
         }
       ]
     }

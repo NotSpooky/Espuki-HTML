@@ -1,0 +1,101 @@
+import "addresses.espuki" only [{values in _}].
+
+import "encodings" only [{base64 text of _}].
+
+import "hashes" only [{sha256 of _}].
+
+import "html.espuki".
+
+import "outside_picture_script.espuki" only [{outside picture script}].
+
+import "requests.espuki" only [
+  HttpAnswer,
+  HttpRequest,
+  {answer _ with _ as _ and headers _},
+  {refusal _ because _}
+].
+
+import "responses.espuki" only [Response, {media type _}, {response _ as _}].
+
+import "site_settings.espuki" only [OtherSite, {other site of _}].
+
+import "streams" only [{utf8 bytes of _}].
+
+import "writing.espuki" only [{escaped _}, {written _}].
+
+# The script that shows a picture in a frame. It is at `/outside-picture.js`, for the modules of widgets.
+core {script for outside pictures} Response {
+  response (utf8 bytes of (outside picture script)) as (media type "text/javascript; charset=utf-8")
+}.
+
+# The styles of the document in the frame: the picture fills the frame, which gets its form from the script. A frame is transparent when
+# it has the color scheme of its document.
+core {picture styles} U8String {
+  "html{height:100%;overflow:hidden;color-scheme:light}body{margin:0;height:100%}img{display:block;width:100%;height:100%}"
+}.
+
+# The policy of the document in the frame: a picture of one site, and nothing else. Only the pages of this site can show the document,
+# and a redirect to another site gives no picture.
+core {policy for a picture of OtherSite $site} U8String {
+  [
+    "content-security-policy: default-src 'none'",
+    ["img-src", U8String of site] separated by " ",
+    [
+      "style-src 'sha256-",
+      base64 text of (sha256 of (utf8 bytes of (picture styles))),
+      "'"
+    ] separated by "",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+    "sandbox allow-same-origin"
+  ] separated by "; "
+}.
+
+core {document with the picture at Url $address of OtherSite $site} HttpAnswer {
+  [
+    "<!doctype html><html><head><meta charset=\"utf-8\"><title>",
+    escaped (U8String of site),
+    "</title><style>",
+    picture styles,
+    "</style></head><body>",
+    U8String of (written ($img [$src address, $alt ""] [])),
+    "</body></html>"
+  ] separated by "" → document.
+  answer "200 OK" with document as "text/html" and headers [
+    policy for a picture of site,
+    "referrer-policy: no-referrer",
+    "x-dns-prefetch-control: off"
+  ]
+}.
+
+# Whether a page of this site asks for a document in a frame. Browsers write these headers and no page can change them, so another site
+# cannot use the address for its own frames or links.
+core {HttpRequest $request is for a frame of this site} Boolean {
+  request $headers → headers.
+  ((headers at "sec-fetch-site") equals "same-origin") and ((headers at "sec-fetch-dest") equals "iframe")
+}.
+
+# The answer to `/outside-picture?address=...`. It needs no cookie and gives none, because the frame has none, and the address of the
+# picture is all that it says.
+core {picture for the frame that HttpRequest $request asks for} HttpAnswer {
+  (request is for a frame of this site) match [
+    $false {
+      refusal "403 Forbidden" because "Only a page of this site can show this, in a frame."
+    },
+    $true {
+      ((values in (request $query)) match [$none {nothing}, $some {_ at "address"}]) match [$none {nothing}, $some {url from _}] → (Url?) address.
+      address match [
+        $none {no usable address},
+        $some {
+          _ → found.
+          (other site of (U8String of found)) match [$none {no usable address}, $some {document with the picture at found of _}]
+        }
+      ]
+    }
+  ]
+}.
+
+core {no usable address} HttpAnswer {
+  refusal "400 Bad Request" because "A picture of another site needs an address with `https://` and a plain host."
+}.
