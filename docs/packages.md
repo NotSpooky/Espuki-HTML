@@ -173,7 +173,7 @@ core {shown Label $label} DialNews {DialNews [$label label]}.
 core {press} DialNews {DialNews [$press nothing]}.
 core {empty dial} Dial {Dial [$words "", $presses 0]}.
 
-# Lives until the queue closes, which ends the program.
+# Lives until the widget goes away, which ends the program.
 shell {live as Dial $dial with (Queue of DialNews) $news in JavaScriptObject $element} Nothing {
   take from news; match [
     $none {},
@@ -193,33 +193,38 @@ shell {main} Nothing {
   answer a widget showing Label with {
     _ match [
       $shown {put (shown _) in news},
-      $called {put (press) in news},
-      $removed {close news}
+      $called {put (press) in news}
     ]
   }.
-  element runs "addEventListener" with [js "click", js (page function 1)].
+  element runs "addEventListener" with [js "click", js (page function "pressed")].
   live as (empty dial) with news in element.
 }.
 ```
 
-- `answer a widget showing _ with {...}` runs its block for the first value, for each new one, for each call of a function that the
-  program gave to the page as `js (page function 1)`, and when the widget goes away. A program calls it once, before it gives a
-  function to the page. The block runs at once until its first wait, so it can call `preventDefault` of an event.
-- **End the program at `$removed`.** Until `main` ends, its pictures and its waits go on in the background, also when nobody sees the
-  widget any more. Closing the queue where `main` waits is enough for them and for the events inside the element. Take the events of
-  `window` and `document` away there too, with `removeEventListener` and the same function.
+- `answer a widget showing _ with {...}` runs its block for the first value, for each new one, and for each call of a function that
+  the program gave to the page, as `js (page function "pressed")`. The `$function` of the call says which one it was. A program
+  calls it once, before it gives a function to the page. The block runs at once until its first wait, so it can call
+  `preventDefault` of an event.
+- The program ends with its widget: its pictures and its waits stop, its memory goes away, and an event of `window` that it listened to
+  does nothing any more.
+- A program that has to do something at its end, such as stop a sound, gives the page a function for it:
+  `(page) sets "remove" to (js (page function "gone"))`. Then the program has to end itself after that call, for example by closing
+  the queue where `main` waits.
+- `lend ((call $values) gets object "0") to {...}` gives the event back to the page after the block. The page keeps an object of
+  which the program says nothing until the program ends, so a game needs this for each event.
 - `place the part "colors" in corner` puts a part of the page at the end of an element, and `place the part "colors" in corner before
   canvas` before something in it.
-- Each widget runs a program of its own, with its own memory, also when two of them have the same module.
+- Each widget runs a program of its own, with its own memory. The ones with the same module load it once.
 - The browser loads the program after it calls the module. The element is empty until then, so
   `espuki-widget:empty::before { content: "Loading..."; }` shows something meanwhile.
 - The program needs Chrome 112, Firefox 121 or Safari 18.2, or a newer one. In others the module fails, and the page shows
   [what it has for that](#when-a-module-fails).
-- A failed assertion ends only the program of that widget. Its report is on the console, and what it drew stays as it was.
-- The browser asks for `dial.js` and `dial.wasm` again each time, unless their names have a hash of the program, as in
+- A failed assertion ends only the program of that widget, also when it comes later. Its report is on the console, what it drew stays
+  as it was, and the page shows what it has for a module that fails.
+- The browser asks for `dial.js` and `dial.wasm` again in each document, unless their names have a hash of the program, as in
   `files/dial.3f2a9c1b7d4e6f80.wasm` ([files that never change](responses.md)).
 
-`examples/garden.espuki` has a canvas with movement, a part of the page inside, and an end.
+`examples/garden.espuki` has a canvas with movement and a part of the page inside.
 
 ## The values
 

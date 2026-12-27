@@ -49,10 +49,12 @@ start first with_program first first
 start long with_program long site
 start failures with_program failures failing accounts
 start internet with_program internet internet
-# The garden is a program for a page, whose linker can be the one of Rust.
+# The garden and the clock are programs for a page, whose linker can be the one of Rust.
 in_browser() {
   linker=$(ls -d "$HOME"/.rustup/toolchains/*/lib/rustlib/*/bin/gcc-ld 2>/dev/null | head -n 1)
-  PATH="$PATH:$linker" "$espuki" build --target wasm32-unknown-unknown examples/garden.espuki "$results/garden.wasm" || return 1
+  for program in examples/garden tests/tools/clock; do
+    PATH="$PATH:$linker" "$espuki" build --target wasm32-unknown-unknown "$program.espuki" "$results/$(basename "$program").wasm" || return 1
+  done
   with_program chromium menus first versions accounts waits plots
 }
 

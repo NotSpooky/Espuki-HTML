@@ -22,9 +22,9 @@ Struct [[$x, $y] Float64] → Point.
 
 Sum [$plot Plot, $press Point, $frame Float64] → GardenEvent.
 
-core {frames} PageFunction {page function 1}.
+core {frames} PageFunction {page function "frame"}.
 
-core {presses} PageFunction {page function 2}.
+core {presses} PageFunction {page function "press"}.
 
 core {empty garden} Garden {Garden [$color "", $flowers [], $isMoving false]}.
 
@@ -105,7 +105,7 @@ shell {show Garden $garden after GardenEvent $event in JavaScriptObject $context
   ]
 }.
 
-# Lives with the events until the queue closes, which ends the program.
+# Lives with the events until the widget goes away, which ends the program.
 shell {
   grow Garden $garden with (Queue of GardenEvent) $events in JavaScriptObject $context
 } Nothing {
@@ -130,15 +130,16 @@ core {press at Float64 $x and Float64 $y} GardenEvent {GardenEvent [$press (Poin
 
 core {PageCall $call is for PageFunction $function} Boolean {(call $function) equals function}.
 
-shell {event of PageCall $call} GardenEvent {
+# Puts the event of a call from the page in the queue.
+shell {tell (Queue of GardenEvent) $events about PageCall $call} Nothing {
   (call is for (presses)) match [
     $true {
-      (call $values) gets object "0" → press.
-      press at (press gets number "offsetX") and (press gets number "offsetY") → event.
-      give back press.
-      event
+      lend ((call $values) gets object "0") to {
+        _ → press.
+        put (press at (press gets number "offsetX") and (press gets number "offsetY")) in events.
+      }
     },
-    $false {frame at ((call $values) gets number "0")}
+    $false {put (frame at ((call $values) gets number "0")) in events}
   ]
 }.
 
@@ -150,13 +151,7 @@ shell {main} Nothing {
   canvas sets "height" to (js 200.0).
   element runs "append" with (js canvas).
   queue GardenEvent → events.
-  answer a widget showing Plot with {
-    _ match [
-      $shown {put (shown _) in events},
-      $called {put (event of _) in events},
-      $removed {close events}
-    ]
-  }.
+  answer a widget showing Plot with {_ match [$shown {put (shown _) in events}, $called {tell events about _}]}.
   place the part "colors" in element before canvas.
   canvas runs "addEventListener" with [js "pointerdown", js (presses)].
   canvas gets object "getContext" with (js "2d") → context.

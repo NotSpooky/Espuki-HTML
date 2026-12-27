@@ -1,0 +1,33 @@
+# A widget that writes how often it went on by itself, for `tests/chromium.mjs`, and fails when the page gives it the word "break". The
+# page of `tests/tools/plots.espuki` shows it.
+import "../../widget_programs.espuki".
+
+import "javascript".
+
+# What the page shows with the clock.
+Struct [$word U8String] → ClockFace.
+
+core {next after NaturalNumber $count} NaturalNumber {(count plus 1)!}.
+
+core {written NaturalNumber $count} U8String {U8String of count}.
+
+core {accepted ClockFace $face} U8String {
+  assert (not ((face $word) equals "break")) because "The clock broke.".
+  face $word
+}.
+
+shell {tick NaturalNumber $count in JavaScriptObject $place} Nothing {
+  place sets "textContent" to (js (written count)).
+  wait 20 milliseconds.
+  tick (next after count) in place
+}.
+
+shell {main} Nothing {
+  (browser) gets object "document" → document.
+  document gets object "createElement" with (js "output") → place.
+  document gets object "createElement" with (js "span") → word.
+  (page) gets object "element" → element.
+  element runs "append" with ((js word) and (js place)).
+  answer a widget showing ClockFace with {_ match [$shown {word sets "textContent" to (js (accepted _))}, $called {}]}.
+  tick 0 in place.
+}.

@@ -5,7 +5,8 @@
 //   CHROMIUM=/usr/bin/chromium node tests/chromium.mjs <programs built from menus, first, versions, accounts, waits
 //     and plots.espuki of tests/tools>
 //
-// The folder of the last one also has `garden.js` and `garden.wasm`, built from `examples/garden.espuki` for a page.
+// The folder of the last one also has the programs for a page `garden.wasm` and `clock.wasm`, built from `examples/garden.espuki` and
+// `tests/tools/clock.espuki`, with their scripts.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -45,7 +46,7 @@ await once(otherSite, 'listening');
 const [plotFiles, oldFiles] = ['plots', 'old'].map((name) => join(folder, name));
 for (const files of [plotFiles, oldFiles]) {
   mkdirSync(files);
-  for (const name of ['garden.js', 'garden.wasm']) copyFileSync(join(dirname(plots), name), join(files, name));
+  for (const name of ['garden.js', 'garden.wasm', 'clock.js', 'clock.wasm']) copyFileSync(join(dirname(plots), name), join(files, name));
 }
 writeFileSync(join(oldFiles, 'garden.wasm'), readFileSync(join(plotFiles, 'garden.wasm')).fill(0xff, 200, 300));
 const [menuSite, firstSite, accountSite, shopSite, plotSite, oldSite] = await Promise.all([
@@ -532,6 +533,36 @@ const tests = {
     await tab.until("document.querySelectorAll('canvas').length === 2", 'new gardens');
     // This test reads the pictures more often than a person would.
     assert.deepEqual(problemsOf(tab).filter((problem) => !problem.includes('getImageData')), []);
+    await tab.close();
+  },
+
+  async 'should end a program that goes on by itself with its widget, and show what the page has when it fails'() {
+    const tab = await browser.page(plotSite.line.replace('Open ', ''));
+    const ticks = "Number(document.querySelector('#clock output')?.textContent)";
+    await tab.until(`${ticks} > 5 && document.querySelectorAll('canvas').length === 2`, 'the clock goes on');
+    assert.equal(await tab.run("document.querySelector('#clock span').textContent"), 'time');
+    // The two gardens share one program, which the browser loads once.
+    const loads = "performance.getEntriesByType('resource').filter(({ name }) => name.endsWith('/garden.wasm')).length";
+    assert.equal(await tab.run(loads), 1);
+    const hasStopped = async () => { const before = await tab.run('Number(old.textContent)'); await tab.pause(300); assert.equal(await tab.run('Number(old.textContent)'), before); };
+    await tab.run("globalThis.old = document.querySelector('#clock output'); undefined");
+    await tab.click('Close');
+    await tab.until("!document.querySelector('espuki-widget')", 'the widgets go away');
+    await hasStopped();
+    await tab.click('Open');
+    await tab.until(`${ticks} > 5 && document.querySelectorAll('canvas').length === 2`, 'a new clock');
+    assert.equal(await tab.run(loads), 1);
+    assert.deepEqual(problemsOf(tab), []);
+    await tab.run("globalThis.old = document.querySelector('#clock output'); undefined");
+    await tab.click('Break');
+    await tab.until("document.querySelector('#clock espuki-widget').hasAttribute('data-failed')", 'the clock fails');
+    assert.match(await tab.run("document.querySelector('#clock').innerText"), /The clock stands still\.$/);
+    await hasStopped();
+    assert.match(problemsOf(tab).join('\n'), /An assertion failed: The clock broke\.[^]*The widget \/clock\.js failed\. ProgramFailure/);
+    // The other programs go on, and so does the page.
+    await tab.click('css=#left canvas');
+    await tab.until("document.querySelector('#left > p').textContent === 'left 1'", 'the garden goes on');
+    assert.equal(await tab.run("document.querySelectorAll('[data-failed]').length"), 1);
     await tab.close();
   },
 

@@ -45,7 +45,7 @@ need. After cloning the project, `espuki library fetch .` makes the copies again
 A file that only uses some names can say so: `import "html.espuki" only [{_ _ _}, {Html of _}].` has the elements, whose
 function is `{_ _ _}`, and the type of the parts.
 
-The library needs the `espuki` compiler of the commit f343a45 or a newer one, and 4fd4788 for widgets that are programs in Espuki.
+The library needs the `espuki` compiler of the commit f343a45 or a newer one, and 46e8b1d for widgets that are programs in Espuki.
 
 If you know Svelte, read [the guide for Svelte](docs/from-svelte.md).
 
