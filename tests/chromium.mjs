@@ -2,21 +2,23 @@
 // reader of HTML that puts elements where they can be: menus with the styles of the README, and what a person does before the
 // script of a page runs. The variable `CHROMIUM` of the environment has the path of the browser:
 //
-//   CHROMIUM=/usr/bin/chromium node tests/chromium.mjs <programs built from menus, first, versions, accounts and
-//     waits.espuki of tests/tools>
+//   CHROMIUM=/usr/bin/chromium node tests/chromium.mjs <programs built from menus, first, versions, accounts, waits
+//     and plots.espuki of tests/tools>
+//
+// The folder of the last one also has `garden.js` and `garden.wasm`, built from `examples/garden.espuki` for a page.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { runTests, start } from './tools/browser.mjs';
 import { openBrowser } from './tools/chromium.mjs';
 
-const [menus, first, versions, accounts, waits] = process.argv.slice(2);
-assert(waits, 'Write the paths of the five programs.');
+const [menus, first, versions, accounts, waits, plots] = process.argv.slice(2);
+assert(plots, 'Write the paths of the six programs.');
 
 const [, menu] = /^```css\n(.*?)^```$/ms.exec(readFileSync(new URL('../README.md', import.meta.url), 'utf8'));
 const folder = mkdtempSync(join(tmpdir(), 'espuki-html-'));
@@ -39,8 +41,16 @@ const otherSite = createServer((request, answer) => {
   setTimeout(() => answer.setHeader('content-type', 'text/html').end('<title>Payment</title><h1>Payment</h1>'), 1500);
 }).listen(0, '127.0.0.1');
 await once(otherSite, 'listening');
-const [menuSite, firstSite, accountSite, shopSite] = await Promise.all([
+// The folder of the gardens, and one whose program no browser can run, as one with a part that the browser does not know.
+const [plotFiles, oldFiles] = ['plots', 'old'].map((name) => join(folder, name));
+for (const files of [plotFiles, oldFiles]) {
+  mkdirSync(files);
+  for (const name of ['garden.js', 'garden.wasm']) copyFileSync(join(dirname(plots), name), join(files, name));
+}
+writeFileSync(join(oldFiles, 'garden.wasm'), readFileSync(join(plotFiles, 'garden.wasm')).fill(0xff, 200, 300));
+const [menuSite, firstSite, accountSite, shopSite, plotSite, oldSite] = await Promise.all([
   start(menus, folder), start(first, folder), start(accounts), start(waits, `http://127.0.0.1:${otherSite.address().port}/pay`),
+  start(plots, plotFiles), start(plots, oldFiles),
 ]);
 const browser = await openBrowser();
 const page = await browser.page(menuSite.line.replace('Open ', ''), { width: 800, height: 600 });
@@ -488,6 +498,70 @@ const tests = {
     await tab.close();
   },
 
+  async 'should run a program in Espuki in each of two widgets, and end it with its widget'() {
+    const tab = await browser.page(plotSite.line.replace('Open ', ''), { width: 800, height: 800 });
+    const flowers = (words) => tab.until(`[...document.querySelectorAll('section > p')].map((p) => p.textContent).join() === '${words}'`, words);
+    await tab.until("document.querySelectorAll('canvas').length === 2", 'the gardens');
+    assert.deepEqual(await tab.run("[...document.querySelectorAll('espuki-part')].map((part) => [part.getAttribute('name'), part.nextSibling.localName].join(' '))"), ['colors canvas', 'colors canvas']);
+    // How many pictures the programs ask for, and the color in the middle of a garden, where the presses go.
+    await tab.run('globalThis.asked = 0; const { requestAnimationFrame: ask } = globalThis; globalThis.requestAnimationFrame = (call) => { asked += 1; return ask(call); }; undefined');
+    const color = (id) => `[...document.querySelector('#${id} canvas').getContext('2d').getImageData(160, 100, 1, 1).data].join()`;
+    const isStill = async () => { const before = await tab.run('asked'); await tab.pause(300); assert.equal(await tab.run('asked'), before); return before; };
+    await tab.click('css=#left canvas');
+    await tab.click('css=#left canvas');
+    await tab.click('css=#right canvas');
+    await flowers('left 2,right 1');
+    await tab.until(`${color('left')} === '255,126,182,255' && ${color('right')} === '255,126,182,255'`, 'the flowers');
+    await tab.pause(1200);
+    assert(await isStill() > 10);
+    // The page changes the value of one of them.
+    await tab.run("(() => { const list = document.querySelector('#left select'); list.value = '#4dabf7'; list.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await tab.until(`${color('left')} === '77,171,247,255'`, 'the other color');
+    assert.equal(await tab.run(color('right')), '255,126,182,255');
+    // One goes away while its flower grows, and hears nothing more.
+    await tab.run("globalThis.old = document.querySelector('#left canvas'); undefined");
+    await tab.click('css=#left canvas');
+    await flowers('left 3,right 1');
+    await tab.click('Close');
+    await tab.until("!document.querySelector('canvas')", 'the gardens go away');
+    await isStill();
+    await tab.run("old.dispatchEvent(new PointerEvent('pointerdown')); undefined");
+    await isStill();
+    await tab.click('Open');
+    await flowers('left 3,right 1');
+    await tab.until("document.querySelectorAll('canvas').length === 2", 'new gardens');
+    // This test reads the pictures more often than a person would.
+    assert.deepEqual(problemsOf(tab).filter((problem) => !problem.includes('getImageData')), []);
+    await tab.close();
+  },
+
+  async 'should end a program whose widget went away while it was loading'() {
+    const tab = await browser.page(plotSite.line.replace('Open ', ''), { held: '*/garden.wasm' });
+    await tab.until("document.querySelector('[data-joined] espuki-widget:not([data-loading]):empty')", 'the program is loading');
+    await tab.run("globalThis.asked = 0; globalThis.requestAnimationFrame = () => { asked += 1; }; undefined");
+    await tab.click('Close');
+    await tab.until("!document.querySelector('espuki-widget')", 'the widgets go away');
+    await tab.release();
+    await tab.pause(500);
+    const before = await tab.run('asked');
+    await tab.pause(300);
+    assert.equal(await tab.run('asked'), before);
+    await tab.click('Open');
+    await tab.until("document.querySelectorAll('canvas').length === 2", 'the gardens');
+    assert.deepEqual(problemsOf(tab), []);
+    await tab.close();
+  },
+
+  async 'should show what the page has for a browser that cannot run the program'() {
+    const tab = await browser.page(oldSite.line.replace('Open ', ''));
+    await tab.until("document.querySelectorAll('espuki-widget[data-failed]:not([data-loading])').length === 2", 'the programs fail');
+    assert.match(await tab.run("document.querySelector('#left').innerText"), /^left 0\n[^]*Your browser cannot show the garden\./);
+    assert.match(problemsOf(tab).join(), /The widget \/garden\.js failed\. CompileError/);
+    await tab.click('Close');
+    await tab.until("!document.querySelector('espuki-widget')", 'the page goes on');
+    await tab.close();
+  },
+
   async 'should find no problem in the page'() {
     assert.deepEqual(problemsOf(page), []);
   },
@@ -498,7 +572,7 @@ await browser.close();
 menuSite.stop();
 firstSite.stop();
 accountSite.stop();
-shopSite.stop();
+for (const site of [shopSite, plotSite, oldSite]) site.stop();
 otherSite.close();
 rmSync(folder, { recursive: true });
 process.exit(hasPassed ? 0 : 1);

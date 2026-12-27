@@ -45,7 +45,7 @@ need. After cloning the project, `espuki library fetch .` makes the copies again
 A file that only uses some names can say so: `import "html.espuki" only [{_ _ _}, {Html of _}].` has the elements, whose
 function is `{_ _ _}`, and the type of the parts.
 
-The library needs the `espuki` compiler of the commit f343a45 or a newer one.
+The library needs the `espuki` compiler of the commit f343a45 or a newer one, and 4fd4788 for widgets that are programs in Espuki.
 
 If you know Svelte, read [the guide for Svelte](docs/from-svelte.md).
 
@@ -429,7 +429,8 @@ enters and leaves, and what happens when a connection fails.
 
 `widget (url "/map.js") showing places` is a part that a JavaScript module draws, such as a map or a chart of a package of
 npm. The compiler checks the values that go to the module and the ones that come back.
-[Packages of JavaScript](docs/packages.md) shows how to write a module.
+[Packages of JavaScript](docs/packages.md) shows how to write a module. The module can also be
+[a program in Espuki](docs/packages.md#a-widget-written-in-espuki), such as a game.
 
 ## HTML without a server
 
@@ -462,6 +463,7 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 | `addresses.espuki` | how to read and write the addresses of a site |
 | `files.espuki` | the files that a person sends, and `keep` |
 | `widgets.espuki` | `widget`, for the parts that a JavaScript module draws |
+| `widget_programs.espuki` | what a program in Espuki needs to be such a module |
 | `responses.espuki` | the answers that are not pages, and the types of files |
 | `requests.espuki` | the part of HTTP that the server needs |
 | `routes.espuki` | what each request asks for, and who can ask for it |

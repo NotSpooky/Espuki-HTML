@@ -24,7 +24,7 @@ else console.log('skipped docs/tauri.md, because espuki-tauri is not next to thi
 for (const name of documents) {
   const blocks = [...readFileSync(join(library, name), 'utf8').matchAll(/^```espuki\n(.*?)^```$/gms)].map(([, code]) => code);
   assert(blocks.length > 0, `${name} has no code.`);
-  const code = blocks.join('\n').replace(/^import "(?:(html|tauri):)?([a-z]+\.espuki)"/gm, (_, name, file) => `import ${JSON.stringify(name === 'tauri' ? tauri : join(library, file))}`);
+  const code = blocks.join('\n').replace(/^import "(?:(html|tauri):)?([a-z_]+\.espuki)"/gm, (_, name, file) => `import ${JSON.stringify(name === 'tauri' ? tauri : join(library, file))}`);
   // A file starts with its imports, and a document has them where it needs them.
   const imports = /^import "[^"]*"[^.]*\.$/gm;
   const path = join(folder, 'document.espuki');

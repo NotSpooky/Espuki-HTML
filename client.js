@@ -618,7 +618,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       for (const part of known.get(node).children) if (part.parentNode === node) part.remove();
       widget.shown = shownBy(node);
       node.removeAttribute('data-loading');
-      widget.parts = await draw(node, JSON.parse(node.getAttribute('value')), send, placePart) ?? {};
+      // The last function says that the module broke later, for example in an event.
+      widget.parts = await draw(node, JSON.parse(node.getAttribute('value')), send, placePart, (problem) => failWidget(node, widget, problem)) ?? {};
       if (node.contains(focused) && document.activeElement === document.body) focused.focus();
       if (widgets.get(node) === widget) updateWidget(node, widget);
       else widget.parts.remove?.();

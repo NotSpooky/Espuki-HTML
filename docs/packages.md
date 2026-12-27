@@ -42,6 +42,8 @@ export default function (element, places, send) {
 
 - `update` gets each new value, and `remove` runs when the widget leaves the page. Both can be missing.
 - The function can be `async`. The widget gets the newest value once it is ready.
+- The function gets another one as its fifth argument, `fail`, for a module that breaks later, as in an event of its own:
+  `fail(problem)` does the same as an exception of the first function ([when a module fails](#when-a-module-fails)).
 - The page never changes what is inside the element, and the focus, the scroll and the animations are of the module.
 - A module can also draw nothing and listen to the element around its own, for what the library has no event for, such as
   the size of a table or the first row in sight. It never changes that element, and it stops listening in `remove`.
@@ -90,7 +92,6 @@ export default function (element, wanted, send, place) {
 - `place` gives `false` when there is no part with that name. It can move a part again at any time, and a part that has not
   been placed is not in the page.
 - `update` also runs when a part arrives or goes away. The page takes away the elements of a part that goes.
-- When the module fails, its parts show one after another, so what a person can do there stays.
 - Inside an element with `contenteditable`, give the element around a part `contenteditable="false"`.
 
 ## Until the module runs
@@ -109,6 +110,116 @@ espuki-widget[data-loading] { visibility: hidden; }
 - The attribute goes away right before the function of the module runs, so the module can measure its element and give the focus to
   something inside. It also goes away when the module fails, and the parts are seen then.
 - A browser that runs no scripts never shows them. The rule inside `@media (scripting: enabled) { ... }` leaves them there for it.
+
+## When a module fails
+
+The element of the widget has the attribute `data-failed`, the console has the error, and the rest of the page goes on. The parts
+that the module did not place show one after another. So the page can say what to do then, in a part that the module never places:
+
+```espuki
+Struct [$level NaturalNumber] → Game.
+
+core {game at NaturalNumber $level} (Html of Never) {
+  $div [$class "game"] [
+    widget (url "/game.js") showing (Game [$level level]) holding [
+      [$name "instead", $part ($p [] "Your browser cannot run the game. It needs a newer version.")]
+    ]
+  ]
+}.
+```
+
+```css
+.game espuki-widget[data-loading] { visibility: hidden; }
+```
+
+Without the line of CSS, a person sees that part until the module runs. With several parts, this one leaves only the one for the
+failure: `espuki-widget[data-failed] > espuki-part:not([name="instead"]) { display: none; }`.
+
+## A widget written in Espuki
+
+The module of a widget can also be a program in Espuki, for what has to happen in the browser, such as a game. The compiler writes it
+for the folder of the files of the site, as WebAssembly with a script that runs it:
+
+```sh
+espuki build --target wasm32-unknown-unknown dial.espuki files/dial.wasm
+```
+
+It writes `files/dial.js` too, which is the module: `widget (url "/dial.js") showing (Label [...]) sending Pressed as {...}`. The
+types of the values are the ones of the program, so the page can import them:
+`import "dial.espuki" only [Label, Pressed].`
+
+This program shows a text and how often the person pressed it. `widget_programs.espuki` has what the page and the program say to each
+other, and the module "javascript" of the language reaches everything else in the browser:
+
+```espuki
+import "javascript".
+import "widget_programs.espuki".
+
+Struct [$words U8String] → Label.
+Struct [$presses NaturalNumber] → Pressed.
+
+Struct [$words U8String, $presses NaturalNumber] → Dial.
+Sum [$label Label, $press Nothing] → DialNews.
+
+core {Dial $dial after DialNews $news} Dial {
+  news match [$label {dial with [$words (_ $words)]}, $press {dial with [$presses ((dial $presses) plus 1)!]}]
+}.
+core {words of Dial $dial} U8String {[dial $words, U8String of (dial $presses)] separated by ": "}.
+core {presses of Dial $dial after DialNews $news} Pressed? {
+  news match [$label {nothing}, $press {Pressed [$presses (dial $presses)]}]
+}.
+
+core {shown Label $label} DialNews {DialNews [$label label]}.
+core {press} DialNews {DialNews [$press nothing]}.
+core {empty dial} Dial {Dial [$words "", $presses 0]}.
+
+# Lives until the queue closes, which ends the program.
+shell {live as Dial $dial with (Queue of DialNews) $news in JavaScriptObject $element} Nothing {
+  take from news; match [
+    $none {},
+    $some {
+      _ → next.
+      dial after next → changed.
+      element sets "textContent" to (js (words of changed)).
+      (presses of changed after next) match [$none {}, $some {send _ to the page}].
+      live as changed with news in element
+    }
+  ]
+}.
+
+shell {main} Nothing {
+  (page) gets object "element" → element.
+  queue DialNews → news.
+  answer a widget showing Label with {
+    _ match [
+      $shown {put (shown _) in news},
+      $called {put (press) in news},
+      $removed {close news}
+    ]
+  }.
+  element runs "addEventListener" with [js "click", js (page function 1)].
+  live as (empty dial) with news in element.
+}.
+```
+
+- `answer a widget showing _ with {...}` runs its block for the first value, for each new one, for each call of a function that the
+  program gave to the page as `js (page function 1)`, and when the widget goes away. A program calls it once, before it gives a
+  function to the page. The block runs at once until its first wait, so it can call `preventDefault` of an event.
+- **End the program at `$removed`.** Until `main` ends, its pictures and its waits go on in the background, also when nobody sees the
+  widget any more. Closing the queue where `main` waits is enough for them and for the events inside the element. Take the events of
+  `window` and `document` away there too, with `removeEventListener` and the same function.
+- `place the part "colors" in corner` puts a part of the page at the end of an element, and `place the part "colors" in corner before
+  canvas` before something in it.
+- Each widget runs a program of its own, with its own memory, also when two of them have the same module.
+- The browser loads the program after it calls the module. The element is empty until then, so
+  `espuki-widget:empty::before { content: "Loading..."; }` shows something meanwhile.
+- The program needs Chrome 112, Firefox 121 or Safari 18.2, or a newer one. In others the module fails, and the page shows
+  [what it has for that](#when-a-module-fails).
+- A failed assertion ends only the program of that widget. Its report is on the console, and what it drew stays as it was.
+- The browser asks for `dial.js` and `dial.wasm` again each time, unless their names have a hash of the program, as in
+  `files/dial.3f2a9c1b7d4e6f80.wasm` ([files that never change](responses.md)).
+
+`examples/garden.espuki` has a canvas with movement, a part of the page inside, and an end.
 
 ## The values
 
@@ -131,5 +242,3 @@ program, and the console of the browser says so. A number with decimals is not a
 The program sends the whole value again when a part of it changes. With thousands of points, give the module an address
 where it can load them.
 
-When a module fails, its element has the attribute `data-failed`, the console has the error, and the rest of the page goes
-on.

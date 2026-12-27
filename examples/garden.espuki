@@ -1,0 +1,164 @@
+# A widget whose module is this program: a garden where each press plants a flower, which grows for a second. The page says the color of
+# the flowers, hears how many there are, and draws the part "colors" inside. `tests/tools/plots.espuki` is a page with two of them.
+# Build it for the folder of the files of the site:
+#
+#   espuki build --target wasm32-unknown-unknown examples/garden.espuki files/garden.wasm
+import "../widget_programs.espuki".
+
+import "javascript".
+
+# What the page shows with the widget, and what the widget sends.
+Struct [$color U8String] → Plot.
+
+Struct [$flowers NaturalNumber] → Planted.
+
+# A flower with its place and the moment when it started to grow, in milliseconds.
+Struct [[$x, $y, $since] Float64] → Flower.
+
+# The garden, and whether the browser will ask for a picture.
+Struct [$color U8String, $flowers (List of Flower), $isMoving Boolean] → Garden.
+
+Struct [[$x, $y] Float64] → Point.
+
+Sum [$plot Plot, $press Point, $frame Float64] → GardenEvent.
+
+core {frames} PageFunction {page function 1}.
+
+core {presses} PageFunction {page function 2}.
+
+core {empty garden} Garden {Garden [$color "", $flowers [], $isMoving false]}.
+
+core {Garden $garden after GardenEvent $event} Garden {
+  event match [
+    $plot {garden with [$color (_ $color), $isMoving true]},
+    $press {
+      # The next picture says when the flower started.
+      garden with [
+        $flowers ((garden $flowers) followed by [Flower [$x (_ $x), $y (_ $y), $since 0.0]]),
+        $isMoving true
+      ]
+    },
+    $frame {
+      _ → time.
+      (garden $flowers) map {((_ $since) equals 0.0) match [$true {_ with [$since time]}, $false {_}]} → flowers.
+      garden with [$flowers flowers, $isMoving (flowers any {(size of _ at time) less than 1.0})]
+    }
+  ]
+}.
+
+# How large a flower is at a time: from 0 to 1.
+core {size of Flower $flower at Float64 $time} Float64 {
+  ((time minus (flower $since))! divided by 1000.0)! → age.
+  (age greater than 1.0) match [$true {1.0}, $false {age}]
+}.
+
+# How many flowers the garden has now, when an event planted one.
+core {planted in Garden $garden by GardenEvent $event} Planted? {
+  event match [
+    $press {Planted [$flowers (length of (garden $flowers))]},
+    [$plot, $frame] {nothing}
+  ]
+}.
+
+# Whether the program has to ask for a picture, which the browser does not do yet.
+core {Garden $next starts to move after Garden $garden and GardenEvent $event} Boolean {
+  event match [
+    $frame {next $isMoving},
+    [$plot, $press] {(next $isMoving) and (not (garden $isMoving))}
+  ]
+}.
+
+core {circle of Flower $flower at Float64 $time} (List of Float64) {
+  [
+    flower $x,
+    flower $y,
+    (16.0 times (size of flower at time))!,
+    0.0,
+    6.283185307179586
+  ]
+}.
+
+core {rest of (List of Flower) $flowers} (List of Flower) {flowers without first 1}.
+
+shell {draw (List of Flower) $flowers at Float64 $time in JavaScriptObject $context} Nothing {
+  (first of flowers) match [
+    $none {},
+    $some {
+      _ → flower.
+      context runs "beginPath" with [].
+      context runs "arc" with numbers (circle of flower at time).
+      context runs "fill" with [].
+      draw (rest of flowers) at time in context
+    }
+  ]
+}.
+
+shell {show Garden $garden after GardenEvent $event in JavaScriptObject $context} Nothing {
+  event match [
+    $frame {
+      _ → time.
+      context runs "clearRect" with numbers [0.0, 0.0, 320.0, 200.0].
+      context sets "fillStyle" to (js (garden $color)).
+      draw (garden $flowers) at time in context
+    },
+    [$plot, $press] {}
+  ]
+}.
+
+# Lives with the events until the queue closes, which ends the program.
+shell {
+  grow Garden $garden with (Queue of GardenEvent) $events in JavaScriptObject $context
+} Nothing {
+  take from events; match [
+    $none {},
+    $some {
+      _ → event.
+      garden after event → next.
+      show next after event in context.
+      (planted in next by event) match [$none {}, $some {send _ to the page}].
+      (next starts to move after garden and event) match [$true {(browser) runs "requestAnimationFrame" with (js (frames))}, $false {}].
+      grow next with events in context
+    }
+  ]
+}.
+
+core {shown Plot $plot} GardenEvent {GardenEvent [$plot plot]}.
+
+core {frame at Float64 $time} GardenEvent {GardenEvent [$frame time]}.
+
+core {press at Float64 $x and Float64 $y} GardenEvent {GardenEvent [$press (Point [$x x, $y y])]}.
+
+core {PageCall $call is for PageFunction $function} Boolean {(call $function) equals function}.
+
+shell {event of PageCall $call} GardenEvent {
+  (call is for (presses)) match [
+    $true {
+      (call $values) gets object "0" → press.
+      press at (press gets number "offsetX") and (press gets number "offsetY") → event.
+      give back press.
+      event
+    },
+    $false {frame at ((call $values) gets number "0")}
+  ]
+}.
+
+shell {main} Nothing {
+  (browser) gets object "document" → document.
+  (page) gets object "element" → element.
+  document gets object "createElement" with (js "canvas") → canvas.
+  canvas sets "width" to (js 320.0).
+  canvas sets "height" to (js 200.0).
+  element runs "append" with (js canvas).
+  queue GardenEvent → events.
+  answer a widget showing Plot with {
+    _ match [
+      $shown {put (shown _) in events},
+      $called {put (event of _) in events},
+      $removed {close events}
+    ]
+  }.
+  place the part "colors" in element before canvas.
+  canvas runs "addEventListener" with [js "pointerdown", js (presses)].
+  canvas gets object "getContext" with (js "2d") → context.
+  grow (empty garden) with events in context.
+}.

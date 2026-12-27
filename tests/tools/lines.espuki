@@ -82,6 +82,7 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
     (widget (url "none.js") showing (state $draft)) when ((state $draft) equals "broken"),
     (frame of tasks before []) when ((state $draft) equals "frame"),
     (frame of tasks before ["fail"]) when ((state $draft) equals "fail"),
+    (frame of tasks before ["late"]) when ((state $draft) equals "late"),
     $button [$id "show", $onclick (showing 1)] "Show",
     $select [
       $ariaLabel "First",

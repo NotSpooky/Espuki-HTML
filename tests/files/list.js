@@ -3,9 +3,9 @@
 
 export const calls = [];
 
-export default function draw(element, value, send) {
+export default function draw(element, value, send, place, fail) {
   calls.push(['draw', value]);
-  element.send = send;
+  Object.assign(element, { send, fail });
   return {
     update(next) { calls.push(['update', next]); },
     remove() { calls.push(['remove']); },

@@ -1,0 +1,121 @@
+# What a program needs to draw a widget of a page. The program is the module of the widget: `espuki build --target
+# wasm32-unknown-unknown garden.espuki garden.wasm` writes `garden.js`, whose function `client.js` calls (`docs/packages.md`).
+#
+#   answer a widget showing Garden with {...}    runs a block for the first value, for each new one, for the calls of the functions
+#                                                that the program gave to the page, and when the widget goes away
+#   send picked to the page                      an event for the page, as `sending Picked as {...}` of `widget` has it
+#   place the part "colors" in corner            puts a part of the page at the end of an element, or `before` something in it
+#
+# The types say how the values go to JSON and come back, as in the page, so both sides can import the same types.
+import "javascript".
+
+import "json" only [{json value of _}].
+
+import "results" only [{_ then _}].
+
+import "typed_json" only [{json from _}, {value of _ in _}].
+
+# What the page tells to the program of a widget: the value to show, that the widget goes away, after which the program has to end, or a
+# call of a function that the program gave to it.
+core {WidgetNews of Type $given} Type {Sum [$shown given, $removed Nothing, $called PageCall]}.
+
+# The functions of the widget itself. The ones of the program have other numbers.
+core {updates of the widget} PageFunction {page function 4_000_000_001}.
+
+core {end of the widget} PageFunction {page function 4_000_000_002}.
+
+# Which function of the widget a call is for.
+Sum [[$update, $end, $other] Nothing] → WidgetCall.
+
+core {kind of PageCall $call} WidgetCall {
+  ((call $function) equals (updates of the widget)) match [
+    $true {WidgetCall [$update nothing]},
+    $false {
+      ((call $function) equals (end of the widget)) match [$true {WidgetCall [$end nothing]}, $false {WidgetCall [$other nothing]}]
+    }
+  ]
+}.
+
+# A value of the page to give it back to the page.
+core {argument of JavaScriptValue $value} JavaScriptArgument {
+  value match [
+    $nothing {js nothing},
+    $truth {js _},
+    $number {js _},
+    $text {js _},
+    $object {js _}
+  ]
+}.
+
+core {arguments of JavaScriptValue $value} (List of JavaScriptArgument) {[argument of value]}.
+
+shell {give back the object in JavaScriptValue $value} Nothing {value match [$object {give back _}, [$nothing, $truth, $number, $text] {}]}.
+
+core {news of a value U8String $text for Type $given} (Result of (WidgetNews of given)) {
+  (json value of text) then {value of given in _} → read.
+  read match [
+    $failed {[$failed _]},
+    $succeeded {[$succeeded ((WidgetNews of given) [$shown _])]}
+  ]
+}.
+
+core {end of a widget showing Type $given} (WidgetNews of given) {(WidgetNews of given) [$removed nothing]}.
+
+core {PageCall $call for a widget showing Type $given} (WidgetNews of given) {(WidgetNews of given) [$called call]}.
+
+# The news of a value that the page gives, or an exception that says what is wrong with it.
+shell {news of JavaScriptValue $value for Type $given} (WidgetNews of given) {
+  (browser) gets object "JSON" → converter.
+  converter gets text "stringify" with (arguments of value) → text.
+  give back converter.
+  give back the object in value.
+  (news of a value text for given) match [$failed {throw (_ $message)}, $succeeded {_}]
+}.
+
+# Runs a block for what the page tells. The first value comes at once.
+shell {
+  answer a widget showing Type $given with (ShellBlock [$input (WidgetNews of given), $result Nothing]) $answer
+} Nothing {
+  answer page calls with {
+    _ → call.
+    (kind of call) match [
+      $update {answer of (news of ((call $values) gets "0") for given)},
+      $end {answer of (end of a widget showing given)},
+      $other {answer of (call for a widget showing given)}
+    ]
+  }.
+  (page) sets "update" to (js (updates of the widget)).
+  (page) sets "remove" to (js (end of the widget)).
+  answer of (news of ((page) gets "value") for given)
+}.
+
+# Sends a value to the page of the widget.
+shell {send (Type $sent) $value to the page} Nothing {
+  (browser) gets object "JSON" → converter.
+  converter gets "parse" with (js (json text of value)) → parsed.
+  give back converter.
+  (page) runs "send" with (arguments of parsed).
+  give back the object in parsed
+}.
+
+core {json text of (Type $sent) $value} U8String {(json from value) $text}.
+
+# Puts a part of the page at the end of an element of the widget, or before something in it, or throws an exception when the widget
+# holds no part with that name. A widget that went away while its program was loading holds none, and hears so right after it
+# started.
+shell {
+  place the part U8String $name in JavaScriptObject $place (before JavaScriptObject? $next or nothing)
+} Nothing {
+  ((page) gets truth "place" with (part name for place before next)) match [
+    $true {},
+    $false {
+      (page) gets object "element" → element.
+      (element gets truth "isConnected") match [$true {throw (no part name)}, $false {}].
+      give back element.
+    }
+  ]
+}.
+
+core {part U8String $name for JavaScriptObject $place before JavaScriptObject? $next} (List of JavaScriptArgument) {next match [$none {[js name, js place]}, $some {[js name, js place, js _]}]}.
+
+core {no part U8String $name} U8String {["The widget has no part with the name ", name, "."] separated by ""}.

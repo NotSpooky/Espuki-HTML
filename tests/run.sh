@@ -49,8 +49,15 @@ start first with_program first first
 start long with_program long site
 start failures with_program failures failing accounts
 start internet with_program internet internet
+# The garden is a program for a page, whose linker can be the one of Rust.
+in_browser() {
+  linker=$(ls -d "$HOME"/.rustup/toolchains/*/lib/rustlib/*/bin/gcc-ld 2>/dev/null | head -n 1)
+  PATH="$PATH:$linker" "$espuki" build --target wasm32-unknown-unknown examples/garden.espuki "$results/garden.wasm" || return 1
+  with_program chromium menus first versions accounts waits plots
+}
+
 if [ -n "$CHROMIUM" ]; then
-  start chromium with_program chromium menus first versions accounts waits
+  start chromium in_browser
 else
   start chromium echo 'skipped the check in a real browser, because the variable CHROMIUM does not have the path of one'
 fi

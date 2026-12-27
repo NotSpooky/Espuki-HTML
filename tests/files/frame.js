@@ -1,8 +1,9 @@
 // A module for a widget that holds parts of the page, which `tests/client.mjs` uses. It puts each part that its value names
 // in a box of its own, in the order of the value.
 
-export default function draw(element, names, send, place) {
+export default function draw(element, names, send, place, fail) {
   if (names.includes('fail')) throw new Error('The module cannot draw this.');
+  element.fail = fail;
   const frame = document.createElement('article');
   element.insertBefore(frame, null);
   const boxes = new Map();
@@ -15,6 +16,7 @@ export default function draw(element, names, send, place) {
       frame.insertBefore(box, null);
     }
   }
-  show(names);
+  // With this name, it only places the first part.
+  show(names.includes('late') ? names.slice(0, 1) : names);
   return { update: show };
 }

@@ -353,6 +353,31 @@ const tests = {
     await page.end();
   },
 
+  async 'should show the parts that a module did not place when it breaks later, and go on'() {
+    const { error } = console;
+    const problems = [];
+    console.error = (...said) => problems.push(said);
+    const page = open();
+    await page.settled();
+    page.type('late');
+    await page.until(() => page.named('article'), 'the module places a part');
+    const widget = page.named('espuki-widget');
+    const problem = new Error('The module broke.');
+    assert.equal(all(widget, 'p').length, 1);
+    widget.fail(problem);
+    assert.deepEqual([widget.hasAttribute('data-failed'), all(widget, 'p').length, problems], [true, 2, [['The widget frame.js failed.', problem]]]);
+    all(all(widget, 'p')[1], 'button')[0].dispatch('click');
+    await page.until(() => !widget.textContent.includes('done'), 'the program answers to the part');
+    page.type('');
+    await page.until(() => page.named('espuki-widget') === undefined, 'the widget goes away');
+    // It says nothing about a widget that is not there any more.
+    const before = page.root.childNodes[0].childNodes.length;
+    widget.fail(problem);
+    assert.equal(page.root.childNodes[0].childNodes.length, before);
+    console.error = error;
+    await page.end();
+  },
+
   async 'should say what is wrong with a widget and go on'() {
     const problems = [];
     const { error, warn } = console;

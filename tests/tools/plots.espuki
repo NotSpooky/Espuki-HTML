@@ -1,0 +1,89 @@
+# A page with two gardens, whose module is the program `examples/garden.espuki`, for `tests/chromium.mjs`. Each one has a list of colors
+# of the page inside, and words for a browser that cannot run it. The argument of the program is the folder with the module.
+import "../../examples/garden.espuki" only [Planted, Plot].
+
+import "../../html.espuki".
+
+import "../../server.espuki".
+
+import "../../widgets.espuki".
+
+Struct [$name U8String, $color U8String, $flowers NaturalNumber] → Bed.
+
+Struct [$beds (List of Bed), $isOpen Boolean] → Beds.
+
+Struct [$name U8String, $color U8String] → Choice.
+
+Struct [$name U8String, $planted Planted] → Planting.
+
+Sum [$chose Choice, $planted Planting, [$opened, $closed] Nothing] → BedEvent.
+
+core {colors} (List of U8String) {["#ff7eb6", "#4dabf7"]}.
+
+core {color list of Bed $bed} (Html of BedEvent) {
+  bed $name → name.
+  $select [
+    $ariaLabel ("Color of " joined with name),
+    $value (bed $color),
+    $onchange (with text {BedEvent [$chose (Choice [$name name, $color _])]})
+  ] ((colors) map {$option [$value _] _})
+}.
+
+core {garden of Bed $bed} (Html of BedEvent) {
+  bed $name → name.
+  $section [$key name, $id name] [
+    $p [] ([name, U8String of (bed $flowers)] separated by " "),
+    widget (url "/garden.js") showing (Plot [$color (bed $color)]) sending Planted as {BedEvent [$planted (Planting [$name name, $planted _])]} holding [
+      [$name "colors", $part (color list of bed)],
+      [
+        $name "instead",
+        $part ($p [] "Your browser cannot show the garden. It needs a newer version.")
+      ]
+    ]
+  ]
+}.
+
+core {beds page Beds $beds} (Html of BedEvent) {
+  $main [] [
+    $h1 [] "Gardens",
+    $button [$onclick (BedEvent [$closed nothing])] "Close",
+    $button [$onclick (BedEvent [$opened nothing])] "Open",
+    (beds $isOpen) match [$true {group of ((beds $beds) map {garden of _})}, $false {no html}]
+  ]
+}.
+
+core {Bed $bed after BedEvent $event} Bed {
+  event match [
+    $chose {
+      ((_ $name) equals (bed $name)) match [$true {bed with [$color (_ $color)]}, $false {bed}]
+    },
+    $planted {
+      ((_ $name) equals (bed $name)) match [$true {bed with [$flowers ((_ $planted) $flowers)]}, $false {bed}]
+    },
+    [$opened, $closed] {bed}
+  ]
+}.
+
+core {Beds $beds after BedEvent $event} Beds {
+  event match [
+    [$chose, $planted] {beds with [$beds ((beds $beds) map {_ after event})]},
+    $opened {beds with [$isOpen true]},
+    $closed {beds with [$isOpen false]}
+  ]
+}.
+
+core {two beds} Beds {
+  Beds [
+    $beds (["left", "right"] map {Bed [$name _, $color ((colors) at 0), $flowers 0]}),
+    $isOpen true
+  ]
+}.
+
+core {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
+
+input {given folder} (Result of FilePath) {program arguments; folder in _}.
+
+shell {main} Nothing {
+  given folder; match [$failed {throw (_ $message)}, $succeeded {_}] → folder.
+  serve "Gardens" at 0 from (two beds) showing {beds page _} answering {(_ $state) after (_ $event)} with files in folder
+}.
