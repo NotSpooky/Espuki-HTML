@@ -33,6 +33,8 @@ const [menuSite, firstSite] = await Promise.all([start(menus, folder), start(fir
 const browser = await openBrowser();
 const page = await browser.page(menuSite.line.replace('Open ', ''), { width: 800, height: 600 });
 await page.until("document.querySelector('.corner')", 'the page opens');
+// A press before the script runs does nothing.
+await page.pause(300);
 
 const place = (what) => page.run(`(() => { const { left, top, right, bottom } = document.querySelector(${JSON.stringify(what)}).getBoundingClientRect(); return { left, top, right, bottom }; })()`);
 const isOpen = (name, turn) => page.until(`document.querySelector('.menu[open] p')?.textContent === '${name} ${turn}'`, `the menu ${name} ${turn} opens`);
@@ -41,12 +43,15 @@ const isClosed = () => page.until("!document.querySelector('.menu') && !document
 const problemsOf = (tab) => tab.problems.filter((problem) => !problem.includes('/favicon.ico'));
 const focused = () => page.run('document.activeElement.textContent');
 
+// Makes a page go to another document, after the answer to this.
+const leave = (tab, code) => tab.run(`setTimeout(() => { ${code}; }), undefined`);
+
 // A page of the site of the first answers, whose script waits until `release`.
 async function early(address) {
   const tab = await browser.page(firstSite.line.replace('Open ', ''), { width: 800, height: 600, held: '*/client.js' });
   await tab.until("document.querySelector('main')", 'the first answer');
   if (address) {
-    await tab.run(`location.href = ${JSON.stringify(address)}`);
+    await leave(tab, `location.href = ${JSON.stringify(address)}`);
     await tab.until(`location.pathname === ${JSON.stringify(address)} && document.querySelector('main') && document.readyState !== 'loading'`, `the document of ${address}`);
   }
   const has = (id, words) => tab.until(`document.getElementById('${id}').textContent.includes(${JSON.stringify(words)})`, `${id} has ${words}`);
@@ -172,6 +177,20 @@ const tests = {
     await tab.close();
   },
 
+  async 'should count until a moment also before the script runs, with the clock of the server'() {
+    const tab = await early('/timed');
+    const soon = "document.getElementById('soon').textContent";
+    assert.match(await tab.run(soon), /^0:0[12]$/);
+    // The computer of the person has another time.
+    await tab.run('Date.now = () => 0');
+    await tab.release();
+    await tab.has('said', 'soon is over');
+    assert.equal(await tab.run(soon), '0:00');
+    assert.equal(await tab.run("document.getElementById('late').textContent"), '3 h 20 min');
+    assert.deepEqual(problemsOf(tab), []);
+    await tab.close();
+  },
+
   async 'should select the text of a field that had the focus before, and hear about an image that was there'() {
     const tab = await early();
     await tab.join();
@@ -246,12 +265,12 @@ const tests = {
     await joined();
     const session = "document.getElementById('espuki-page').dataset.session";
     const sessions = [await tab.run(session)];
-    await tab.run("location.href = '/arrived'");
+    await leave(tab, "location.href = '/arrived'");
     await tab.until("document.querySelector('em')?.textContent === 'arrived'", 'the other document');
     await joined();
     for (const action of ['history.back()', 'location.reload()']) {
       sessions.push(await tab.run(session));
-      await tab.run(action);
+      await leave(tab, action);
       await tab.until(`location.pathname === '/' && ${session} !== ${JSON.stringify(sessions.at(-1))}`, 'a new answer');
       await joined();
     }

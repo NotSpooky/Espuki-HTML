@@ -17,7 +17,11 @@ import "../../server.espuki".
 
 import "../../widgets.espuki" only [{widget _ showing _ holding _}].
 
+import "../../times.espuki" only [{time now}, {time units _}].
+
 import "optionals" only [{_ or _}].
+
+import "streams" only [{message of _}].
 
 # How many pages got their first event, a browser, and their last event.
 Struct [[$opened, $joined, $ended] NaturalNumber] → Counts.
@@ -26,6 +30,9 @@ Struct [
   $place U8String,
   $network U8String,
   $isDark Boolean,
+  # The moment when the page opened.
+  $begun NaturalNumber,
+  $hasCountdown Boolean,
   $counts Counts,
   $name U8String,
   $note U8String,
@@ -41,7 +48,8 @@ Sum [
   $moment PageMoment,
   [$name, $note, $size, $color, $late] U8String,
   $isReady Boolean,
-  [$sent, $loaded, $closed, $asked, $darkened] Nothing
+  $over U8String,
+  [$sent, $loaded, $closed, $asked, $darkened, $stopped] Nothing
 ] → PageEvent.
 
 core {event at Address $address} PageEvent? {
@@ -57,7 +65,11 @@ core {event at Address $address} PageEvent? {
     "fails",
     "dialog",
     "widget",
-    "moved", "titled", "lost"] contains place) match [$true {PageEvent [$opened place]}, $false {nothing}]
+    "moved",
+    "titled",
+    "lost",
+    "timed"
+  ] contains place) match [$true {PageEvent [$opened place]}, $false {nothing}]
 }.
 
 core {event for PageMoment $moment} PageEvent {PageEvent [$moment moment]}.
@@ -67,6 +79,8 @@ core {first page} Page {
     $place "",
     $network "",
     $isDark false,
+    $begun 0,
+    $hasCountdown true,
     $counts (Counts [[$opened, $joined, $ended] 0]),
     $name "Ana",
     $note "",
@@ -85,15 +99,24 @@ core {theme of Page $page} (Html of Never) {
   (page $isDark) match [$true {"dark"}, $false {"light"}] → theme.
   (page $isDark) match [$true {"night"}, $false {nothing}] → (U8String?) class.
   $html [$dataTheme theme, $style [$colorScheme theme], $class class] [
-    $meta [$name "theme-color", $content ((page $isDark) match [$true {"#000000"}, $false {"#ffffff"}])] []
+    $meta [
+      $name "theme-color",
+      $content ((page $isDark) match [$true {"#000000"}, $false {"#ffffff"}])
+    ] []
   ]
 }.
 
 # What a page says about its document, with a title that changes with the name.
 core {description of Page $page} (Html of Never) {
-  $html [$lang "es", $status (((page $place) equals "lost") match [$true {404}, $false {200}])] [
+  $html [
+    $lang "es",
+    $status (((page $place) equals "lost") match [$true {404}, $false {200}])
+  ] [
     $title [] ([page $name, "<here>"] separated by " "),
-    $meta [$name "description", $content (["The page of \"", page $name, "\""] separated by "")] [],
+    $meta [
+      $name "description",
+      $content (["The page of \"", page $name, "\""] separated by "")
+    ] [],
     $meta [$property "og:image", $content "https://first.example.com/dot.png"] [],
     $link [$rel ["canonical"], $href (url "https://first.example.com/titled")] []
   ]
@@ -147,6 +170,28 @@ core {fields of Page $page} (Html of PageEvent) {
   ]
 }.
 
+# Two moments, in a part of the page that a screen reader reads when it changes.
+core {timed Page $page} (Html of PageEvent) {
+  page $begun → begun.
+  $p [$id "timed", $ariaLive "polite"] [
+    text "Ready in ",
+    $time [$id "soon", $until (begun plus 1200)!, $onended (PageEvent [$over "soon"])] [],
+    text " and ",
+    (page $hasCountdown) match [
+      $true {
+        $time [
+          $id "late",
+          $until (begun plus 12000000)!,
+          $units (time units "day days h min s"),
+          $onended (PageEvent [$over "late"])
+        ] []
+      },
+      $false {$time [$id "late"] "some day"}
+    ],
+    $button [$onclick (PageEvent [$stopped nothing])] "Stop"
+  ]
+}.
+
 core {content of Page $page} (Html of PageEvent) {
   page $place → place.
   (place equals "widget") match [
@@ -172,7 +217,7 @@ core {content of Page $page} (Html of PageEvent) {
             text "after"
           ]
         },
-        $false {fields of page}
+        $false {(place equals "timed") match [$true {timed page}, $false {fields of page}]}
       ]
     }
   ]
@@ -220,7 +265,21 @@ core {Counts $counts after PageEvent $event} Counts {
         $ended {counts with [$ended ((counts $ended) plus 1)!]}
       ]
     },
-    [$name, $note, $size, $color, $late, $isReady, $sent, $loaded, $closed, $asked, $darkened] {counts}
+    [
+      $name,
+      $note,
+      $size,
+      $color,
+      $late,
+      $isReady,
+      $sent,
+      $loaded,
+      $closed,
+      $asked,
+      $darkened,
+      $over,
+      $stopped
+    ] {counts}
   ]
 }.
 
@@ -240,12 +299,21 @@ core {Page $page after PageEvent $event} Page {
     $loaded {page saying "loaded"},
     $closed {page with [$hasDialog false]},
     $asked {page},
+    $over {page saying ([_, "is over"] separated by " ")},
+    $stopped {page with [$hasCountdown false]},
     $darkened {page with [$isDark (not (page $isDark))]}
   ]
 }.
 
-core {(Turn of Page and PageEvent) $turn done with Counts $counts} Page {
-  ((turn $state) after (turn $event)) with [$counts counts, $network (((turn $page) $networkAddress) or "unknown")]
+core {
+  (Turn of Page and PageEvent) $turn done with Counts $counts at NaturalNumber $now
+} Page {
+  (turn $state) $begun; (_ equals 0) match [$true {now}, $false {_}] → begun.
+  ((turn $state) after (turn $event)) with [
+    $counts counts,
+    $begun begun,
+    $network (((turn $page) $networkAddress) or "unknown")
+  ]
 }.
 
 # What the shell has to do for an event.
@@ -279,7 +347,12 @@ core {errand of PageEvent $event} Errand {
       $isReady,
       $sent,
       $loaded,
-      $closed, $asked, $darkened] {Errand [$none nothing]}
+      $closed,
+      $asked,
+      $darkened,
+      $over,
+      $stopped
+    ] {Errand [$none nothing]}
   ]
 }.
 
@@ -321,6 +394,7 @@ shell {main} Nothing {
     (take from counted) match [$none {throw "The counts are not there."}, $some {_ after (turn $event)}] → counts.
     put counts in counted.
     do (errand of (turn $event)) of turn.
-    turn done with counts
+    time now; match [$failed {throw (message of _)}, $succeeded {_}] → now.
+    turn done with counts at now
   } visiting {event at _} with moments {event for _} with files in folder
 }.

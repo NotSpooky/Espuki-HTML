@@ -40,6 +40,26 @@ const PART = 'espuki-part';
 const AROUND = 'html';
 const FROM_PAGE = 'data-page';
 
+// The shortest time between two changes of the countdowns, in milliseconds, so that many of them do not keep the browser busy.
+const TICK = 100;
+
+// The text of a countdown, as `time text of _ seconds in _` of `times.espuki` writes it: a clock, or the largest units with the
+// words for one day, several days, hours, minutes and seconds.
+export function timeText(seconds, units) {
+  const digits = (number) => String(number).padStart(2, '0');
+  if (units === null) {
+    const minutes = Math.floor(seconds / 60);
+    return [...minutes < 60 ? [minutes] : [Math.floor(minutes / 60), digits(minutes % 60)], digits(seconds % 60)].join(':');
+  }
+  const [day, days, hour, minute, second] = units.split(' ');
+  if (seconds < 60) return `${seconds} ${second}`;
+  const minutes = Math.ceil(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const wholeDays = Math.floor(hours / 24);
+  const amounts = wholeDays > 0 ? [[wholeDays, wholeDays === 1 ? day : days], [hours % 24, hour]] : [[hours, hour], [minutes % 60, minute]];
+  return amounts.filter(([count]) => count > 0).map((amount) => amount.join(' ')).join(' ');
+}
+
 // Compares two paths by the place of their elements in the page.
 function comparePaths(first, second) {
   const at = first.findIndex((place, level) => place !== second[level]);
@@ -85,6 +105,12 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   let given = new Map();
   const { documentElement } = document;
   const language = root.getAttribute('data-language') ?? documentElement.getAttribute('lang');
+  // The elements that say how much time is left, each one with the moment that has already passed there, if the page heard of it.
+  const countdowns = new Map();
+  let ticking = 0;
+  // How far the clock that counts since the page opened is behind the time of the server. Until the server says it, the clock
+  // of this computer counts, which is the same one for an app in a window.
+  let behind = Date.now() - performance.now();
   // What the server or the page before wrote in the head, until the first version takes it.
   const headWritten = [...document.head.querySelectorAll(`[${FROM_PAGE}]`)];
   const open = new AbortController();
@@ -196,6 +222,12 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
 
   function setAttribute(node, name, value) {
     const { fields } = known.get(node);
+    if (name === 'until' && value !== null) {
+      countdowns.set(node, countdowns.get(node) ?? null);
+    } else if (name === 'until') {
+      countdowns.delete(node);
+      node.replaceChildren();
+    }
     const isField = (name === 'value' && ['input', 'select', 'textarea'].includes(node.localName))
       || (name === 'checked' && node.localName === 'input')
       || (name === 'open' && node.localName === 'dialog');
@@ -533,6 +565,31 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     if (names !== before.join(' ')) documentElement.setAttribute(FROM_PAGE, names);
   }
 
+  // Writes the time that is left in each countdown, tells the page about the ones that ended, and waits for the next change.
+  function tick() {
+    clearTimeout(ticking);
+    const now = performance.now() + behind;
+    const over = [];
+    let next = Infinity;
+    for (const [node, passed] of countdowns) {
+      if (!isKept(node)) {
+        countdowns.delete(node);
+        continue;
+      }
+      const until = Number(node.getAttribute('until'));
+      const left = Math.max(until - now, 0);
+      const text = timeText(Math.ceil(left / 1000), node.getAttribute('units'));
+      if (node.textContent !== text) node.textContent = text;
+      if (left > 0) next = Math.min(next, left % 1000 || 1000);
+      else if (passed !== until && node.isConnected) over.push([node, until]);
+    }
+    if (next < Infinity) ticking = setTimeout(tick, Math.max(next, TICK));
+    for (const [node, until] of over) {
+      countdowns.set(node, until);
+      node.dispatchEvent(new Event('ended'));
+    }
+  }
+
   root.addEventListener('compositionstart', () => { composing = true; }, open);
   root.addEventListener('compositionend', () => { composing = false; settle(); }, open);
 
@@ -574,13 +631,21 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       if (active?.hasAttribute('autoselect') && (active !== focused || (written.has(active) && !isTouched(active)))) active.select();
       written.clear();
       send({ drawn: version });
+      if (countdowns.size > 0) tick();
       if (waiting !== null && answered === sent) tell(waiting);
       settleWidgets();
+    },
+
+    // Says how far `performance.now()` is behind the time of the server.
+    setClock(milliseconds) {
+      behind = milliseconds;
+      tick();
     },
 
     // Leaves `root` empty, for another page.
     close() {
       open.abort();
+      clearTimeout(ticking);
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== boxes);
       root.replaceChildren();
       known.get(root).children = [];
@@ -728,6 +793,13 @@ export function connect(root) {
     if (page === null) shown = at;
     const place = new URLSearchParams({ at, session, version: page?.version ?? 0 });
     source = new EventSource(`/changes?${place}`);
+    // What the server says about the time takes a while to arrive, so the largest difference of a connection is the best one. The
+    // countdowns are never ahead of the server.
+    let behind = -Infinity;
+    source.addEventListener('time', ({ data }) => {
+      behind = Math.max(behind, Number(data) - performance.now());
+      page.setClock(behind);
+    });
     source.addEventListener('session', ({ data }) => {
       if (data !== session) {
         session = data;

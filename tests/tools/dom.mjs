@@ -52,6 +52,11 @@ class Node {
 
   get textContent() { return this.childNodes.map((child) => child.textContent).join(''); }
 
+  set textContent(data) {
+    this.replaceChildren();
+    if (data) this.insertBefore(new Text(data), null);
+  }
+
   contains(node) { return node === this || (node?.parentNode ? this.contains(node.parentNode) : false); }
 
   remove() {

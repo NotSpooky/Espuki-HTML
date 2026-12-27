@@ -375,7 +375,7 @@ shell {
                   send (bytes of (going to destination for visitor with secret from site)) to browser connection.
                 },
                 $none {
-                  send (bytes of (document of site for visitor with secret showing ((newest page of screen) $nodes) of page session)) to browser connection.
+                  send (bytes of (document of site for visitor with secret showing ((newest page of screen) $nodes) of page session at (moment now))) to browser connection.
                   async {
                     wait (least of grace and (time to join)) milliseconds.
                     put (left (opened $name) after connection 0 for event) in news.

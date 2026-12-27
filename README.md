@@ -147,6 +147,36 @@ core {name field U8String $name} (Html of NameEvent) {
   selected, so that the person can write another one in its place.
 - Give `$key` to the items of a list that can move or go away. Then each one keeps its element, its focus and its scroll.
 
+## Countdowns
+
+`$until` in a `$time` shows how much time is left until a moment, and `$onended` tells the program that it came:
+
+```espuki
+import "times.espuki" only [{time units _}].
+
+Sum [$ready NaturalNumber, $asked Nothing] → JobEvent.
+
+core {job NaturalNumber $id ready at NaturalNumber $moment} (Html of JobEvent) {
+  $p [] [
+    text "Ready in ",
+    $time [$until moment, $onended (JobEvent [$ready id])] [],
+    text ", or tomorrow in ",
+    $time [$until (moment plus 86_400_000)!, $units (time units "day days h min s")] []
+  ]
+}.
+```
+
+- The browser writes the number, so the program gets no event for each second. It is a clock, as `4:59` or `1:04:59`. With `$units`,
+  which has the words for one day, several days, hours, minutes and seconds, it has the largest units: `45 s`, `12 min`,
+  `3 h 20 min`, `1 day 4 h`. It never says less time than there is, except the minutes of more than a day.
+- A moment is in milliseconds since the start of 1970, by the clock of the computer of the program. `time now` of `times.espuki`
+  gives the current one. The number is right when the clock of the person is wrong, because the server says what time it is.
+- The event comes once for each moment, also when it was over before the page opened. It comes from the browser of the person, so
+  check the time in the program before you give something for it.
+- A screen reader reads the number when the person gets to it, and not each time that it changes. When something is ready, say it
+  in a part of the page with `$ariaLive "polite"`.
+- `time text of 720 seconds in units` writes the same words for something else, such as how long a job takes.
+
 ## Dialogs and menus
 
 A `$dialog` is open while the program says so. It is above the rest of the page, which a person cannot use meanwhile, and
@@ -363,6 +393,7 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 | `html.espuki` | the elements, the types of the parts, the events, `Url` and `HtmlText` |
 | `elements.espuki` | the rules: the elements, their attributes and the values that they take |
 | `writing.espuki` | the HTML of a part as a text, and whole documents |
+| `times.espuki` | the texts of the countdowns, and `time now` |
 | `changes.espuki` | the changes between two versions of a page |
 | `pages.espuki` | the messages between a page and its program, and `keep page`, `send` and `go to` |
 | `addresses.espuki` | how to read and write the addresses of a site |

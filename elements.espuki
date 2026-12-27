@@ -21,6 +21,7 @@ Struct [$gives U8String, $takes U8String, $text Boolean, $groups U8String?] → 
 #   "url": a `Url`.
 #   "html": an `HtmlText`.
 #   "style": CSS properties with their values.
+#   "units": the `TimeUnits` of a countdown.
 #   "choice": one of the texts in `$choices`.
 Struct [$kind U8String, $choices (List of U8String)] → AttributeRule.
 
@@ -214,6 +215,9 @@ core {attribute rules} (Map [$key U8String, $value AttributeRule]) {
     attributes "reversed" of "ol" are "flag",
     attributes "type" of "ol" are "choice" from ["1", "a", "A", "i", "I"],
     attributes "datetime" of "del ins time" are "text",
+    # Not of HTML: the browser writes the time that is left until a moment, in milliseconds since the start of 1970.
+    attributes "until" of "time" are "whole",
+    attributes "units" of "time" are "units",
     attributes "viewBox preserveAspectRatio width height" of "svg" are "text",
     attributes "href" of "image textPath use" are "url",
     attributes "x y x1 y1 x2 y2 cx cy r rx ry dx dy fx fy width height d points pathLength transform transform-origin viewBox preserveAspectRatio" of "shape" are "text",

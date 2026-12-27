@@ -1,0 +1,98 @@
+# How a countdown writes the time that is left: `$time [$until readyAt] []` in a page.
+#
+# It is a clock, as 4:59 or 1:04:59, or has words when it gets units: `$units (time units "day days h min s")` gives 45 s, 12 min,
+# 3 h 20 min and 1 day 4 h. `timeText` of `client.js` writes the same texts (`@contract page-messages`), which `tests/times.mjs`
+# compares.
+import "results" only [{_ then _}].
+
+import "streams" only [{current time}].
+
+# The words for the units of time.
+U8String made by [
+  # Five words for one day, several days, hours, minutes and seconds, as `time units "día días h min s"`.
+  core {time units U8String $words} TimeUnits {
+    assert (words are time units) because "The units of time are five words: one day, several days, hours, minutes and seconds, as in `day days h min s`.".
+    TimeUnits of words
+  },
+  # The units in the attribute of an element, if they are there.
+  core {time units from U8String $text} TimeUnits? {(text are time units) match [$true {TimeUnits of text}, $false {nothing}]}
+] → TimeUnits.
+
+core {U8String $words are time units} Boolean {
+  words split by " " → each.
+  ((length of each) equals 5) and (each all {not (_ equals "")})
+}.
+
+# A number with two digits.
+core {digits of NaturalNumber $number} U8String {
+  (number less than 10) match [$true {"0" joined with (U8String of number)}, $false {U8String of number}]
+}.
+
+core {clock with NaturalNumber $seconds seconds} U8String {
+  seconds divided by 60 → minutes.
+  digits of (remainder of seconds divided by 60) → rest.
+  (minutes less than 60) match [
+    $true {[U8String of minutes, rest]},
+    $false {
+      [
+        U8String of (minutes divided by 60),
+        digits of (remainder of minutes divided by 60),
+        rest
+      ]
+    }
+  ]; _ separated by ":"
+}.
+
+# Some units of time, such as 3 hours.
+Struct [$count NaturalNumber, $unit U8String] → Amount.
+
+# The largest units of a time, at most two of them. It is rounded up to minutes, so the text never says that something is ready
+# before it is.
+core {words with NaturalNumber $seconds seconds in TimeUnits $units} U8String {
+  (U8String of units) split by " " → names.
+  (seconds plus 59)! divided by 60 → minutes.
+  minutes divided by 60 → hours.
+  hours divided by 24 → days.
+  Amount [$count hours, $unit (names at 2)] → wholeHours.
+  (seconds less than 60) match [
+    $true {[Amount [$count seconds, $unit (names at 4)]]},
+    $false {
+      (days greater than 0) match [
+        $true {
+          [
+            Amount [
+              $count days,
+              $unit ((days equals 1) match [$true {names at 0}, $false {names at 1}])
+            ],
+            wholeHours with [$count (remainder of hours divided by 24)]
+          ]
+        },
+        $false {
+          [
+            wholeHours,
+            Amount [$count (remainder of minutes divided by 60), $unit (names at 3)]
+          ]
+        }
+      ]; keep {(_ $count) greater than 0}
+    }
+  ]; map {[U8String of (_ $count), _ $unit] separated by " "}; separated by " "
+}.
+
+# The text for a time, for a countdown or for how long something takes: `time text of 720 seconds in (time units "day days h min s")`.
+core {time text of NaturalNumber $seconds seconds (in TimeUnits? $units or nothing)} U8String {
+  units match [$none {clock with seconds seconds}, $some {words with seconds seconds in _}]
+}.
+
+# The time of this computer, in milliseconds since the start of 1970, as `$until` takes a moment: `(now plus 300_000)!` is in five
+# minutes.
+input {time now} (Result of NaturalNumber or SystemError) {current time; then {in milliseconds _}}.
+
+core {in milliseconds Integer $nanoseconds} (Result of NaturalNumber or SystemError) {
+  assert (nanoseconds at least 0) because "The clock of this computer is before 1970.".
+  [$succeeded ((NaturalNumber of nanoseconds)! divided by 1000000)]
+}.
+
+# The seconds that are left until a moment, rounded up. Both moments are in milliseconds since the start of 1970.
+core {seconds from NaturalNumber $now until NaturalNumber $moment} NaturalNumber {
+  (moment greater than now) match [$true {(((moment minus now)! plus 999)!) divided by 1000}, $false {0}]
+}.

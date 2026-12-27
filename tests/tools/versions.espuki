@@ -13,7 +13,7 @@ import "../../html.espuki" only [
 
 import "../../pages.espuki" only [{_ as json}].
 
-import "../../writing.espuki" only [{first version _}].
+import "../../writing.espuki" only [{first version _ at _}].
 
 import "json" only [{json of _}].
 
@@ -84,7 +84,7 @@ core {messages for NaturalNumber $pair after NaturalNumber $start} U8String {
     changes from [] to first,
     changes from first to second,
     changes from [] to second
-  ] map {_ match [$none {"null"}, $some {(_ as json) $text}]}; followed by [(json of (U8String of (first version first))) $text]; separated by "\n"
+  ] map {_ match [$none {"null"}, $some {(_ as json) $text}]}; followed by [(json of (U8String of (first version first at 0))) $text]; separated by "\n"
 }.
 
 core {start in (List of U8String) $arguments} (Result of NaturalNumber) {

@@ -22,6 +22,8 @@ import "algorithms" only [{_ starts with _}].
 
 import "json" only [Json].
 
+import "times.espuki" only [TimeUnits].
+
 import "optionals" only [{_ has a value}, {_ or _}, {first value for _ from _}, {values in _}].
 
 import "texts" only [{_ has the text _}].
@@ -189,6 +191,7 @@ core {event in content Type $inner} Type {(event of part (part in inner)) match 
 core {event of element Symbol $tag with Type $given around Type $inner} Type {
   assert ((rule of element tag around inner) takes inner) because "The element does not take this content.".
   assert ((attributes in given) have (needed attribute of element tag)) because "The element needs an attribute for people who cannot see it or use a mouse: `$alt` for an image, `$title` for a frame, `$href` for a link.".
+  assert (not (((attributes in given) have "until") and (not (inner equals (List of Nothing))))) because "A `$time` with `$until` has no content, because the browser writes there the time that is left.".
   (List of U8String) of ((attributes in given) map {problem of _ in element tag}) → problems.
   assert (not (problems contains "name")) because "The element has no attribute with this name.".
   assert (not (problems contains "url")) because "An attribute with an address, such as `$href`, takes a `Url`: `url \"/home\"`, or `url from _` for a text that the program gets.".
@@ -197,6 +200,7 @@ core {event of element Symbol $tag with Type $given around Type $inner} Type {
   assert (not (problems contains "number")) because "This attribute takes a number.".
   assert (not (problems contains "html")) because "This attribute takes an `HtmlText`.".
   assert (not (problems contains "style")) because "The attribute `$style` takes properties of CSS with their values, such as `[$marginTop \"4px\"]`.".
+  assert (not (problems contains "units")) because "The units of a countdown are `TimeUnits`, such as `time units \"day days h min s\"`.".
   assert (problems all {_ equals ""}) because "This attribute takes a text.".
   one event in [event in attributes given, event in content inner]
 }.
@@ -275,6 +279,7 @@ core {U8String $kind takes values of Type $valueType} Boolean {
     [$key "url", $value (valueType equals Url)],
     [$key "html", $value (valueType equals HtmlText)],
     [$key "style", $value (valueType are styles)],
+    [$key "units", $value (valueType equals TimeUnits)],
     [$key "choice", $value (valueType equals U8String)]
   ]; (_ at kind)!
 }.
@@ -290,7 +295,7 @@ core {text of (Type $valueType) $value for Symbol $rule} U8String? {
           (valueType equals (List of U8String)) match [
             $true {(value keep {not (_ equals "")}) separated by " "},
             $false {
-              (([U8String, Url, HtmlText] followed by numbers) contains valueType) match [$true {U8String of value}, $false {style of value}]
+              (([U8String, Url, HtmlText, TimeUnits] followed by numbers) contains valueType) match [$true {U8String of value}, $false {style of value}]
             }
           ]
         }
@@ -698,6 +703,26 @@ Struct [$name U8String, $text U8String?] → AttributeText.
 # How many events a part of a page answers to.
 core {listeners in Node $node} NaturalNumber {node match [$text {0}, $element {_ $handlers}]}.
 
+# The attributes of an element with the ones that it has when the program says nothing else.
+core {
+  attributes (Map [$key U8String, $value U8String]) $written of U8String $tag with the usual ones
+} (Map [$key U8String, $value U8String]) {
+  # Without a type, a browser sends the form around a button at each click.
+  (tag equals "button") match [
+    $true {written with "type" as ((written at "type") or "button")},
+    $false {
+      # A screen reader does not read each change of a countdown, also inside a part whose changes it reads.
+      ((written at "until") has a value) match [
+        $true {
+          written with "role" as ((written at "role") or "timer") → timer.
+          timer with "aria-live" as ((written at "aria-live") or "off")
+        },
+        $false {written}
+      ]
+    }
+  ]
+}.
+
 core {
   element U8String $tag with (List of AttributeText) $attributes and key U8String? $key answering (List of Listener) $listeners around (List of Node) $children or html U8String? $html
 } Node {
@@ -712,8 +737,7 @@ core {
     $element (Element [
       $tag tag,
       $key key,
-      # Without a type, a browser sends the form around a button at each click.
-      $attributes ((tag equals "button") and (not ((written at "type") has a value)); match [$true {written with "type" as "button"}, $false {written}]),
+      $attributes (attributes written of tag with the usual ones),
       $listeners listeners,
       $children children,
       $html html,

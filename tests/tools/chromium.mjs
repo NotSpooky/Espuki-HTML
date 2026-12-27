@@ -100,7 +100,9 @@ export async function openBrowser() {
       return node ? placeOf(node) : null;
     })()`);
     const until = async (code, what = code, time = 5000) => {
-      for (const end = Date.now() + time; Date.now() < end; await pause(30)) if (await run(code)) return;
+      // A page that goes away for another one answers nothing.
+      const isTrue = () => run(code).catch((problem) => { if (/navigated|context/.test(problem.message)) return false; throw problem; });
+      for (const end = Date.now() + time; Date.now() < end; await pause(30)) if (await isTrue()) return;
       throw new Error(`This did not happen: ${what}`);
     };
     const mouse = (type, x, y, more = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !more.buttons ? 'none' : 'left', clickCount: 1, ...more });

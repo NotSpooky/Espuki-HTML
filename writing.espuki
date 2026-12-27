@@ -1,7 +1,15 @@
 # How HTML writes the parts of a page: for a page that a server sends, a file or an email.
 import "html.espuki" only [Element, HtmlText, Node, Url, {Html of _}, {trusted html _}].
 
-import "optionals" only [{_ or _}, {first value for _ from _}].
+import "optionals" only [{_ has a value}, {_ or _}, {first value for _ from _}].
+
+import "times.espuki" only [
+  TimeUnits,
+  {seconds from _ until _},
+  {time text of _ seconds in _},
+  {time units from _}
+].
+
 import "maps" only [{last value for each key in _}].
 
 # What the writer knows about the elements around some nodes.
@@ -12,7 +20,9 @@ Struct [
   $chosen U8String?,
   # Whether `client.js` goes on with the page in the browser. It makes again what the browser reads in another way, so there
   # is no assertion against it.
-  $goesOn Boolean
+  $goesOn Boolean,
+  # The time of the server, for the countdowns.
+  $now NaturalNumber?
 ] → Surroundings.
 
 # The elements that a browser closes when another one starts inside them, with the ones that do it.
@@ -161,7 +171,10 @@ core {PageSurroundings $around marked} PageSurroundings {
   (around $attributes) without "status" → attributes.
   ((entries of attributes) map {_ $key}) separated by " " → names.
   around with [
-    $attributes ((names equals "") match [$true {around $attributes}, $false {(around $attributes) with "data-page" as names}]),
+    $attributes ((names equals "") match [
+      $true {around $attributes},
+      $false {(around $attributes) with "data-page" as names}
+    ]),
     $head ((around $head) map {
       _ match [
         $text {Node [$text _]},
@@ -182,6 +195,17 @@ core {
   (around $title) or usual
 }.
 
+# The text of a countdown when somebody knows what time it is, or nothing for any other element.
+core {time left in Element $element at NaturalNumber? $now} U8String? {
+  element $attributes → attributes.
+  (attributes at "until") match [$none {nothing}, $some {NaturalNumber from _}] → (NaturalNumber?) until.
+  (attributes at "units") match [$none {nothing}, $some {time units from _}] → (TimeUnits?) units.
+  ((until has a value) and (now has a value)) match [
+    $true {time text of (seconds from now! until until!) seconds in units},
+    $false {nothing}
+  ]
+}.
+
 core {element Element $element inside Surroundings $around} U8String {
   element $tag → tag.
   assert ((around $goesOn) or ((around $open) all {tag can start inside _})) because "A browser would end the element around this one before it starts, so the page would have another structure. A `p` only has words, and a link, a button or a form has none like itself.".
@@ -194,7 +218,12 @@ core {element Element $element inside Surroundings $around} U8String {
       (tag equals "textarea") match [
         $true {escaped (((element $attributes) at "value") or "")},
         $false {
-          (element $html) match [$some {_}, $none {nodes (element $children) inside inside}]
+          (time left in element at (around $now)) match [
+            $some {escaped _},
+            $none {
+              (element $html) match [$some {_}, $none {nodes (element $children) inside inside}]
+            }
+          ]
         }
       ] → content.
       # A browser leaves out the first line break after these starts.
@@ -206,12 +235,12 @@ core {element Element $element inside Surroundings $around} U8String {
 
 # A part of a page as HTML writes it.
 core {written (Html of (Type $event)) $html} HtmlText {
-  trusted html (nodes (html $nodes) inside (Surroundings [$open [], $chosen nothing, $goesOn false]))
+  trusted html (nodes (html $nodes) inside (Surroundings [$open [], $chosen nothing, $goesOn false, $now nothing]))
 }.
 
 # The first version of a page as HTML writes it for a browser where `client.js` goes on with it.
-core {first version (List of Node) $nodes} HtmlText {
-  trusted html (nodes nodes inside (Surroundings [$open [], $chosen nothing, $goesOn true]))
+core {first version (List of Node) $nodes at NaturalNumber $now} HtmlText {
+  trusted html (nodes nodes inside (Surroundings [$open [], $chosen nothing, $goesOn true, $now now]))
 }.
 
 # The words in some nodes.
@@ -259,7 +288,7 @@ core {
     "</title>",
     links separated by "",
     programs separated by "",
-    nodes (around $head) inside (Surroundings [$open [], $chosen nothing, $goesOn false]),
+    nodes (around $head) inside (Surroundings [$open [], $chosen nothing, $goesOn false, $now nothing]),
     "</head><body>",
     U8String of content,
     "</body></html>\n"

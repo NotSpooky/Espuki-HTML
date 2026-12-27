@@ -1,0 +1,17 @@
+# Writes some times as countdowns do, for `tests/times.mjs`: in each line the seconds, the clock and the words.
+import "../../times.espuki" only [{time text of _ seconds}, {time text of _ seconds in _}, {time units _}].
+
+core {line of NaturalNumber $seconds} U8String {
+  [
+    U8String of seconds,
+    time text of seconds seconds,
+    time text of seconds seconds in (time units "día días h min s")
+  ] separated by "|"
+}.
+
+# Each second of two hours, and then steps that reach many days.
+core {all lines} TerminalText {
+  ((NaturalNumber of 0) until 7300) followed by (((NaturalNumber of 0) until 3000) map {(_ times 397)!}); map {line of _}; separated by "\n"; TerminalText of _
+}.
+
+shell {main} Nothing {print (all lines)}.

@@ -26,13 +26,15 @@ import "streams".
 
 import "time".
 
+import "times.espuki" only [{time now}].
+
 # How many pages the server keeps at the same time.
 core {page limit} NaturalNumber {10000}.
 
 # How many files the server keeps for a page.
 core {file limit} NaturalNumber {1000}.
 
-# What goes to the browser of a page: a new connection, a message, something to find out whether the browser is still
+# What goes to the browser of a page: a new connection, a message, the time, which also finds out whether the browser is still
 # there, or the end.
 Sum [$connected SystemStream, $message JsonText, $beat Nothing, $ended Nothing] → Telling.
 
@@ -338,7 +340,7 @@ shell {
       _ match [
         $connected {
           _ → next.
-          send (session start session) to browser next.
+          send (session start session at (moment now)) to browser next.
           tell browser from outbox as session through next
         },
         $message {
@@ -346,7 +348,7 @@ shell {
           tell browser from outbox as session through connection
         },
         $beat {
-          tell comment through connection.
+          tell (time event (moment now)) through connection.
           tell browser from outbox as session through connection
         },
         $ended {leave connection}
@@ -371,14 +373,19 @@ shell {send (byte list) $content to browser SystemStream $connection} Nothing {
   ]
 }.
 
-core {session start U8String $session} (byte list) {
-  (start of answer "200 OK" with ["content-type: text/event-stream; charset=utf-8", "x-accel-buffering: no"]) followed by (utf8 bytes of (["event: session\ndata: ", session, "\n\n"] separated by ""))
+# The start of the changes of a page: its name, and the time of the server for the countdowns.
+core {session start U8String $session at NaturalNumber $now} (byte list) {
+  (start of answer "200 OK" with ["content-type: text/event-stream; charset=utf-8", "x-accel-buffering: no"]) followed by (utf8 bytes of (["event: session\ndata: ", session, "\n\n"] separated by ""); followed by (time event now))
 }.
 
 core {event with JsonText $message} (byte list) {utf8 bytes of (["data: ", message $text, "\n\n"] separated by "")}.
 
-# A comment, which a browser skips.
-core {comment} (byte list) {utf8 bytes of ":\n\n"}.
+# The time of the server, in milliseconds since the start of 1970.
+core {time event NaturalNumber $now} (byte list) {
+  utf8 bytes of (["event: time\ndata: ", U8String of now, "\n\n"] separated by "")
+}.
+
+shell {moment now} NaturalNumber {time now; match [$failed {throw (message of _)}, $succeeded {_}]}.
 
 shell {tell (byte list) $content through SystemStream? $connection} Nothing {connection match [$none {nothing}, $some {send content to browser _}]}.
 

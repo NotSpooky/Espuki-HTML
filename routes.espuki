@@ -26,7 +26,7 @@ import "streams" only [{port number}, {utf8 bytes of _}].
 import "writing.espuki" only [
   {_ marked},
   {document _ in _ around _ with _ and _ and _},
-  {first version _},
+  {first version _ at _},
   {surroundings of _},
   {title of _ inside _ in _}
 ].
@@ -200,9 +200,9 @@ core {cookies of Visitor $visitor with U8String $secret for Site $site} (List of
 # The document of a page, with its first version, which `client.js` goes on with (`@contract page-messages`). A page that says
 # that something is wrong has the status for it.
 core {
-  document of Site $site for Visitor $visitor with U8String $secret showing (List of Node) $nodes of page U8String $session
+  document of Site $site for Visitor $visitor with U8String $secret showing (List of Node) $nodes of page U8String $session at NaturalNumber $now
 } HttpAnswer {
-  document of site for visitor with secret showing nodes of page session with status nothing
+  document of site for visitor with secret showing nodes of page session at now with status nothing
 }.
 
 # The document of a page without its content, which the browser gets when it asks for the changes of a new page. The status
@@ -210,22 +210,22 @@ core {
 core {
   document of Site $site for Visitor $visitor with U8String $secret without content
 } HttpAnswer {
-  document of site for visitor with secret showing [] of page nothing with status "503 Service Unavailable"
+  document of site for visitor with secret showing [] of page nothing at 0 with status "503 Service Unavailable"
 }.
 
 core {
-  document of Site $site for Visitor $visitor with U8String $secret showing (List of Node) $nodes of page U8String? $session with status U8String? $status
+  document of Site $site for Visitor $visitor with U8String $secret showing (List of Node) $nodes of page U8String? $session at NaturalNumber $now with status U8String? $status
 } HttpAnswer {
   (site $uploads) match [$none {nothing}, $some {(_ $limit)}] → (NaturalNumber?) limit.
   $div [
     $id "espuki-page",
     $dataTitle (site $title),
-      $dataLanguage (site $language),
+    $dataLanguage (site $language),
     $dataSession session,
     $dataUploads limit
   ] ((Html of Never) [$nodes nodes, $handlers []]) → root.
   (surroundings of nodes) marked → around.
-  document (title of nodes inside around in (site $title)) in (site $language) around (first version (root $nodes)) with (site $styles) and [url "/client.js"] and around → document.
+  document (title of nodes inside around in (site $title)) in (site $language) around (first version (root $nodes) at now) with (site $styles) and [url "/client.js"] and around → document.
   answer (status or (((around $attributes) at "status") or "200 OK")) with (U8String of document) as "text/html" and headers ([
     # Only the scripts of the site can run code in the page.
     [

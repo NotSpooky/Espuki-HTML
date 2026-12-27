@@ -95,6 +95,31 @@ const tests = {
     assert.deepEqual([metas(), all(head, 'link').length], [['#ffffff'], 0]);
   },
 
+  async 'should count until a moment with the clock of the server, and say when it is over'() {
+    const answer = await ask('/timed');
+    assert.match(answer.text, /Ready in <time aria-live="off" id="soon" role="timer" until="\d+">0:02<\/time> and <time aria-live="off" id="late" role="timer" units="day days h min s" until="\d+">3 h 20 min<\/time>/);
+    // The clock of this computer is wrong.
+    const { now } = Date;
+    Date.now = () => now() - 3_600_000;
+    const tab = await openTab('/timed');
+    const time = (id) => tab.all('time').find((node) => node.getAttribute('id') === id);
+    const start = performance.now();
+    assert.equal(time('soon').textContent, '0:02');
+    await tab.until(() => time('soon').textContent === '0:01', 'the next second');
+    await tab.until(() => said(tab).includes('soon is over'), 'the end');
+    const taken = performance.now() - start;
+    assert(taken > 1000 && taken < 1700, `${taken} milliseconds`);
+    Date.now = now;
+    assert.deepEqual([time('soon').textContent, time('late').textContent], ['0:00', '3 h 20 min']);
+    await pause(300);
+    assert.equal(said(tab).filter((words) => words === 'soon is over').length, 1);
+    // The element is not a countdown any more.
+    tab.press('Stop');
+    await tab.until(() => time('late').textContent === 'some day', 'the words of the page');
+    await pause(150);
+    assert.equal(time('late').textContent, 'some day');
+  },
+
   async 'should let browsers keep the files whose name has a hash of their content'() {
     const answers = await Promise.all(files.map((name) => ask(`/${name}`)));
     assert.deepEqual(answers.map(({ text }) => text), files);
