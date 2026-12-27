@@ -168,7 +168,7 @@ const tests = {
     const answer = await ask('/');
     assert.match(answer.text, /<form method="dialog">/);
     assert.match((await ask('/dialog')).text, /<dialog><button type="button">Close<\/button><\/dialog>/);
-    assert.match((await ask('/widget')).text, /<espuki-widget module="\/frame\.js"><espuki-part name="field"><input aria-label="Inside" value="Ana">/);
+    assert.match((await ask('/widget')).text, /<espuki-widget data-loading module="\/frame\.js"><espuki-part name="field"><input aria-label="Inside" value="Ana">/);
   },
 
   async 'should go on with the elements of the document, and get the first event only once'() {

@@ -115,7 +115,8 @@ core {
     $true {attributes without "open"},
     $false {
       (tag equals "espuki-widget") match [
-        $true {attributes without "value"},
+        # The attribute says that the module did not run yet.
+        $true {(attributes without "value") with "data-loading" as ""},
         $false {
           ((tag equals "form") and ((element $listeners) any {(_ $event) equals "submit"})) match [$true {attributes with "method" as "dialog"}, $false {attributes}]
         }

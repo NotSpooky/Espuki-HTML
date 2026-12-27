@@ -309,6 +309,36 @@ const tests = {
     await page.end();
   },
 
+  async 'should say that a widget waits for its module until that runs or fails'() {
+    const page = open();
+    await page.settled();
+    // The modules are there at once, so this looks at the moment when the attribute goes away. A part has another widget inside.
+    const { prototype } = page.root.constructor;
+    const { removeAttribute } = prototype;
+    const { error } = console;
+    let taken = 0;
+    prototype.removeAttribute = function remove(name) {
+      if (name === 'data-loading' && this.hasAttribute(name) && this === page.named('espuki-widget')) taken += 1;
+      removeAttribute.call(this, name);
+    };
+    console.error = () => {};
+    // The last two fail: one when it draws, and one that is not there.
+    for (const [place, [text, isOver]] of [
+      ['frame', () => page.named('article')],
+      ['fail', () => page.named('espuki-widget')?.hasAttribute('data-failed')],
+      ['broken', () => page.named('espuki-widget')?.hasAttribute('data-failed')],
+    ].entries()) {
+      page.type(text);
+      await page.until(isOver, `the module of ${text} is over`);
+      assert.deepEqual([taken, page.named('espuki-widget').hasAttribute('data-loading')], [place + 1, false]);
+      page.type('');
+      await page.until(() => page.named('espuki-widget') === undefined, 'the widget goes away');
+    }
+    Object.assign(prototype, { removeAttribute });
+    console.error = error;
+    await page.end();
+  },
+
   async 'should show the parts of a widget whose module fails'() {
     const { error } = console;
     console.error = () => {};

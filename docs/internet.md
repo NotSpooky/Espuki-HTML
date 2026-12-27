@@ -103,6 +103,8 @@ The program gives the events of these moments to `serve`, after `visiting`:
   Before the script runs, only the links work, and a form does nothing with its fields. That time is short, because browsers keep
   `client.js` until the library has another one. The element `#espuki-page` has the attribute `data-joined` when the page answers,
   for styles and for tests that press something at once.
+- The parts of a [widget](packages.md) are in the first answer before its module runs. A line of CSS
+  [hides them until then](packages.md#until-the-module-runs).
 - No cache keeps a document, because it can have what only its visitor may see. After the button to go back or a reload, the
   browser asks for a new one.
 

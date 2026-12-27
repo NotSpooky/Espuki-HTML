@@ -176,6 +176,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     for (const [name, value] of Object.entries(attributes)) setAttribute(node, name, value);
     if (html === undefined) known.get(node).children = takeChildren(node, children);
     else if (node.innerHTML !== html) node.innerHTML = html;
+    // The server also writes this attribute (`writing.espuki`), so a style can hide the parts until the module runs.
+    if (tag === WIDGET) node.setAttribute('data-loading', '');
   }
 
   // Whether a node that the server wrote is the one of a description. The browser joins the texts that follow each other.
@@ -503,6 +505,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       // The server wrote the parts where the module draws.
       for (const part of known.get(node).children) if (part.parentNode === node) part.remove();
       widget.shown = shownBy(node);
+      node.removeAttribute('data-loading');
       widget.parts = await draw(node, JSON.parse(node.getAttribute('value')), send, placePart) ?? {};
       if (node.contains(focused) && document.activeElement === document.body) focused.focus();
       if (widgets.get(node) === widget) updateWidget(node, widget);
@@ -516,9 +519,10 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   // A widget that fails stays as it is, with the attribute `data-failed`, and the rest of the page goes on, also the parts
   // that it had to place.
   function failWidget(node, widget, problem) {
-    node.setAttribute('data-failed', '');
     console.error(`The widget ${widget.module} failed.`, problem);
     if (widgets.get(node) !== widget) return;
+    node.removeAttribute('data-loading');
+    node.setAttribute('data-failed', '');
     for (const part of known.get(node).children) if (!part.isConnected) node.insertBefore(part, null);
   }
 
@@ -549,6 +553,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
       if (goes && isThere) {
         node.replaceChildren();
         node.removeAttribute('data-failed');
+        node.setAttribute('data-loading', '');
         widgets.set(node, {});
       }
     }

@@ -262,6 +262,28 @@ const tests = {
     await tab.close();
   },
 
+  async 'should let a site hide the parts of a widget until its module places them'() {
+    const tab = await early('/widget', '*/frame.js');
+    await tab.until("document.querySelector('[data-joined] espuki-widget[data-loading] > espuki-part input')", 'the widget waits for its module');
+    await tab.run(`(() => {
+      document.head.append(Object.assign(document.createElement('style'), { textContent: 'espuki-widget[data-loading] { visibility: hidden; }' }));
+      globalThis.seen = [];
+      const look = () => {
+        const part = document.querySelector('espuki-part');
+        const { visibility } = getComputedStyle(part);
+        seen.push([visibility, part.closest('article') === null ? 'waiting' : 'placed'].join(' '));
+        requestAnimationFrame(look);
+      };
+      look();
+    })()`);
+    await tab.pause(200);
+    await tab.release();
+    await tab.until("seen.at(-1) === 'visible placed'", 'the module places the part');
+    assert.deepEqual(await tab.run('[...new Set(seen)]'), ['hidden waiting', 'visible placed']);
+    assert.equal(await tab.run("document.querySelector('espuki-widget').hasAttribute('data-loading')"), false);
+    await tab.close();
+  },
+
   async 'should put back the elements that the browser moved in the first answer'() {
     const tab = await early('/moved');
     const children = "JSON.stringify([...document.getElementById('around').childNodes].map((node) => node.textContent))";

@@ -93,6 +93,23 @@ export default function (element, wanted, send, place) {
 - When the module fails, its parts show one after another, so what a person can do there stays.
 - Inside an element with `contenteditable`, give the element around a part `contenteditable="false"`.
 
+## Until the module runs
+
+The first answer of a site has the parts of a widget one after another, so a person and a search engine can read them before any
+script runs. A module that then hides one of them, as a notice that somebody accepted already, would make it flash. The element of
+a widget has the attribute `data-loading` until its module runs, so one line of CSS hides the parts until then:
+
+```css
+espuki-widget[data-loading] { visibility: hidden; }
+```
+
+- The hidden parts keep their place in the page, so nothing moves when the module shows them. Use `display: none` when they should
+  take no space.
+- Write it only for the widgets that need it, as `.notice espuki-widget[data-loading]`, when the parts of others can be read before.
+- The attribute goes away right before the function of the module runs, so the module can measure its element and give the focus to
+  something inside. It also goes away when the module fails, and the parts are seen then.
+- A browser that runs no scripts never shows them. The rule inside `@media (scripting: enabled) { ... }` leaves them there for it.
+
 ## The values
 
 | Espuki | JavaScript |
