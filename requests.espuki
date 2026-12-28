@@ -7,13 +7,16 @@ import "optionals" only [{_ has a value}, {values in _}].
 
 import "streams" only [{byte}, {byte list}, {text from _}, {utf8 bytes of _}].
 
+# The value of a header that a browser or a proxy sent, such as a cookie, a password or an address in the network. No report of a failure shows any of them.
+U8String hidden in reports → HeaderValue.
+
 # A request before its body: its method, its path without the part after `?`, that part, its headers with their names in
 # lowercase, and how many bytes its body has.
 Struct [
   $method U8String,
   $path U8String,
   $query U8String,
-  $headers (Map [$key U8String, $value U8String]),
+  $headers (Map [$key U8String, $value HeaderValue]),
   $size NaturalNumber
 ] → HttpRequest.
 
@@ -66,14 +69,14 @@ core {lowercase U8String $text} U8String {
 }.
 
 # The name and the value of a header.
-core {header in U8String $line} (Struct [$key U8String, $value U8String])? {
+core {header in U8String $line} (Struct [$key U8String, $value HeaderValue])? {
   line split by ":" → parts.
   (length of parts) greater than 1; match [
     $false {nothing},
     $true {
       [
         $key (lowercase (parts at 0)),
-        $value (trimmed ((parts without first 1) separated by ":"))
+        $value (HeaderValue of (trimmed ((parts without first 1) separated by ":")))
       ]
     }
   ]
@@ -93,7 +96,7 @@ core {request in U8String $start and then (byte list) $body} HttpReading {
     $true {
       last value for each key in given → known.
       (words at 1) split by "?" → address.
-      ((known at "content-length") match [$none {0}, $some {NaturalNumber from _}]) → (NaturalNumber?) size.
+      ((known at "content-length") match [$none {0}, $some {NaturalNumber from (U8String of _)}]) → (NaturalNumber?) size.
       # The library takes the bodies with a length, which are the ones that browsers send.
       ((size has a value) and (not ((known at "transfer-encoding") has a value))) match [
         $false {
@@ -147,7 +150,7 @@ core {cookie U8String $name of HttpRequest $request} U8String? {
   ((request $headers) at "cookie") match [
     $none {nothing},
     $some {
-      (_ split by ";") map {(trimmed _) split by "="} → cookies.
+      ((U8String of _) split by ";") map {(trimmed _) split by "="} → cookies.
       first of cookies where {((length of _) equals 2) and ((_ at 0) equals name)}; match [$none {nothing}, $some {_ at 1}]
     }
   ]

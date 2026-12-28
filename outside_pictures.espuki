@@ -12,7 +12,8 @@ import "requests.espuki" only [
   HttpAnswer,
   HttpRequest,
   {answer _ with _ as _ and headers _},
-  {refusal _ because _}
+  {refusal _ because _},
+  HeaderValue
 ].
 
 import "responses.espuki" only [Response, {media type _}, {response _ as _}].
@@ -73,7 +74,7 @@ core {document with the picture at Url $address of OtherSite $site} HttpAnswer {
 # cannot use the address for its own frames or links.
 core {HttpRequest $request is for a frame of this site} Boolean {
   request $headers → headers.
-  ((headers at "sec-fetch-site") equals "same-origin") and ((headers at "sec-fetch-dest") equals "iframe")
+  ((headers at "sec-fetch-site") equals (HeaderValue of "same-origin")) and ((headers at "sec-fetch-dest") equals (HeaderValue of "iframe"))
 }.
 
 # The answer to `/outside-picture?address=...`. It needs no cookie and gives none, because the frame has none, and the address of the

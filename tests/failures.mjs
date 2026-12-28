@@ -13,6 +13,9 @@ import { openBrowser, runTests } from './tools/browser.mjs';
 const [failing, accounts] = process.argv.slice(2);
 assert(accounts, 'Write the paths of the two programs.');
 
+// What only the program may see: who sent a request, and a password of somebody.
+const SENT = { 'x-forwarded-for': '203.0.113.77', authorization: 'Bearer a-hidden-word', 'x-of-a-proxy': 'another-hidden-word' };
+
 // Asks for an address where a program fails, and gives the report of the failure, which has none of the secrets of the browser.
 async function reportAt(path, reason, program, ...given) {
   const child = spawn(program, given, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -26,10 +29,10 @@ async function reportAt(path, reason, program, ...given) {
     assert.equal((await ask('/a/b')).status, 200);
     const secrets = [...cookies.values()];
     assert.deepEqual(secrets.map((secret) => /^[0-9a-f]{32}$/.test(secret)), [true, true]);
-    await assert.rejects(ask(path));
+    await assert.rejects(ask(path, { headers: SENT }));
     const said = await report;
     assert.match(said, reason);
-    for (const secret of secrets) assert(!said.includes(secret), 'The report has a secret.');
+    for (const secret of [...secrets, ...Object.values(SENT)]) assert(!said.includes(secret), `The report has ${secret}.`);
     return said;
   } finally {
     child.kill();

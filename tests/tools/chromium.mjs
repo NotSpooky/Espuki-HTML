@@ -119,6 +119,7 @@ export async function openBrowser(flags = []) {
       const seen = nodes.filter(isSeen);
       if (!what.startsWith('css=')) seen.reverse();
       const node = seen.find((node) => !placeOf(node).isCovered) ?? seen[0];
+      globalThis[Symbol.for('wanted')] = node;
       return node ? placeOf(node) : null;
     })()`);
     const until = async (code, what = code, time = 5000) => {
@@ -128,9 +129,34 @@ export async function openBrowser(flags = []) {
       throw new Error(`This did not happen: ${what}`);
     };
     const mouse = (type, x, y, more = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' && !more.buttons ? 'none' : 'left', clickCount: 1, ...more });
+    // Where something is once it stands still: a page that just appeared can still move, and a press would land beside what the test means. What never
+    // stands still, such as a part of a game, is where it was the last time.
     const where = async (what) => {
-      for (const end = Date.now() + 4000; Date.now() < end; await pause(50)) { const found = await find(what); if (found) return found; }
+      let before = null;
+      for (const end = Date.now() + 4000; Date.now() < end; await pause(before ? 20 : 50)) {
+        const found = await find(what);
+        if (found && before && ['left', 'top', 'width', 'height'].every((side) => found[side] === before[side])) return found;
+        before = found;
+      }
+      if (before) return before;
       throw new Error(`Nothing to press: ${what}`);
+    };
+    // Notes in the page whether the next press lands on what `where` found last, and gives a function that fails when it does not.
+    const watchPress = async (what) => {
+      const isWatched = await run(`(() => {
+        const wanted = globalThis[Symbol.for('wanted')];
+        if (!wanted) return false;
+        globalThis[Symbol.for('landed')] = null;
+        addEventListener('pointerdown', ({ target }) => {
+          globalThis[Symbol.for('landed')] = wanted.contains(target) ? 'there' : \`<\${target.localName} class="\${target.getAttribute?.('class') ?? ''}">\`;
+        }, { capture: true, once: true });
+        return true;
+      })()`);
+      return async () => {
+        // A page that went away for another one got its press.
+        const landed = isWatched ? await run("globalThis[Symbol.for('landed')] ?? null").catch(() => null) : null;
+        if (landed !== null && landed !== 'there') throw new Error(`A press for ${what} landed on ${landed}.`);
+      };
     };
     return {
       send, run, find, where, until, problems, resize, dark, pause, cookies: browserContextId,
@@ -142,6 +168,7 @@ export async function openBrowser(flags = []) {
       async click(what, more = {}) {
         const place = typeof what === 'string' ? await where(what) : what;
         if (place.isCovered) problems.push(`covered: ${what}`);
+        const landed = typeof what === 'string' && !place.isCovered ? await watchPress(what) : () => {};
         if (isPhone) {
           await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: place.x, y: place.y }] });
           await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -150,6 +177,7 @@ export async function openBrowser(flags = []) {
           await mouse('mousePressed', place.x, place.y, more);
           await mouse('mouseReleased', place.x, place.y, more);
         }
+        await landed();
         await pause(120);
       },
       async hover(what) { const place = typeof what === 'string' ? await where(what) : what; await mouse('mouseMoved', place.x, place.y); await pause(120); },

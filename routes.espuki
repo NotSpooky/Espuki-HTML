@@ -16,7 +16,8 @@ import "requests.espuki" only [
   {cookie _ of _},
   {going to _ with headers _},
   {refusal _ because _},
-  {trimmed _}
+  {trimmed _},
+  HeaderValue
 ].
 
 import "streams" only [{port number}, {utf8 bytes of _}].
@@ -136,11 +137,11 @@ Struct [
 # header is what the proxy wrote, and a visitor can invent the others. Without a proxy, anybody could write the whole header, so
 # there is no address.
 core {network address of HttpRequest $request in Site $site} NetworkAddress? {
-  (site $published) match [$none {nothing}, $some {(request $headers) at "x-forwarded-for"}] → (U8String?) forwarded.
+  (site $published) match [$none {nothing}, $some {(request $headers) at "x-forwarded-for"}] → (HeaderValue?) forwarded.
   forwarded match [
     $none {nothing},
     $some {
-      trimmed ((last of (_ split by ","))!) → address.
+      trimmed ((last of ((U8String of _) split by ","))!) → address.
       (address is a network address) match [$true {NetworkAddress of address}, $false {nothing}]
     }
   ]
@@ -535,7 +536,7 @@ core {browser of HttpRequest $request} BrowserState {
 
 # Whether a request can change something: the browser says which page sent it, and only the page of this site can.
 core {HttpRequest $request is sent by Site $site} Boolean {
-  ((request $method) equals "GET") or (((request $headers) at "origin") equals (origin of site))
+  ((request $method) equals "GET") or (((request $headers) at "origin") equals (HeaderValue of (origin of site)))
 }.
 
 # Whether a request comes from somebody who can use the site: anybody on the internet, or who has the key.

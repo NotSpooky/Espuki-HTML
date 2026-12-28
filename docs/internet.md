@@ -338,7 +338,7 @@ A [widget](packages.md) of the old page can read the attribute in its `remove`.
 - The program keeps 10,000 pages open at most, and each one uses a connection. Let the program have that many files:
   `LimitNOFILE=20000` in a service of systemd.
 - A page only gets the answers of the server in time when the proxy passes them on at once, as with `proxy_buffering off` above.
-- An assertion that fails stops the program, with all its pages, and its report has the values of the page. Let the system
+- An assertion that fails stops the program, with all its pages, and its report has the values of the page. It never has the value of a header, such as a cookie. Let the system
   start the program again, with `Restart=always` in a service of systemd, and keep its output private.
 - The limit of `with uploads` is for one page, and a person can open many. Give the folder a disk or a quota of its own. The
   files stay there when the program stops, so empty the folder before the program starts.
