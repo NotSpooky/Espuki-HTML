@@ -34,6 +34,8 @@ export async function openBrowser(flags = []) {
   const hearing = new Map();
   const receive = (message) => {
     if (message.id) {
+      // The call can have failed already with the page that ended.
+      if (!waiting.has(message.id)) return;
       const [resolve, reject] = waiting.get(message.id);
       waiting.delete(message.id);
       if (message.error) reject(new Error(JSON.stringify(message.error)));
