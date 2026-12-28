@@ -218,8 +218,8 @@ shell {main} Nothing {
 - A program that has to do something at its end, such as stop a sound, gives the page a function for it:
   `(page) sets "remove" to (js (page function for (DialCall [$gone nothing])))`. Then the program has to end itself after that call, for example by closing
   the queue where `main` waits.
-- `lend ((_ $values) gets object "0") to {...}` gives the event back to the page after the block. The page keeps an object of
-  which the program says nothing until the program ends, so a game needs this for each event.
+- `(_ $values) gets object "0" → press` gives the event. The page forgets it at the end of the block that names it, and any other
+  object that nothing in the program uses.
 - `place the part "colors" in corner` puts a part of the page at the end of an element, and `place the part "colors" in corner before
   canvas` before something in it.
 - Each widget runs a program of its own, with its own memory. The ones with the same module load it once. A tool of the browser shows

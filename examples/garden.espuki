@@ -135,10 +135,8 @@ core {press at Float64 $x and Float64 $y} GardenEvent {GardenEvent [$press (Poin
 shell {tell (Queue of GardenEvent) $events about (WidgetCall of GardenCall) $made} Nothing {
   (made $call) match [
     $press {
-      lend ((made $values) gets object "0") to {
-        _ → press.
-        put (press at (press gets number "offsetX") and (press gets number "offsetY")) in events.
-      }
+      (made $values) gets object "0" → press.
+      put (press at (press gets number "offsetX") and (press gets number "offsetY")) in events
     },
     $frame {put (frame at ((made $values) gets number "0")) in events}
   ]

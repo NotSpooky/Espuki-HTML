@@ -48,8 +48,6 @@ core {argument of JavaScriptValue $value} JavaScriptArgument {
   ]
 }.
 
-shell {give back the object in JavaScriptValue $value} Nothing {value match [$object {give back _}, [$nothing, $truth, $number, $text] {}]}.
-
 # The value of a type that a text of JSON has.
 core {value of Type $wanted in the text U8String $text} (Result of wanted) {(json value of text) then {value of wanted in _}}.
 
@@ -59,10 +57,7 @@ shell {written value of the page JavaScriptValue $value} U8String {
     $nothing {"null"},
     [$truth, $number, $text, $object] {
       (browser) gets object "JSON" → converter.
-      converter gets text "stringify" with (argument of value) → text.
-      give back converter.
-      give back the object in value.
-      text
+      converter gets text "stringify" with (argument of value)
     }
   ]
 }.
@@ -122,11 +117,8 @@ shell {
 
 # Sends a value to the page of the widget.
 shell {send (Type $sent) $value to the page} Nothing {
-  lend ((browser) gets object "JSON") to {
-    _ gets "parse" with (js (json text of value)) → parsed.
-    (page) runs "send" with (argument of parsed).
-    give back the object in parsed
-  }
+  ((browser) gets object "JSON") gets "parse" with (js (json text of value)) → parsed.
+  (page) runs "send" with (argument of parsed)
 }.
 
 core {json text of (Type $sent) $value} U8String {(json from value) $text}.
@@ -141,7 +133,7 @@ shell {
   ((page) gets truth "place" with (((js name) and (js place)) and before)) match [
     $true {},
     $false {
-      lend ((page) gets object "element") to {(_ gets truth "isConnected") match [$true {throw (no part name)}, $false {}]}
+      (((page) gets object "element") gets truth "isConnected") match [$true {throw (no part name)}, $false {}]
     }
   ]
 }.

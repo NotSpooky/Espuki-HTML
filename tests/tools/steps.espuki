@@ -1,7 +1,7 @@
 # Steps for the pen of a page that `steps.mjs` gives (`page_steps.espuki`): each kind of step and of value, and the errors.
 import "../../page_steps.espuki".
 
-import "javascript" only [JavaScriptObject, {page}, {page function _}, {_ gets object _}, {_ gets number _}, {give back _}].
+import "javascript" only [JavaScriptObject, {page}, {page function _}, {_ gets object _}, {_ gets number _}].
 
 core {list} KeptObject {kept object "list"}.
 
@@ -46,7 +46,6 @@ shell {main} Nothing {
   pen does (steps for the pen beside other).
   object kept as (list) → list.
   print (line for (list gets number "length")).
-  give back list.
   try (steps with a problem) with pen.
   try (steps with too few numbers) with pen.
   try (steps for a forgotten object) with pen.

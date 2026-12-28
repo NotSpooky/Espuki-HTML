@@ -93,10 +93,11 @@ core {js SameObject $same} StepValue {StepValue [$same same]}.
 
 # ---- steps -------------------------------------------------------------------------------------------
 
-# Some steps. The numbers and the texts of all of them are one after another, as `page_steps.js` reads them.
-Struct [$numbers (List of Float64), $texts (List of U8String)] → PageSteps.
+# Some steps. The numbers and the texts of all of them are one after another, as `page_steps.js` reads them. The steps have the
+# numbers of objects of the program, so they keep these objects too, which the page could forget before the steps otherwise.
+Struct [$numbers (List of Float64), $texts (List of U8String), $objects (List of JavaScriptObject)] → PageSteps.
 
-core {no steps} PageSteps {PageSteps [$numbers [], $texts []]}.
+core {no steps} PageSteps {PageSteps [$numbers [], $texts [], $objects []]}.
 
 # The object that a step is for after `on`: one that the page keeps or one of the program.
 TypeIn [KeptObject, JavaScriptObject] → StepOwner.
@@ -121,11 +122,12 @@ core {
 } PageSteps {
   steps with [
     $numbers ((steps $numbers) followed by [(kind plus 16.0)!, (exact Float64 of count), (number of owner)]),
-    $texts ((steps $texts) followed by [name])
+    $texts ((steps $texts) followed by [name]),
+    $objects ((steps $objects) followed by [owner])
   ]
 }.
 
-core {number of JavaScriptObject $object} Float64 {exact Float64 of (NaturalNumber of ((natural32) of object))}.
+core {number of JavaScriptObject $object} Float64 {exact Float64 of (NaturalNumber of (object $number))}.
 
 core {PageSteps $steps giving numbers (List of Float64) $numbers} PageSteps {
   steps with [$numbers ((steps $numbers) followed by numbers)]
@@ -140,7 +142,7 @@ core {PageSteps $steps giving StepValue $value} PageSteps {
     $truth {steps giving numbers [_ match [$false {1.0}, $true {2.0}]]},
     $number {steps giving numbers [3.0, _]},
     $text {steps giving text _; _ giving numbers [4.0]},
-    $object {steps giving numbers [5.0, number of _]},
+    $object {steps with [$numbers ((steps $numbers) followed by [5.0, number of _]), $objects ((steps $objects) followed by [_])]},
     $function {steps giving text (U8String of _); _ giving numbers [6.0]},
     $kept {steps giving text (U8String of _); _ giving numbers [7.0]},
     $filled {
@@ -232,7 +234,8 @@ core {PageSteps $steps forgetting KeptObject $name} PageSteps {steps then 6.0 of
 core {PageSteps $first and then PageSteps $second} PageSteps {
   PageSteps [
     $numbers ((first $numbers) followed by (second $numbers)),
-    $texts ((first $texts) followed by (second $texts))
+    $texts ((first $texts) followed by (second $texts)),
+    $objects ((first $objects) followed by (second $objects))
   ]
 }.
 
