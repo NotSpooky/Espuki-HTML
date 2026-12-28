@@ -27,16 +27,21 @@ const secrets = { key: readFileSync(key), cert: readFileSync(cert) };
 
 // The network between the browsers and a proxy. What it holds while it is silent arrives later, as the packets that a computer sends
 // again. `state` has what it does now: whether it holds the requests and the answers, and how long everything takes. It also counts the
-// times that something came from the server.
+// times that something came from the server. The network goes silent by itself after a connection took more than `most` bytes.
 async function openNetwork(target) {
-  const state = { holdsRequests: false, holdsAnswers: false, delay: 0, answers: 0 };
+  const state = { holdsRequests: false, holdsAnswers: false, delay: 0, answers: 0, most: Infinity };
   const connections = new Set();
   const server = net.createServer((near) => {
-    const connection = { near, far: net.connect(target, '127.0.0.1'), held: [], isDead: false };
+    const connection = { near, far: net.connect(target, '127.0.0.1'), held: [], isDead: false, taken: 0 };
     connections.add(connection);
     for (const [from, to, holds] of [[near, connection.far, 'holdsRequests'], [connection.far, near, 'holdsAnswers']]) {
       const pass = (act) => setTimeout(() => { if (connection.isDead) return; if (state[holds] || connection.held.some(([other]) => other === to)) connection.held.push([to, act]); else act(); }, state.delay);
-      from.on('data', (bytes) => { if (to === near) state.answers += 1; pass(() => to.write(bytes)); });
+      from.on('data', (bytes) => {
+        if (to === near) state.answers += 1;
+        else connection.taken += bytes.length;
+        if (connection.taken > state.most) Object.assign(state, { holdsRequests: true, holdsAnswers: true });
+        pass(() => to.write(bytes));
+      });
       from.on('end', () => pass(() => to.end()));
       from.on('error', () => {});
     }
@@ -204,18 +209,20 @@ const tests = {
     await pressed.until(`document.getElementById("press")?.textContent === "1" && !${isUnanswered}`, 'the program answers the next press');
   },
 
-  async 'should say that a file did not arrive when the network was silent for long'({ open, network }) {
+  async 'should say that a file did not arrive when the network was silent for long'({ open, network, site }) {
     const page = await open();
     const path = join(folder, 'large.bin');
     writeFileSync(path, Buffer.alloc(40_000_000));
     const { root } = await page.send('DOM.getDocument');
     const { nodeId } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'input' });
-    network.state.holdsRequests = true;
-    network.state.holdsAnswers = true;
+    // A file that did not start yet could still arrive through another connection.
+    network.state.most = 1_000_000;
     await page.send('DOM.setFileInputFiles', { nodeId, files: [path] });
     await lost(page, 20_000);
+    assert(site.requests.some((request) => request.startsWith('POST /files/')), 'the file is on its way');
     await pause(32_000);
     network.kill();
+    network.state.most = Infinity;
     network.speak();
     await isBack(page);
     await page.until('document.getElementById("files")?.textContent === "refused"', 'the page says that the file did not arrive', 30_000);

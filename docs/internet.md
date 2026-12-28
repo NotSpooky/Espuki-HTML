@@ -309,7 +309,7 @@ then, so the page finds it out itself:
 - In a slow network, the page gives each answer up to 15 seconds.
 - After the network is back, the page can need up to 15 seconds more. A browser can also hold on to a dead connection for some time.
 - The server says the time every 5 seconds to a page that somebody looks at, and every 25 seconds to the others.
-- A file on its way when the network was silent for more than 30 seconds did not arrive. The page tells the program so.
+- A file that was on its way when the network went silent for more than 30 seconds did not arrive. The page tells the program so.
 
 ### When nobody knows what happened
 
