@@ -531,5 +531,6 @@ To add an element or an attribute, change its rule in `elements.espuki`. After a
 `@contract page-messages` and `@contract page-steps`.
 
 `tests/run.sh path/to/espuki` runs every check in a few seconds. It needs Node.js 24 or newer and OpenSSL 3.5 or newer. The tests use a small copy
-of the DOM in `tests/tools/dom.mjs`. With the path of Chromium in the variable `CHROMIUM` of the environment, the menus and
-the pictures of other sites are also tested in that browser, without a window.
+of the DOM in `tests/tools/dom.mjs`. With the path of Chromium in the variable `CHROMIUM` of the environment, the menus, the
+pictures of other sites and a network that goes silent are also tested in that browser, without a window. The last one takes about a
+minute.

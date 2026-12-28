@@ -347,6 +347,7 @@ Show this widget only for whole addresses with `https://`, because `new URL(addr
 | a number with a range, `Bounded [...]` | a number inside the range |
 | `List of T` | an array |
 | an optional value | the value or `null`, and what the module sends can leave it out |
+| `Nothing` | `null` |
 | a struct | an object with its fields |
 | a sum | the name of the variant when it has no value, or an object such as `{ circle: 3 }` |
 | a map with texts as keys, only to the module | an object |
