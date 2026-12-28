@@ -5,8 +5,8 @@
 //   CHROMIUM=/usr/bin/chromium node tests/chromium.mjs <programs built from menus, first, versions, accounts, waits
 //     and plots.espuki of tests/tools>
 //
-// The folder of the last one also has the programs for a page `garden.wasm` and `clock.wasm`, built from `examples/garden.espuki` and
-// `tests/tools/clock.espuki`, with their scripts.
+// The folder of the last one also has the programs for a page `garden.wasm`, `clock.wasm` and `echo.wasm`, built from
+// `examples/garden.espuki`, `tests/tools/clock.espuki` and `tests/tools/echo.espuki`, with their scripts.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -46,7 +46,7 @@ await once(otherSite, 'listening');
 const [plotFiles, oldFiles] = ['plots', 'old'].map((name) => join(folder, name));
 for (const files of [plotFiles, oldFiles]) {
   mkdirSync(files);
-  for (const name of ['garden.js', 'garden.wasm', 'clock.js', 'clock.wasm']) copyFileSync(join(dirname(plots), name), join(files, name));
+  for (const name of ['garden.js', 'garden.wasm', 'clock.js', 'clock.wasm', 'echo.js', 'echo.wasm']) copyFileSync(join(dirname(plots), name), join(files, name));
 }
 writeFileSync(join(oldFiles, 'garden.wasm'), readFileSync(join(plotFiles, 'garden.wasm')).fill(0xff, 200, 300));
 const [menuSite, firstSite, accountSite, shopSite, plotSite, oldSite] = await Promise.all([
@@ -499,6 +499,12 @@ const tests = {
     await tab.close();
   },
 
+  async 'should give nothing to a program in Espuki and take nothing from it'() {
+    const tab = await browser.page(plotSite.line.replace('Open ', ''));
+    await tab.until("document.querySelector('#echo').innerText.trim() === 'nothing'", 'the page hears nothing from the program');
+    assert.deepEqual(problemsOf(tab), []);
+  },
+
   async 'should run a program in Espuki in each of two widgets, and end it with its widget'() {
     const tab = await browser.page(plotSite.line.replace('Open ', ''), { width: 800, height: 800 });
     const flowers = (words) => tab.until(`[...document.querySelectorAll('section > p')].map((p) => p.textContent).join() === '${words}'`, words);
@@ -568,7 +574,7 @@ const tests = {
 
   async 'should end a program whose widget went away while it was loading'() {
     const tab = await browser.page(plotSite.line.replace('Open ', ''), { held: '*/garden.wasm' });
-    await tab.until("document.querySelector('[data-joined] espuki-widget:not([data-loading]):empty')", 'the program is loading');
+    await tab.until("document.querySelector('[data-joined] #left espuki-widget:not([data-loading]):empty')", 'the program is loading');
     await tab.run("globalThis.asked = 0; globalThis.requestAnimationFrame = () => { asked += 1; }; undefined");
     await tab.click('Close');
     await tab.until("!document.querySelector('espuki-widget')", 'the widgets go away');

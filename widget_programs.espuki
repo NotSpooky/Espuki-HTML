@@ -49,13 +49,23 @@ shell {give back the object in JavaScriptValue $value} Nothing {value match [$ob
 # The value of a type that a text of JSON has.
 core {value of Type $wanted in the text U8String $text} (Result of wanted) {(json value of text) then {value of wanted in _}}.
 
+# A value of the page as JSON. The page has nothing for a value that says nothing, and `JSON.stringify` has no text for that.
+shell {written value of the page JavaScriptValue $value} U8String {
+  value match [
+    $nothing {"null"},
+    [$truth, $number, $text, $object] {
+      (browser) gets object "JSON" → converter.
+      converter gets text "stringify" with (argument of value) → text.
+      give back converter.
+      give back the object in value.
+      text
+    }
+  ]
+}.
+
 # The first value or a new one, or an exception that says what is wrong with it.
 shell {value of Type $given from the page JavaScriptValue $value} given {
-  (browser) gets object "JSON" → converter.
-  converter gets text "stringify" with (argument of value) → text.
-  give back converter.
-  give back the object in value.
-  (value of given in the text text) match [$failed {throw (_ $message)}, $succeeded {_}]
+  (value of given in the text (written value of the page value)) match [$failed {throw (_ $message)}, $succeeded {_}]
 }.
 
 core {news of the value (Type $given) $value beside Type $call} (WidgetNews of given and call) {(WidgetNews of given and call) [$shown value]}.

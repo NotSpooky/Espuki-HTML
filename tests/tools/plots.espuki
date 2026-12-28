@@ -11,15 +11,27 @@ import "../../widgets.espuki".
 
 import "clock.espuki" only [ClockFace].
 
+import "optionals" only [{_ or _}].
+
 Struct [$name U8String, $color U8String, $flowers NaturalNumber] → Bed.
 
-Struct [$beds (List of Bed), $isOpen Boolean, $word U8String] → Beds.
+Struct [
+  $beds (List of Bed),
+  $isOpen Boolean,
+  $word U8String,
+  $echoes (List of U8String)
+] → Beds.
 
 Struct [$name U8String, $color U8String] → Choice.
 
 Struct [$name U8String, $planted Planted] → Planting.
 
-Sum [$chose Choice, $planted Planting, [$opened, $closed, $broke] Nothing] → BedEvent.
+Sum [
+  $chose Choice,
+  $planted Planting,
+  [$opened, $closed, $broke] Nothing,
+  $echoed U8String?
+] → BedEvent.
 
 core {colors} (List of U8String) {["#ff7eb6", "#4dabf7"]}.
 
@@ -52,6 +64,14 @@ core {clock with U8String $word} (Html of BedEvent) {
   ]
 }.
 
+# A widget whose value says nothing, with what the page heard from it.
+core {echo after (List of U8String) $echoes} (Html of BedEvent) {
+  $div [$id "echo"] [
+    text (echoes separated by " "),
+    widget (url "/echo.js") showing nothing sending (U8String?) as {BedEvent [$echoed _]}
+  ]
+}.
+
 core {beds page Beds $beds} (Html of BedEvent) {
   $main [] [
     $h1 [] "Gardens",
@@ -59,7 +79,13 @@ core {beds page Beds $beds} (Html of BedEvent) {
     $button [$onclick (BedEvent [$opened nothing])] "Open",
     $button [$onclick (BedEvent [$broke nothing])] "Break",
     (beds $isOpen) match [
-      $true {group of [group of ((beds $beds) map {garden of _}), clock with (beds $word)]},
+      $true {
+        group of [
+          group of ((beds $beds) map {garden of _}),
+          clock with (beds $word),
+          echo after (beds $echoes)
+        ]
+      },
       $false {no html}
     ]
   ]
@@ -73,7 +99,7 @@ core {Bed $bed after BedEvent $event} Bed {
     $planted {
       ((_ $name) equals (bed $name)) match [$true {bed with [$flowers ((_ $planted) $flowers)]}, $false {bed}]
     },
-    [$opened, $closed, $broke] {bed}
+    [$opened, $closed, $broke, $echoed] {bed}
   ]
 }.
 
@@ -82,7 +108,8 @@ core {Beds $beds after BedEvent $event} Beds {
     [$chose, $planted] {beds with [$beds ((beds $beds) map {_ after event})]},
     $opened {beds with [$isOpen true]},
     $closed {beds with [$isOpen false, $word "time"]},
-    $broke {beds with [$word "break"]}
+    $broke {beds with [$word "break"]},
+    $echoed {beds with [$echoes ((beds $echoes) followed by [_ or "nothing"])]}
   ]
 }.
 
@@ -90,7 +117,8 @@ core {two beds} Beds {
   Beds [
     $beds (["left", "right"] map {Bed [$name _, $color ((colors) at 0), $flowers 0]}),
     $isOpen true,
-    $word "time"
+    $word "time",
+    $echoes []
   ]
 }.
 

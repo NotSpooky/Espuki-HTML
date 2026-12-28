@@ -1,0 +1,6 @@
+# A widget whose value says nothing, and that sends nothing back, for `tests/chromium.mjs`. The page of `tests/tools/plots.espuki` shows it.
+import "../../widget_programs.espuki".
+
+core {nothing to say} U8String? {nothing}.
+
+shell {main} Nothing {answer a widget showing Nothing with {send (nothing to say) to the page}.}.
