@@ -62,6 +62,8 @@ import "responses.espuki" only [Request, Response, {bytes of _ with _}, {respons
 
 import "site_settings.espuki".
 
+import "results" only [{all values in _}].
+
 # --- What arrives ---
 
 # How many bytes the messages of a browser can have.
@@ -178,11 +180,9 @@ core {messages in (byte list) $body with files in Uploads? $uploads} (List of Br
     $false {((text from body) or "") split by "\n"}
   ] → lines.
   lines map {browser message in _ with files in folder} → messages.
-  (messages all {_ match [$succeeded {true}, $failed {false}]}) match [
-    $false {nothing},
-    $true {
-      flattened (messages map {_ match [$succeeded {[_]}, $failed {(List of BrowserMessage) of []}]})
-    }
+  all values in messages; match [
+    $failed {nothing because "the answer to the browser only says that a message is wrong"},
+    $succeeded {_}
   ]
 }.
 
@@ -212,11 +212,14 @@ shell {send response Response $response to SystemStream $connection} Nothing {
     $bytes {send (bytes of response with _) to browser connection},
     $file {
       (open file _ to read) match [
-        $failed {send (bytes of (no place at the address)) to browser connection},
+        $failed {
+          send (bytes of (no place at the address)) to browser connection.
+          nothing because "a file that is not there is an address without a place"
+        },
         $succeeded {
           _ → file.
           all bytes of file → content.
-          (close file) match [$failed {nothing}, $succeeded {nothing}].
+          end file.
           content match [
             $failed {
               print (system warning _).
@@ -235,7 +238,7 @@ shell {send response Response $response to SystemStream $connection} Nothing {
 # Waits until the browser closes a connection where it has nothing more to say.
 shell {wait for the end of SystemStream $connection} Nothing {
   next bytes of connection; match [
-    $failed {nothing},
+    $failed {nothing because "a broken connection is over too"},
     $succeeded {_ match [$none {nothing}, $some {wait for the end of connection}]}
   ]
 }.
@@ -443,10 +446,10 @@ shell {
         $true {true},
         $false {
           (result of (async {next bytes of connection}) within (file time) milliseconds) match [
-            $failed {false},
+            $failed {false because "the page says that the file did not arrive"},
             $succeeded {
               _ match [
-                $failed {false},
+                $failed {false because "the page says that the file did not arrive"},
                 $succeeded {
                   _ match [
                     $none {false},
@@ -496,7 +499,13 @@ shell {
     $succeeded {
       _ → file.
       copy (upload $size) bytes of connection after before to file → hasArrived.
-      (close file) match [$failed {false}, $succeeded {hasArrived}]
+      (close file) match [
+        $failed {
+          print (system warning _).
+          false
+        },
+        $succeeded {hasArrived}
+      ]
     }
   ] → hasArrived.
   isTaken match [
@@ -522,10 +531,13 @@ shell {
   hear NaturalNumber $size bytes for U8String $name by BrowserState $browser in SystemStream $connection after (byte list) $before with files in Uploads? $uploads giving (List of U8String) $cookies telling (Queue of (PagesNews of (Type $event))) $news
 } Nothing {
   (result of (async {body of size bytes in connection after before}) within (time for a body of size bytes) milliseconds) match [
-    $failed {send (bytes of (late request)) to browser connection},
+    $failed {
+      send (bytes of (late request)) to browser connection.
+      nothing because "the answer says that the request was too late"
+    },
     $succeeded {
       _ match [
-        $failed {nothing},
+        $failed {nothing because "the browser is gone, so nobody hears an answer"},
         $succeeded {
           (messages in _ with files in uploads) match [
             $none {send (bytes of (wrong messages)) to browser connection},
@@ -548,10 +560,13 @@ shell {
   answer SystemStream $connection in Site $site telling (Queue of (PagesNews of (Type $event))) $news keeping pages NaturalNumber $grace milliseconds visiting (Block [$input Address, $result event?]) $visit responding (ShellBlock [$input Request, $result Response?]) $respond showing (ShellBlock [$input (NewPage of event), $result (OpenPage of event)?]) $show
 } Nothing {
   (result of (async {next request of connection after []}) within (request time) milliseconds) match [
-    $failed {send (bytes of (late request)) to browser connection},
+    $failed {
+      send (bytes of (late request)) to browser connection.
+      nothing because "the answer says that the request was too late"
+    },
     $succeeded {
       _ match [
-        $failed {nothing},
+        $failed {nothing because "the browser is gone, so nobody hears an answer"},
         $succeeded {
           _ match [
             $partial {nothing},
@@ -639,7 +654,7 @@ shell {
           try {
             answer connection in site telling news keeping pages grace milliseconds visiting visit responding respond showing show
           } catch {print (warning (_ $message))}
-        } finally {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
+        } finally {end connection}
       }.
     }
   ].

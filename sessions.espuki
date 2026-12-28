@@ -251,10 +251,13 @@ shell {load again each of (List of (OpenPage of (Type $event))) $pages} Nothing 
   ]
 }.
 
-shell {leave SystemStream? $connection} Nothing {
-  connection match [
-    $none {nothing},
-    $some {(close _) match [$failed {nothing}, $succeeded {nothing}]}
+shell {leave SystemStream? $connection} Nothing {connection match [$none {nothing}, $some {end _}]}.
+
+# Closes a connection that nobody uses any more.
+shell {end SystemStream $connection} Nothing {
+  (close connection) match [
+    $failed {nothing because "a connection that is over has nothing more to lose"},
+    $succeeded {nothing}
   ]
 }.
 
@@ -611,11 +614,17 @@ core {writing time} NaturalNumber {30000}.
 # Sends bytes to a browser. When they do not arrive, the browser comes back through another connection.
 shell {send (byte list) $content to browser SystemStream $connection} Nothing {
   (result of (async {write content to connection}) within (writing time) milliseconds) match [
-    $failed {(close connection) match [$failed {nothing}, $succeeded {nothing}]},
+    $failed {
+      end connection.
+      nothing because "the browser comes back through another connection"
+    },
     $succeeded {
       _ match [
         $succeeded {nothing},
-        $failed {(close connection) match [$failed {nothing}, $succeeded {nothing}]}
+        $failed {
+          end connection.
+          nothing because "the browser comes back through another connection"
+        }
       ]
     }
   ]

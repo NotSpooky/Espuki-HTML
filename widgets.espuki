@@ -52,7 +52,12 @@ core {
   {
     _ match [
       $value {
-        (value of sent in _) match [$failed {(event?) of nothing}, $succeeded {give of _}]
+        (value of sent in _) match [
+          $failed {
+            ((event?) of nothing) because "a browser can send anything, and a value of another form is no event"
+          },
+          $succeeded {give of _}
+        ]
       },
       [$nothing, $text, $checked, $key, $pressed, $pointer, $files] {nothing}
     ]

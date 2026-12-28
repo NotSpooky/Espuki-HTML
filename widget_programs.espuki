@@ -83,6 +83,8 @@ core {no function U8String $name} U8String {
   ] separated by ""
 }.
 
+core {no function U8String $name because U8String $problem} U8String {[no function name, " ", problem] separated by ""}.
+
 # Runs a block for what the page tells. The first value comes at once.
 shell {
   answer a widget showing Type $given hearing Type $call with (ShellBlock [$input (WidgetNews of given and call), $result Nothing]) $answer
@@ -97,7 +99,7 @@ shell {
       $false {
         name of the function in made → name.
         (value of call in the text name) match [
-          $failed {throw (no function name)},
+          $failed {throw (no function name because (_ $message))},
           $succeeded {answer of (news of made for _ beside given)}
         ]
       }
@@ -257,7 +259,7 @@ shell {
 } Nothing {
   named call in made → named.
   (value of call in the text (named $json)) match [
-    $failed {throw (no function (name of the function in made))},
+    $failed {throw (no function (name of the function in made) because (_ $message))},
     $succeeded {
       news of a call made with _ beside given → news.
       (named $widget) match [
