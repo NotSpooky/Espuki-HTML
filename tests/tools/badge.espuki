@@ -1,0 +1,86 @@
+# One program that writes the words of many widgets, for `tests/chromium.mjs`. The page of `tests/tools/badges.espuki` shows them. The words
+# `broken`, `late` and `fatal` make one widget fail at once, one a moment later, and the whole program.
+import "../../widget_programs.espuki".
+
+import "javascript".
+
+# What the page shows with a badge.
+Struct [$word U8String] → Badge.
+
+Sum [$pressed Widget] → BadgeCall.
+
+# The places of the words on the page.
+Map [$key Widget, $value JavaScriptObject] → Places.
+
+core {no places} Places {Places of []}.
+
+core {Places $places with JavaScriptObject $place for Widget $widget} Places {places with widget as place}.
+
+core {Places $places without Widget $widget} Places {
+  (Map [$key Widget, $value JavaScriptObject]) of places; _ without widget → others.
+  Places of others
+}.
+
+core {accepted Badge $badge} U8String {
+  assert (not ((badge $word) equals "fatal")) because "The badges broke.".
+  badge $word
+}.
+
+core {Badge $badge says U8String $word} Boolean {(badge $word) equals word}.
+
+core {listening to Widget $widget} (List of JavaScriptArgument) {[js "click", js (page function for (BadgeCall [$pressed widget]) of widget)]}.
+
+core {(WidgetsNews of Badge and BadgeCall) $heard is broken} Boolean {
+  heard match [[$opened, $changed] {(_ $value) says "broken"}, [$closed, $called] {false}]
+}.
+
+shell {write Badge $badge at JavaScriptObject $place of Widget $widget} Nothing {
+  place sets "textContent" to (js (accepted badge)).
+  (badge says "late") match [$true {fail widget because "The badge came too late."}, $false {}]
+}.
+
+shell {place for Badge $badge of Widget $widget} JavaScriptObject {
+  element of widget → element.
+  (browser) gets object "document" → document.
+  document gets object "createElement" with (js "button") → place.
+  element runs "append" with (js place).
+  place the part "hat" of widget in element before place.
+  place runs "addEventListener" with (listening to widget).
+  write badge at place of widget.
+  place
+}.
+
+shell {draw (Queue of (WidgetsNews of Badge and BadgeCall)) $news in Places $places} Nothing {
+  take from news; match [
+    $none {},
+    $some {
+      _ match [
+        $opened {
+          _ → shown.
+          place for (shown $value) of (shown $widget) → place.
+          places with place for (shown $widget)
+        },
+        $changed {
+          _ → shown.
+          (places at (shown $widget)) match [$none {}, $some {write (shown $value) at _ of (shown $widget)}].
+          places
+        },
+        $closed {places without _},
+        $called {
+          (_ $call) match [$pressed {send "pressed" to the page of _}].
+          places
+        }
+      ] → next.
+      draw news in next
+    }
+  ]
+}.
+
+shell {main} Nothing {
+  queue (WidgetsNews of Badge and BadgeCall) → news.
+  answer the widgets showing Badge hearing BadgeCall with {
+    _ → heard.
+    (heard is broken) match [$true {throw "The badge is broken."}, $false {put heard in news}]
+  }.
+  draw news in (no places)
+}.

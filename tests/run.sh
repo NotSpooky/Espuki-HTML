@@ -59,10 +59,10 @@ steps() {
 start steps steps
 # The garden and the clock are programs for a page.
 in_browser() {
-  for program in examples/garden tests/tools/clock tests/tools/echo; do
+  for program in examples/garden tests/tools/clock tests/tools/echo tests/tools/badge; do
     PATH="$PATH:$linker" "$espuki" build --target wasm32-unknown-unknown "$program.espuki" "$results/$(basename "$program").wasm" || return 1
   done
-  with_program chromium menus first versions accounts waits plots && with_program pictures pictures && with_program silence silence
+  with_program chromium menus first versions accounts waits plots && with_program pictures pictures && with_program silence silence && with_program badges badges
 }
 
 if [ -n "$CHROMIUM" ]; then

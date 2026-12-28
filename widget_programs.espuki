@@ -8,6 +8,8 @@
 #   place the part "colors" in corner                             puts a part of the page at the end of an element, or `before`
 #                                                                 something in it
 #
+# One program can also draw many widgets of a page, with `answer the widgets showing _ hearing _ with {...}`.
+#
 # The types say how the values go to JSON and come back, as in the page, so both sides can import the same types. The program ends with
 # its widget.
 import "javascript".
@@ -17,6 +19,8 @@ import "json" only [{json value of _}].
 import "results" only [{_ then _}].
 
 import "typed_json" only [{json from _}, {value of _ in _}].
+
+import "algorithms" only [{_ starts with _}].
 
 # A call of a function that the program gave to the page: the value that the function stands for, and the array with what the page gave to
 # the function, such as the event. The page takes the array back when the block ends.
@@ -141,5 +145,191 @@ shell {
     }
   ]
 }.
+
+# --- One program for several widgets ---
+
+# A widget of a program that draws several ones, by the name that `client.js` has for it. A program can keep what it knows about each one
+# in a map, and a call can say which one it is about.
+Struct [$name U8String] → Widget.
+
+# What the page tells to a program that draws several widgets: one that is new with its value, another value for one, one that went away,
+# or a call. Nothing comes from a widget after `$closed`, except a call of a function that belongs to no widget.
+core {WidgetsNews of Type $given and Type $call} Type {
+  Sum [
+    [$opened, $changed] (Struct [$widget Widget, $value given]),
+    $closed Widget,
+    $called (WidgetCall of call)
+  ]
+}.
+
+# The names of the functions of the page that `client.js` calls (`@contract shared-widgets`). No value has such a text as its JSON.
+core {start of a call for a widget} U8String {"widget "}.
+
+core {opening of a widget} PageFunction {page function "widgets.open"}.
+
+core {change of a widget} PageFunction {page function "widgets.change"}.
+
+core {closing of a widget} PageFunction {page function "widgets.close"}.
+
+# A function for the page that belongs to a widget, such as a listener of its element. It does nothing after the widget went away, and an
+# exception there only fails this widget.
+core {page function for (Type $call) $wanted of Widget $widget} PageFunction {
+  page function ([start of a call for a widget, widget $name, " ", (json from wanted) $text] separated by "")
+}.
+
+# The widget and the value of a function that belongs to a widget, or the value of another one.
+Struct [$widget Widget?, $json U8String] → NamedCall.
+
+core {named call in PageCall $made} NamedCall {
+  U8String of (made $function) → name.
+  (name starts with (start of a call for a widget)) match [
+    $false {NamedCall [$widget nothing, $json name]},
+    $true {
+      name split by " " → words.
+      NamedCall [
+        $widget (Widget [$name (words at 1)]),
+        $json ((words without first 2) separated by " ")
+      ]
+    }
+  ]
+}.
+
+# What a program says to `client.js` starts with these values: what it wants, and for which widget.
+core {U8String $wanted for Widget $widget} (List of JavaScriptArgument) {[js wanted, js (widget $name)]}.
+
+# The element where a widget draws.
+shell {element of Widget $widget} JavaScriptObject {(page) gets object "send" with ("element" for widget)}.
+
+# Leaves a widget as one that failed, as an exception does for a program with only one. The others go on.
+shell {fail Widget $widget because U8String $problem} Nothing {(page) runs "send" with (("fail" for widget) and (js problem))}.
+
+shell {Widget $widget is open} Boolean {(page) gets truth "send" with ("isOpen" for widget)}.
+
+# Sends a value to the page of a widget.
+shell {send (Type $sent) $value to the page of Widget $widget} Nothing {(page) runs "send" with (("send" for widget) and (js (json text of value)))}.
+
+# Puts a part that a widget holds at the end of an element, or before something in it, or throws an exception when the widget holds no
+# part with that name.
+shell {
+  place the part U8String $name of Widget $widget in JavaScriptObject $place (before JavaScriptObject? $next or nothing)
+} Nothing {
+  next match [$none {js nothing}, $some {js _}] → before.
+  ((page) gets truth "send" with (((("place" for widget) and (js name)) and (js place)) and before)) match [$true {}, $false {throw (no part name)}]
+}.
+
+core {
+  news of Widget $widget with the first value (Type $given) $value beside Type $call
+} (WidgetsNews of given and call) {(WidgetsNews of given and call) [$opened [$widget widget, $value value]]}.
+
+core {
+  news of Widget $widget with another value (Type $given) $value beside Type $call
+} (WidgetsNews of given and call) {(WidgetsNews of given and call) [$changed [$widget widget, $value value]]}.
+
+core {news of Widget $widget that went away beside Type $given and Type $call} (WidgetsNews of given and call) {(WidgetsNews of given and call) [$closed widget]}.
+
+core {news of a call PageCall $made with (Type $call) $known beside Type $given} (WidgetsNews of given and call) {
+  (WidgetsNews of given and call) [$called ((WidgetCall of call) [$call known, $values (made $values)])]
+}.
+
+Sum [[$opened, $changed, $closed, $other] Nothing] → CallKind.
+
+core {kind of call PageCall $made} CallKind {
+  made $function → function.
+  (function equals (opening of a widget)) match [
+    $true {CallKind [$opened nothing]},
+    $false {
+      (function equals (change of a widget)) match [
+        $true {CallKind [$changed nothing]},
+        $false {
+          (function equals (closing of a widget)) match [$true {CallKind [$closed nothing]}, $false {CallKind [$other nothing]}]
+        }
+      ]
+    }
+  ]
+}.
+
+core {widget with the name U8String $name} Widget {Widget [$name name]}.
+
+# The value of a widget, or an exception that says what is wrong with it.
+shell {value of Type $given for Widget $widget} given {
+  (page) gets text "send" with ("value" for widget) → text.
+  (value of given in the text text) match [$failed {throw (_ $message)}, $succeeded {_}]
+}.
+
+# Does some work for a widget. An exception only fails this widget.
+shell {for Widget $widget do (ShellBlock [$input Widget, $result Nothing]) $work} Nothing {try {work of widget} catch {fail widget because (_ $message)}}.
+
+# Runs a block for a call of a function that the program gave to the page.
+shell {
+  answer PageCall $made hearing Type $call beside Type $given with (ShellBlock [$input (WidgetsNews of given and call), $result Nothing]) $answer
+} Nothing {
+  named call in made → named.
+  (value of call in the text (named $json)) match [
+    $failed {throw (no function (name of the function in made))},
+    $succeeded {
+      news of a call made with _ beside given → news.
+      (named $widget) match [
+        $none {answer of news},
+        $some {
+          _ → widget.
+          (widget is open) match [$true {for widget do {answer of news}}, $false {}]
+        }
+      ]
+    }
+  ]
+}.
+
+# Runs a block for what the page tells about several widgets, which it draws with `(widget _ showing _) in one program`. The program starts
+# with the first one and ends after the last one. An exception while the block runs for a widget only fails that one, and a widget that
+# failed before the block ended for its first value never comes again.
+#
+#   answer the widgets showing Picture hearing PictureCall with {put (heard _) in events}
+#   element of widget                                                  the element where a widget draws
+#   js (page function for (PictureCall [$pressed nothing]) of widget)  a function that ends with its widget
+#   send picked to the page of widget
+#   place the part "colors" of widget in corner
+#   fail widget because "There is no such picture."
+shell {
+  answer the widgets showing Type $given hearing Type $call with (ShellBlock [$input (WidgetsNews of given and call), $result Nothing]) $answer
+} Nothing {
+  (page) gets "element"; match [
+    $nothing {},
+    [$object, $truth, $number, $text] {
+      throw "This program draws several widgets, so the page has to show each one as `(widget _ showing _) in one program`."
+    }
+  ].
+  answer page calls with {
+    _ → made.
+    kind of call made → kind.
+    kind match [
+      $other {answer made hearing call beside given with answer},
+      $opened {
+        for (widget with the name ((made $values) gets text "0")) do {
+          _ → widget.
+          value of given for widget → value.
+          answer of (news of widget with the first value value beside call)
+        }
+      },
+      $changed {
+        for (widget with the name ((made $values) gets text "0")) do {
+          _ → widget.
+          value of given for widget → value.
+          answer of (news of widget with another value value beside call)
+        }
+      },
+      $closed {
+        for (widget with the name ((made $values) gets text "0")) do {answer of (news of _ that went away beside given and call)}
+      }
+    ]
+  }.
+  (page) sets "openWidget" to (js (opening of a widget)).
+  (page) sets "changeWidget" to (js (change of a widget)).
+  (page) sets "closeWidget" to (js (closing of a widget))
+}.
+
+# The same for a program that gives no functions to the page.
+shell {
+  answer the widgets showing Type $given with (ShellBlock [$input (WidgetsNews of given and Nothing), $result Nothing]) $answer
+} Nothing {answer the widgets showing given hearing Nothing with {answer of _}}.
 
 core {no part U8String $name} U8String {["The widget has no part with the name ", name, "."] separated by ""}.

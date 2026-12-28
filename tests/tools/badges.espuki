@@ -1,0 +1,51 @@
+# A page with a badge for each word that somebody writes, all drawn by one program (`badge.espuki`), for `tests/chromium.mjs`. A word such as
+# `1:red` gives the badge `1` the word `red`. The argument is the folder with the module.
+import "../../html.espuki".
+
+import "../../server.espuki".
+
+import "../../widgets.espuki".
+
+import "badge.espuki" only [Badge].
+
+Struct [$words (List of U8String), $presses NaturalNumber] → Badges.
+
+Sum [$wrote U8String, $pressed U8String] → BadgesEvent.
+
+core {badge U8String $word} (Html of BadgesEvent) {
+  word split by ":" → parts.
+  $section [$key (parts at 0)] [
+    (widget (url "/badge.js") showing (Badge [$word ((last of parts)!)]) sending U8String as {BadgesEvent [$pressed _]} holding [[$name "hat", $part ($i [] "hat")]]) in one program
+  ]
+}.
+
+core {words in U8String $text} (List of U8String) {(text split by " ") keep {not (_ equals "")}}.
+
+core {badges page Badges $badges} (Html of BadgesEvent) {
+  $main [] [
+    $h1 [] "Badges",
+    $input [$ariaLabel "Words", $oninput (with text {BadgesEvent [$wrote _]})] [],
+    $p [$id "presses"] (U8String of (badges $presses)),
+    group of ((badges $words) map {badge _})
+  ]
+}.
+
+core {Badges $badges after BadgesEvent $event} Badges {
+  event match [
+    $wrote {badges with [$words (words in _)]},
+    $pressed {
+      (_ equals "pressed") match [$true {badges with [$presses ((badges $presses) plus 1)!]}, $false {badges}]
+    }
+  ]
+}.
+
+core {no badges} Badges {Badges [$words [], $presses 0]}.
+
+core {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
+
+input {given folder} (Result of FilePath) {program arguments; folder in _}.
+
+shell {main} Nothing {
+  given folder; match [$failed {throw (_ $message)}, $succeeded {_}] → folder.
+  serve "Badges" at 0 from (no badges) showing {badges page _} answering {(_ $state) after (_ $event)} with files in folder
+}.

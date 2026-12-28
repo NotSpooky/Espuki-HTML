@@ -86,3 +86,27 @@ core {
 core {widget Url $module showing (Type $given) $shown} (Html of Never) {
   widget module showing shown holding ((List of (Struct [$name U8String, $part (Html of Never)])) of [])
 }.
+
+core {Node $node is a widget} Boolean {node match [$text {false}, $element {(_ $tag) equals "espuki-widget"}]}.
+
+core {Node $node with a shared program} Node {
+  node match [
+    $text {node},
+    $element {
+      _ → element.
+      Node [
+        $element (element with [$attributes ((element $attributes) with "shared" as "")])
+      ]
+    }
+  ]
+}.
+
+# Draws a widget with the same program as all the others of the page that have its module and these words. Such a program is written with
+# `answer the widgets showing _ with {...}` of `widget_programs.espuki`. It starts with the first widget and ends after the last one, so many
+# small widgets need the memory of one program:
+#
+#   (widget (url "/pictures.js") showing picture) in one program
+core {(Html of (Type $event)) $widget in one program} (Html of event) {
+  assert ((widget $nodes) all {_ is a widget}) because "Only a widget can be in one program with others, as `(widget (url \"/pictures.js\") showing picture) in one program`.".
+  widget with [$nodes ((widget $nodes) map {_ with a shared program})]
+}.

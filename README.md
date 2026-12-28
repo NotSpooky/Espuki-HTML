@@ -528,9 +528,9 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 
 To add an element or an attribute, change its rule in `elements.espuki`. After a change in `client.js`,
 `page_steps.js` or `outside_picture.js`, run `node tests/tools/embed.mjs`. Whoever changes a message or a step changes both sides, which have the tags
-`@contract page-messages` and `@contract page-steps`.
+`@contract page-messages`, `@contract page-steps` and `@contract shared-widgets`.
 
 `tests/run.sh path/to/espuki` runs every check in a few seconds. It needs Node.js 24 or newer and OpenSSL 3.5 or newer. The tests use a small copy
 of the DOM in `tests/tools/dom.mjs`. With the path of Chromium in the variable `CHROMIUM` of the environment, the menus, the
-pictures of other sites and a network that goes silent are also tested in that browser, without a window. The last one takes about a
+pictures of other sites, the widgets of one program and a network that goes silent are also tested in that browser, without a window. The last one takes about a
 minute.

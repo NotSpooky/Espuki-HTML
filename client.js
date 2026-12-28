@@ -144,6 +144,9 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   const gone = new Set();
   const unopened = new Set();
   let opensSoon = false;
+  // The programs that draw several widgets, by the address of their module, and the last name of such a widget.
+  const programs = new Map();
+  let lastShared = 0;
   // The dialogs that are open, each one with the element whose event opened it, if there is one. That element has the
   // attribute `data-opener` meanwhile, so CSS can put the dialog beside it.
   const openers = new Map();
@@ -627,23 +630,106 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     const send = (value) => {
       if (widgets.get(node) === widget) tell({ path: pathOf(node), name: 'message', detail: { value: value ?? null } });
     };
+    // It counts for its program from now on, which goes on when this widget comes in the place of its last one.
+    const shared = node.hasAttribute('shared') ? shareProgram(node, widget, send, placePart) : null;
     try {
       const { default: draw } = await import(new URL(widget.module, document.baseURI));
-      if (widgets.get(node) !== widget) return;
+      if (widgets.get(node) !== widget) {
+        shared?.leave();
+        return;
+      }
       const focused = document.activeElement;
       // The server wrote the parts where the module draws.
       for (const part of known.get(node).children) if (part.parentNode === node) part.remove();
       widget.shown = shownBy(node);
       node.removeAttribute('data-loading');
       // The last function says that the module broke later, for example in an event.
-      widget.parts = await draw(node, JSON.parse(node.getAttribute('value')), send, placePart, (problem) => failWidget(node, widget, problem)) ?? {};
+      widget.parts = await (shared ? shared.open(draw) : draw(node, JSON.parse(node.getAttribute('value')), send, placePart, (problem) => failWidget(node, widget, problem))) ?? {};
       if (node.contains(focused) && document.activeElement === document.body) focused.focus();
       if (widgets.get(node) === widget) updateWidget(node, widget);
       else widget.parts.remove?.();
       openWidgetsSoon();
     } catch (problem) {
+      shared?.leave();
       failWidget(node, widget, problem);
     }
+  }
+
+  // The program of the widgets that share one, with the ones that it draws by their names. It asks for something with one function: what
+  // it wants, the name of a widget, and some values (`@contract shared-widgets`). A program can hear of a widget when it is gone already.
+  // Then it gets an element that nobody sees, and what it does has no effect.
+  function programOf(module) {
+    const shown = new Map();
+    const program = { module, shown, parts: null, isOver: false };
+    const wanted = {
+      isOpen: (name) => shown.has(name),
+      element: (name) => shown.get(name)?.node ?? document.createElement(WIDGET),
+      value: (name) => shown.get(name).node.getAttribute('value'),
+      send: (name, text) => { shown.get(name)?.send(JSON.parse(text)); },
+      place: (name, ...given) => (shown.has(name) ? shown.get(name).placePart(...given) : true),
+      fail: (name, words) => { shown.get(name)?.fail(new Error(words)); },
+    };
+    // Nothing works in a program that stopped, so the next widget starts another one.
+    const stop = (problem) => {
+      program.isOver = true;
+      if (programs.get(module) === program) programs.delete(module);
+      for (const { fail } of shown.values()) fail(problem);
+      shown.clear();
+    };
+    program.start = async (draw) => {
+      const problem = `${module} did not start for several widgets. Its program needs \`answer the widgets showing _ with {...}\` for \`in one program\`.`;
+      let parts;
+      try {
+        parts = await draw(null, null, (what, ...given) => wanted[what](...given), () => false, stop);
+      } catch (cause) {
+        throw new Error(problem, { cause });
+      }
+      if (!parts?.openWidget) throw new Error(problem);
+      return parts;
+    };
+    return program;
+  }
+
+  // Gives a widget to the program that draws all the ones of the page with its module.
+  function shareProgram(node, widget, send, placePart) {
+    const { module } = widget;
+    if (!programs.has(module)) programs.set(module, programOf(module));
+    const program = programs.get(module);
+    const { shown } = program;
+    lastShared += 1;
+    const name = String(lastShared);
+    let hasFailed = false;
+    const fail = (problem) => {
+      hasFailed = true;
+      failWidget(node, widget, problem);
+    };
+    shown.set(name, { node, send, placePart, fail });
+    const leave = () => {
+      shown.delete(name);
+      // A new widget can take the place of the last one in the same change of the page.
+      queueMicrotask(() => endProgram(program));
+    };
+    return {
+      leave,
+      async open(draw) {
+        program.parts ??= program.start(draw);
+        const { openWidget: begin, changeWidget, closeWidget } = await program.parts;
+        if (widgets.get(node) === widget && !program.isOver) {
+          widget.shown = shownBy(node);
+          begin(name);
+          if (!hasFailed) return { update: () => changeWidget(name), remove: () => { leave(); closeWidget(name); } };
+        }
+        leave();
+        return {};
+      },
+    };
+  }
+
+  // Ends a program that draws nothing any more.
+  function endProgram(program) {
+    if (program.shown.size > 0 || programs.get(program.module) !== program) return;
+    programs.delete(program.module);
+    program.parts?.then((parts) => parts.remove?.(), () => {});
   }
 
   // A widget that fails stays as it is, with the attribute `data-failed`, and the rest of the page goes on, also the parts

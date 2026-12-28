@@ -222,7 +222,10 @@ shell {main} Nothing {
   which the program says nothing until the program ends, so a game needs this for each event.
 - `place the part "colors" in corner` puts a part of the page at the end of an element, and `place the part "colors" in corner before
   canvas` before something in it.
-- Each widget runs a program of its own, with its own memory. The ones with the same module load it once.
+- Each widget runs a program of its own, with its own memory. The ones with the same module load it once. A tool of the browser shows
+  more than 4 MB for each program, which are mostly a place for calls that the program never uses. A small one took about 0.5 MB of
+  real memory in Chromium, so a page can have dozens of them. For programs that need much more, as the ones that paint, see
+  [one program for many widgets](#one-program-for-many-widgets).
 - The browser loads the program after it calls the module. The element is empty until then, so
   `espuki-widget:empty::before { content: "Loading..."; }` shows something meanwhile.
 - The program needs Chrome 112, Firefox 121 or Safari 18.2, or a newer one. In others the module fails, and the page shows
@@ -234,6 +237,63 @@ shell {main} Nothing {
   [the proxy](internet.md#the-proxy) can send them.
 
 `examples/garden.espuki` has a canvas with movement and a part of the page inside.
+
+### One program for many widgets
+
+A page with many pictures would start a program for each one, and each program keeps its own drawings. With `in one program`, all the
+widgets of the page with that module share one:
+
+```espuki
+Struct [$plant U8String] → Seedling.
+
+core {seedling of U8String $plant} (Html of Never) {
+  (widget (url "/seedlings.js") showing (Seedling [$plant plant])) in one program
+}.
+```
+
+The words also go after the other forms of `widget`, with `sending` and `holding`. With `widget_programs.espuki`, the program hears about each widget:
+
+```espuki
+Sum [$pressed Widget] → SeedlingCall.
+
+core {listener for Widget $widget} (List of JavaScriptArgument) {
+  [js "click", js (page function for (SeedlingCall [$pressed widget]) of widget)]
+}.
+
+# What `main` of the program does.
+shell {draw the seedlings} Nothing {
+  answer the widgets showing Seedling hearing SeedlingCall with {
+    _ match [
+      $opened {
+        _ → new.
+        element of (new $widget) → element.
+        element sets "textContent" to (js ((new $value) $plant)).
+        element runs "addEventListener" with (listener for (new $widget))
+      },
+      $changed {
+        _ → changed.
+        (element of (changed $widget)) sets "textContent" to (js ((changed $value) $plant))
+      },
+      $closed {},
+      $called {(_ $call) match [$pressed {(element of _) sets "title" to (js "Pressed")}]}
+    ]
+  }
+}.
+```
+
+- The program starts with the first widget and ends after the last one. When a change of the page takes away all of them and brings
+  others, it goes on.
+- A `Widget` can be a key of a map, for what the program keeps about each one, and a call can say which one it is about.
+- `page function for _ of widget` belongs to a widget and does nothing after `$closed`. Without `of widget`, a function is for the whole
+  program, such as the one for the next frame of all the pictures.
+- `send _ to the page of widget` and `place the part "name" of widget in corner` do for one widget what they do in a program with only one.
+- A value of another type or an exception in the block only fails that widget, and the program hears nothing more of it when that
+  happens in `$opened`. `fail widget because "There is no such plant."` says that a widget failed at any other time.
+- A failed assertion, or an exception outside of the block, stops the program, so all its widgets fail. The next new widget starts another
+  one.
+- When the block only puts the news in a queue, a widget can be gone before the program comes to its `$opened`. Its element is one that
+  nobody sees then, and `$closed` is the next news about it.
+- A program for one widget does not run `in one program`, and one for many needs these words. The console says so.
 
 ### A whole picture in one call
 
