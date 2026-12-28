@@ -12,6 +12,9 @@ import "streams" only [{byte}, {byte list}, {text from _}, {utf8 bytes of _}].
 # The parts of the path of an address and the values after its `?`: `/tasks/3?filter=open` has the parts "tasks" and "3".
 Struct [$parts (List of U8String), $query (Map [$key U8String, $value U8String])] → Address.
 
+# The address of somebody in the network, such as `203.0.113.7`. It says who they are, so no report of a failure shows it.
+U8String hidden in reports → NetworkAddress.
+
 # The bytes of what follows a `%` in an address: two digits of base 16 and then other characters.
 core {bytes after percent sign in U8String $piece} (byte list)? {
   (List of Char) of piece → characters.

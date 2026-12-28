@@ -19,8 +19,6 @@ import "../../widgets.espuki" only [{widget _ showing _ holding _}].
 
 import "../../times.espuki" only [{time now}, {time units _}].
 
-import "optionals" only [{_ or _}].
-
 import "streams" only [{message of _}].
 
 # How many pages got their first event, a browser, and their last event.
@@ -361,7 +359,7 @@ core {
   ((turn $state) after (turn $event)) with [
     $counts counts,
     $begun begun,
-    $network (((turn $page) $networkAddress) or "unknown")
+    $network (((turn $page) $networkAddress) match [$none {"unknown"}, $some {U8String of _}])
   ]
 }.
 

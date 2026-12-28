@@ -278,6 +278,9 @@ It comes from the header `x-forwarded-for`, which anybody can write, so the prox
 configuration above does. The program takes the last address of the header, and only when the site is published. It is nothing
 when the proxy sends none. Many people can share one address, and one person can have many, most of all with IPv6.
 
+It is a `NetworkAddress` of `html:addresses.espuki`, a text that no report of a failure shows. `U8String of address` gives the plain text, which a report does show, so convert it
+only where a database or a page needs it.
+
 ## Connections that fail
 
 When the network fails or the computer sleeps, the page stays as it is, with the attribute `data-disconnected` in the

@@ -4,7 +4,7 @@
 # The program sends the changes of a version, and the browser says when it has drawn them. Until then the program sends
 # no other version, so a slow browser gets the newest one and not every one between. An event says in which version it
 # happened, so the program looks for its answer in the page that the person saw.
-import "addresses.espuki" only [Address, {address in _}].
+import "addresses.espuki" only [Address, {address in _}, NetworkAddress].
 
 import "changes.espuki" only [NewChild, {changes from _ to _}].
 
@@ -421,7 +421,7 @@ core {Page of Type $event} Type {
   Struct [
     $news (Queue of (News of event)),
     $visitor U8String,
-    $networkAddress U8String?,
+    $networkAddress NetworkAddress?,
     $id U8String,
     # Where the server takes what the page asks about its visitor. A page in a window has no server.
     $renewals (Queue of VisitorRequest)?
@@ -429,7 +429,7 @@ core {Page of Type $event} Type {
 }.
 
 core {
-  page hearing (Queue of (News of (Type $event))) $news for visitor U8String $visitor (at network address U8String? $networkAddress or nothing) (with id U8String $id or "") (asking for visitors in (Queue of VisitorRequest)? $renewals or nothing)
+  page hearing (Queue of (News of (Type $event))) $news for visitor U8String $visitor (at network address NetworkAddress? $networkAddress or nothing) (with id U8String $id or "") (asking for visitors in (Queue of VisitorRequest)? $renewals or nothing)
 } (Page of event) {
   (Page of event) [
     $news news,

@@ -7,14 +7,14 @@
 #   serve ... visiting {event at _} responding {response to _}
 #
 # `docs/responses.md` has more examples. The files of the site are responses too (`routes.espuki`).
-import "addresses.espuki" only [Address].
+import "addresses.espuki" only [Address, NetworkAddress].
 
 import "requests.espuki" only [{start of answer _ with _ and caching _}].
 
 import "streams" only [{byte}, {byte list}, {utf8 bytes of _}].
 
 # A request for an address of the site: who sends it, as `turn $page` says it.
-Struct [$address Address, $visitor U8String, $networkAddress U8String?] → Request.
+Struct [$address Address, $visitor U8String, $networkAddress NetworkAddress?] → Request.
 
 # The type of a response, such as `image/png`. It cannot add anything else to the headers of an answer.
 U8String made by [

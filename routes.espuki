@@ -1,5 +1,5 @@
 # What each request asks a site for (`server.espuki`), before its body arrives.
-import "addresses.espuki" only [Address, {address in _}, {values in _}].
+import "addresses.espuki" only [Address, {address in _}, {values in _}, NetworkAddress].
 
 import "client.espuki".
 
@@ -125,18 +125,23 @@ core {greeting of Site $site} TerminalText {
 # The person who uses a browser, without the secrets of the cookies that prove it: a name that the program can keep,
 # their address in the network, whether the browser needs a cookie, and whether the person can use the site. Nobody can get the
 # cookie from the name.
-Struct [$name U8String, $networkAddress U8String?, $isNew Boolean, $canEnter Boolean] → Visitor.
+Struct [
+  $name U8String,
+  $networkAddress NetworkAddress?,
+  $isNew Boolean,
+  $canEnter Boolean
+] → Visitor.
 
 # The address in the network of who sent a request, which only the proxy of a site on the internet knows. The last one of the
 # header is what the proxy wrote, and a visitor can invent the others. Without a proxy, anybody could write the whole header, so
 # there is no address.
-core {network address of HttpRequest $request in Site $site} U8String? {
+core {network address of HttpRequest $request in Site $site} NetworkAddress? {
   (site $published) match [$none {nothing}, $some {(request $headers) at "x-forwarded-for"}] → (U8String?) forwarded.
   forwarded match [
     $none {nothing},
     $some {
       trimmed ((last of (_ split by ","))!) → address.
-      (address is a network address) match [$true {address}, $false {nothing}]
+      (address is a network address) match [$true {NetworkAddress of address}, $false {nothing}]
     }
   ]
 }.

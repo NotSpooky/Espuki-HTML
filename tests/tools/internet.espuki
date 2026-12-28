@@ -76,7 +76,7 @@ core {(Turn of Album and AlbumEvent) $turn done} Album {
     $opened {
       state with [
         $visitor ((turn $page) $visitor),
-        $network (((turn $page) $networkAddress) or "unknown")
+        $network (((turn $page) $networkAddress) match [$none {"unknown"}, $some {U8String of _}])
       ]
     },
     $pressed {state with [$presses ((state $presses) plus 1)!]},
