@@ -83,7 +83,9 @@ async function open(loads, path = '/', options = {}) {
   return Object.assign(page, { origin: opened.origin });
 }
 const show = (page, address, options = {}, width = null) => page.run(`show(${JSON.stringify(address)}, ${JSON.stringify(options)}, ${JSON.stringify(width)})`);
-const addresses = () => asked.map(({ address }) => address).sort();
+// The addresses that the other sites heard of. A browser sends a request again when a connection that it kept open is gone, so each one is
+// here once. Where nobody may ask for anything, a test looks at `asked` itself.
+const addresses = () => [...new Set(asked.map(({ address }) => address))].sort();
 // This site has no icon.
 const problemsOf = ({ problems }) => problems.filter((problem) => !problem.includes('/favicon.ico'));
 const site = 'https://pictures.example.com';
@@ -101,7 +103,7 @@ const tests = {
     ])`), ['stopped', 'stopped', 'stopped']);
     await page.pause(500);
     // The sheet is one that the site itself names.
-    assert.deepEqual([...new Set(addresses())], ['styles.example.com/app.css']);
+    assert.deepEqual(addresses(), ['styles.example.com/app.css']);
   },
 
   async 'should load what the site opened and nothing more'() {
@@ -109,13 +111,13 @@ const tests = {
     await one.send('Page.reload');
     await one.until('document.querySelector("#direct img")?.naturalWidth === 40', 'the picture');
     await one.pause(500);
-    assert.deepEqual([...new Set(addresses())], ['pictures.example.com/direct.html', 'pictures.example.com/direct.png', 'styles.example.com/app.css']);
+    assert.deepEqual(addresses(), ['pictures.example.com/direct.html', 'pictures.example.com/direct.png', 'styles.example.com/app.css']);
     assert.deepEqual(asked.filter(({ referrer }) => referrer), []);
     const every = await open(['every', ''], '/direct');
     await every.send('Page.reload');
     await every.until('document.querySelector("#direct img")?.naturalWidth === 40', 'the picture');
     await every.pause(500);
-    assert.deepEqual([...new Set(addresses())], ['pictures.example.com/direct.mp4', 'pictures.example.com/direct.png', 'styles.example.com/app.css']);
+    assert.deepEqual(addresses(), ['pictures.example.com/direct.mp4', 'pictures.example.com/direct.png', 'styles.example.com/app.css']);
   },
 
   async 'should show a picture with its size, or the one that the text wants, in its place'() {
@@ -134,7 +136,7 @@ const tests = {
       const box = frame.contentDocument.images[0].getBoundingClientRect();
       return [box.width, box.height, root.clientWidth, root.clientHeight];
     })()`), [300, 150, 300, 150]);
-    assert.deepEqual([...new Set(addresses())], ['pictures.example.com/large.png', 'pictures.example.com/small.png']);
+    assert.deepEqual(addresses(), ['pictures.example.com/large.png', 'pictures.example.com/small.png']);
     assert.deepEqual(problemsOf(page), []);
   },
 
@@ -177,7 +179,8 @@ const tests = {
     assert.equal(asked.find(({ address }) => address.endsWith('/visit')).cookie, 'known=person');
     asked = [];
     assert.equal(await show(page, `${site}/small.png`), '40 20');
-    assert.deepEqual(asked, [{ address: 'pictures.example.com/small.png', cookie: undefined, referrer: undefined }]);
+    assert.deepEqual(addresses(), ['pictures.example.com/small.png']);
+    assert.deepEqual(asked.filter(({ cookie, referrer }) => cookie || referrer), []);
   },
 
   async 'should only ask the site of the address'() {

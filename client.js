@@ -30,6 +30,20 @@ const EARLY = ['click', 'submit'];
 const MESSAGES_SIZE = 200_000;
 const REQUEST_SIZE = 1_048_576;
 
+// A network can take everything and never give anything back, as one of a phone with a weak signal, and the browser only gives up after
+// minutes. All of these are milliseconds. In the request that stays open, the server says the time every 5 seconds to a page that
+// somebody looks at, and every 25 seconds to the others (`beat time` in `server.espuki`). A page that somebody looks at and that heard
+// nothing for `QUIET` asks the server whether it is there. An answer can take `PATIENCE`, or up to `LONGEST` in a slow network. An
+// answer can come while a large message is on its way, for which the server waits 30 seconds, so the open request is only gone when it
+// says nothing for `SILENCE`. That counts for all the pages.
+const QUIET = 8_000;
+const PATIENCE = 5_000;
+const LONGEST = 15_000;
+const SILENCE = 60_000;
+// How many bytes of a request a slow network takes in a millisecond, and how long the server waits for more of a file (`server.espuki`).
+const SPEED = 10;
+const FILE_TIME = 30_000;
+
 // The elements that a JavaScript module draws (`widgets.espuki`). Their attributes are the address of the module and the
 // value that it shows, as JSON. Their children are the parts of the page that the module places, each one with a name.
 const WIDGET = 'espuki-widget';
@@ -160,6 +174,8 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   let version = 0;
   let sent = 0;
   let answered = 0;
+  // The number of the last event that did not happen by itself.
+  let meant = 0;
   let waiting = null;
   // The elements with the attribute `waits` whose last press the program has not worked through, each one with the number of that
   // event, the button that shows it, if there is one, and what gives everything back. Then the ones that the last answer ended, the
@@ -446,6 +462,7 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     }
     waiting = null;
     sent += 1;
+    if (!REPEATED.has(happened.name) && !PASSING.has(happened.name)) meant = sent;
     send({ event: { number: sent, version, ...happened } });
   }
 
@@ -791,6 +808,10 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
     // The last version that the page got.
     get version() { return version; },
 
+    // The number of the last event that the program worked through, and the one of the last event that did not happen by itself.
+    get answered() { return answered; },
+    get meant() { return meant; },
+
     // The title that the page gives to the tab, or null.
     get title() { return title; },
 
@@ -875,9 +896,10 @@ export function openPage(root, send, upload = async () => ({ refused: 'failed' }
   };
 }
 
-// Connects a page with the program that serves it (`server.espuki`). When the connection ends, the element of the whole
-// document has the attribute `data-disconnected` until the page is back. The program keeps the page for some minutes, and
-// after that, or when the program started again, a new page opens at the same address.
+// Connects a page with the program that serves it (`server.espuki`). When the connection ends or gives nothing any more, the element of
+// the whole document has the attribute `data-disconnected` until the page is back. The program keeps the page for some minutes, and
+// after that, or when the program started again, a new page opens at the same address. The attribute `data-unanswered` says then that
+// nobody knows whether the program did the last thing that the person asked for, until it answers something in the new page.
 export function connect(root) {
   const { document, history, location } = globalThis;
   const siteTitle = root.getAttribute('data-title');
@@ -889,9 +911,21 @@ export function connect(root) {
   let session = root.getAttribute('data-session') ?? '';
   // The number of the last address where the program sent the person.
   let destination = 0;
-  // The messages that the program may not have.
+  // The messages that the program may not have, and how many it had before them.
   let messages = [];
+  let delivered = 0;
   let sending = false;
+  // Whether the server believes that nobody looks at the page.
+  let isHidden = false;
+  // Whether there is no connection, and since when.
+  let isLost = false;
+  let lostAt = 0;
+  // How long an answer can take now, and the waits for the next word of the server, and for the next one in the open request.
+  let patience = PATIENCE;
+  let quiet = 0;
+  let silence = 0;
+  // The files on their way.
+  const uploads = new Set();
   let shown = here();
   // The address whose page the person has not seen yet: a new one shows its start.
   let opening = null;
@@ -900,31 +934,85 @@ export function connect(root) {
   // It keeps what the person does until the first version arrives.
   let page = openPage(root, send, upload);
 
-  // One request at a time, so that the messages arrive in their order. A request that failed goes again: the program knows
-  // the number of each event, so it does not matter whether the first one arrived.
-  async function deliver() {
-    if (sending || messages.length === 0) return;
-    sending = true;
-    const to = session;
-    let body = JSON.stringify(messages[0]);
-    let count = 1;
-    for (; count < messages.length && body.length < MESSAGES_SIZE; count += 1) body += `\n${JSON.stringify(messages[count])}`;
-    let status = 0;
+  // The connection is gone, or looks like it. The page tries another one until the program is back. One that nobody looks at only has
+  // to be back before the program forgets it.
+  function lose() {
+    if (!isLost) lostAt = performance.now();
+    isLost = true;
+    document.documentElement.setAttribute('data-disconnected', '');
+    leave();
+    // Not all the browsers at the same time, after the program starts again.
+    retry = setTimeout(open, (document.hidden ? QUIET : 500) + Math.random() * 1000);
+  }
+
+  // Ends the request that stays open, with everything that waits for it.
+  function leave() {
+    source?.close();
+    for (const wait of [retry, quiet, silence]) clearTimeout(wait);
+  }
+
+  // The server gave a sign of life. Somebody who looks at the page wants to know when there is no other one.
+  function hear() {
+    clearTimeout(quiet);
+    if (!isLost && !document.hidden) quiet = setTimeout(deliver, QUIET, true);
+  }
+
+  // The same for the request that stays open.
+  function hearChanges() {
+    clearTimeout(silence);
+    silence = setTimeout(lose, SILENCE);
+    hear();
+  }
+
+  // The next answer can take a few times as long as the last one, and longer when that one did not come: a slow network looks the same.
+  function expect(time) {
+    patience = Math.min(Math.max(PATIENCE, time), LONGEST);
+  }
+
+  // Sends something to the server and gives the status of the answer, or 0 when none came in time.
+  async function post(path, body) {
+    const { size } = new Blob([body]);
+    // The program ends the connection of a larger one, which looks like a network that fails.
+    if (size > REQUEST_SIZE) return 413;
+    const extra = size / SPEED;
+    const signal = AbortSignal.timeout(Math.ceil(patience + extra));
+    const start = performance.now();
     try {
-      // The program ends the connection of a larger one, which looks like a network that fails.
-      if (new Blob([body]).size > REQUEST_SIZE) status = 413;
-      else ({ status } = await fetch(`/events/${to}`, { method: 'POST', body }));
-    } catch {
+      const { status } = await fetch(path, { method: 'POST', body, signal });
+      expect(3 * (performance.now() - start - extra));
+      return status;
+    } catch ({ name }) {
       // The network ends requests at any time.
+      if (name === 'TimeoutError') expect(2 * patience);
+      return 0;
     }
+  }
+
+  // One request at a time, so that the messages arrive in their order. A request that failed goes again once there is a connection: the
+  // program knows how many messages it has, so it does not matter whether the first one arrived. Without a message, a request can still
+  // ask whether the page is there, or say whether somebody looks at it.
+  async function deliver(isQuestion = false) {
+    const { hidden } = document;
+    if (sending || isLost || session === '' || (messages.length === 0 && hidden === isHidden && !isQuestion)) return;
+    sending = true;
+    const [to, connection] = [session, source];
+    const lines = [];
+    for (let size = 0; lines.length < messages.length && size < MESSAGES_SIZE; size += lines.at(-1).length) lines.push(JSON.stringify(messages[lines.length]));
+    const count = lines.length;
+    const status = await post(`/events/${to}?after=${delivered}&hidden=${hidden}`, lines.join('\n'));
     sending = false;
-    const hasFailed = status === 0 || status >= 500;
-    if (hasFailed) {
-      setTimeout(deliver, 1000);
-      return;
-    }
     if (to === session) {
+      // The program says 408 when only a part of the request came in time.
+      if (status === 0 || status === 408 || status >= 500) {
+        // The page can have another connection already, and the request was still in the one before.
+        if (connection !== source) deliver();
+        else if (!isLost) lose();
+        return;
+      }
+      hear();
       messages.splice(0, count);
+      delivered += count;
+      isHidden = hidden;
       if (status >= 400) {
         // The program does not know something that the person did, so what the page shows can be wrong. The page can also have
         // ended (410), as when the browser became another visitor in another tab or lost its cookie.
@@ -940,6 +1028,12 @@ export function connect(root) {
     deliver();
   }
 
+  // Somebody looks at the page again or stops, or the browser found a network or lost it.
+  function look() {
+    if (isLost && !document.hidden) open();
+    else deliver(!document.hidden);
+  }
+
   function upload(file, told) {
     if (file.size > limit) return { refused: limit === 0 ? 'failed' : 'large' };
     return new Promise((resolve) => {
@@ -947,9 +1041,11 @@ export function connect(root) {
       request.open('POST', `/files/${session}`);
       request.upload.addEventListener('progress', ({ loaded }) => told(file.size === 0 ? 1 : loaded / file.size));
       request.addEventListener('loadend', () => {
+        uploads.delete(request);
         if (request.status === 200) resolve({ id: request.responseText });
         else resolve({ refused: request.status === 413 ? 'large' : 'failed' });
       });
+      uploads.add(request);
       request.send(file);
     });
   }
@@ -964,12 +1060,7 @@ export function connect(root) {
   // Loads an address as the new visitor that the program made of this browser. Its cookie comes with the answer to a request, which
   // goes again until there is one, because the page has nothing more to do.
   async function becomeNewVisitor(address, of = session) {
-    let status = 0;
-    try {
-      ({ status } = await fetch(`/visitor/${of}`, { method: 'POST', body: '' }));
-    } catch {
-      // The network ends requests at any time.
-    }
+    const status = await post(`/visitor/${of}`, '');
     if (status === 0 || status >= 500) {
       setTimeout(() => becomeNewVisitor(address, of), 1000);
       return;
@@ -1036,7 +1127,7 @@ export function connect(root) {
     if (message.stranger) {
       // The cookie of the page ended or the person deleted it, and a document brings another one. A browser that takes no cookies
       // never joined a page, and would load documents for ever.
-      source.close();
+      leave();
       if (root.hasAttribute('data-joined')) {
         loadAgain();
       } else {
@@ -1046,6 +1137,7 @@ export function connect(root) {
       return;
     }
     page.receive(message);
+    if (page.meant > 0 && page.answered >= page.meant) document.documentElement.removeAttribute('data-unanswered');
     if (page.title === null) {
       const heading = root.querySelector('h1')?.textContent;
       document.title = heading && heading !== siteTitle ? `${heading} - ${siteTitle}` : siteTitle;
@@ -1060,6 +1152,9 @@ export function connect(root) {
 
   // The browser would open the same address again after an interruption, and the version is another one then.
   function open() {
+    leave();
+    const start = performance.now();
+    silence = setTimeout(() => { expect(2 * patience); lose(); }, patience);
     const at = here();
     if (page.version === 0) shown = at;
     const place = new URLSearchParams({ at, session, version: page.version });
@@ -1070,11 +1165,20 @@ export function connect(root) {
     source.addEventListener('time', ({ data }) => {
       behind = Math.max(behind, Number(data) - performance.now());
       page.setClock(behind);
+      hearChanges();
     });
     source.addEventListener('session', ({ data }) => {
+      expect(3 * (performance.now() - start));
+      // The server gave up on a file that stopped for so long, and the browser can wait for its answer much longer.
+      if (isLost && performance.now() - lostAt > FILE_TIME) for (const request of uploads) request.abort();
+      isLost = false;
+      // The server takes a new connection for one of a page that somebody looks at.
+      isHidden = false;
       if (data !== session) {
+        if (page.answered < page.meant) document.documentElement.setAttribute('data-unanswered', '');
         session = data;
         messages = [];
+        delivered = 0;
         destination = 0;
         shown = at;
         // One that shows nothing yet can go on with another page of the program.
@@ -1086,19 +1190,14 @@ export function connect(root) {
       // The person can have followed a link meanwhile.
       visit();
       document.documentElement.removeAttribute('data-disconnected');
+      hearChanges();
+      deliver();
     });
-    source.addEventListener('message', ({ data }) => receive(JSON.parse(data)));
-    source.addEventListener('error', () => {
-      document.documentElement.setAttribute('data-disconnected', '');
-      source.close();
-      // Not all the browsers at the same time, after the program starts again.
-      retry = setTimeout(open, 500 + Math.random() * 1000);
-    });
+    source.addEventListener('message', ({ data }) => { hearChanges(); receive(JSON.parse(data)); });
+    source.addEventListener('error', lose);
   }
 
   function startAgain() {
-    source.close();
-    clearTimeout(retry);
     session = '';
     messages = [];
     open();
@@ -1106,6 +1205,8 @@ export function connect(root) {
 
   root.addEventListener('click', followLink);
   globalThis.addEventListener('popstate', visit);
+  document.addEventListener('visibilitychange', look);
+  for (const name of ['online', 'offline']) globalThis.addEventListener(name, look);
   globalThis.addEventListener('beforeunload', () => { isLeaving = true; });
   // The browser can keep a whole page and show it again with the button to go back, also after the person left their account.
   globalThis.addEventListener('pageshow', ({ persisted }) => { if (persisted) location.reload(); });

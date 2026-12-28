@@ -228,13 +228,15 @@ const tests = {
     assert(Math.abs(Date.now() - since) < 10_000);
     const cookie = [...browser.cookies.keys()].find((key) => key.startsWith('espuki-visitor-'));
     const tab = await browser.openTab('/account');
-    const say = async (value, session = sessionOf(tab)) => {
+    const say = async (value, session = sessionOf(tab), body = '{"drawn":1}') => {
       if (value) browser.cookies.set(cookie, value);
-      return given(await browser.ask(`/events/${session}`, { method: 'POST', body: '{"drawn":1}', headers: { origin } }));
+      return given(await browser.ask(`/events/${session}`, { method: 'POST', body, headers: { origin } }));
     };
     // The time starts again after a hundredth of it, which is 6,048 seconds.
     assert.deepEqual(await say(), []);
     assert.deepEqual(await say(`${secret}.604800.${Date.now() - 6_000_000}`), []);
+    // A page only asks whether it is there while nobody has to be at the computer.
+    assert.deepEqual(await say(`${secret}.604800.${Date.now() - 6_060_000}`, sessionOf(tab), ''), []);
     const [again] = await say(`${secret}.604800.${Date.now() - 6_060_000}`);
     const [, same, later] = /^([0-9a-f]{32})\.604800\.(\d{13}); .*; Max-Age=604800$/.exec(again);
     assert.equal(same, secret);

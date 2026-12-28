@@ -287,9 +287,44 @@ element `html`. This style shows it:
 html[data-disconnected] body { opacity: 0.6; }
 ```
 
-The browser tries again about every second. When it is back, it goes on with the same page, and what the person did meanwhile
-reaches the program once. The program keeps a page for 5 minutes without its browser. After that, or when the program
-starts again, a new page opens at the same address. Keep in a database what has to last longer.
+The page tries again about every second, and every 10 seconds when nobody looks at it. When it is back, it goes on where it was. What
+the person did meanwhile reaches the program once, also when a request arrives twice or late. The program keeps a page for 5 minutes
+without its browser, or for the `$patience` in [the settings of the site](../README.md#what-the-pages-can-load). After that, or when
+the program starts again, a new page opens at the same address. Keep in a database what has to last longer.
+
+### A network that is silent
+
+A phone with a weak signal, a train or a router without internet can take everything and never answer. The browser waits for minutes
+then, so the page finds it out itself:
+
+| What happens | When the page has `data-disconnected` |
+| --- | --- |
+| the person does something | after 5 seconds without an answer of the server |
+| the person only reads | after 8 to 13 seconds |
+| the person comes back to the tab, or unlocks the phone | after 5 seconds |
+| nobody looks at the page | after a minute. The page does not ask for anything |
+
+- An answer of the server says that it took what the person did. The program can need much longer for its work, so a slow answer of the
+  program is no lost connection.
+- In a slow network, the page gives each answer up to 15 seconds.
+- After the network is back, the page can need up to 15 seconds more. A browser can also hold on to a dead connection for some time.
+- The server says the time every 5 seconds to a page that somebody looks at, and every 25 seconds to the others.
+- A file on its way when the network was silent for more than 30 seconds did not arrive. The page tells the program so.
+
+### When nobody knows what happened
+
+The network can go away after the person pressed a button and before the answer. When the page comes back in time, the program says what
+became of it. When a new page takes its place, nobody knows whether the program did it. The element `html` has the attribute
+`data-unanswered` then, until the program answers something that the person does in the new page. The site can say so with a part that
+is always there:
+
+```css
+.unanswered { display: none; }
+html[data-unanswered] .unanswered { display: block; }
+```
+
+Its text can be "The connection was lost. What you did last may not have arrived, so look whether it worked before you do it again."
+A [widget](packages.md) of the old page can read the attribute in its `remove`.
 
 ## Limits
 
@@ -299,6 +334,7 @@ starts again, a new page opens at the same address. Keep in a database what has 
   program sends these rules to the browser in the header `content-security-policy`, so do not let the proxy change it.
 - The program keeps 10,000 pages open at most, and each one uses a connection. Let the program have that many files:
   `LimitNOFILE=20000` in a service of systemd.
+- A page only gets the answers of the server in time when the proxy passes them on at once, as with `proxy_buffering off` above.
 - An assertion that fails stops the program, with all its pages, and its report has the values of the page. Let the system
   start the program again, with `Restart=always` in a service of systemd, and keep its output private.
 - The limit of `with uploads` is for one page, and a person can open many. Give the folder a disk or a quota of its own. The

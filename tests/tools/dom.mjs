@@ -222,6 +222,7 @@ export function openDocument(content = '<div></div>', inHead = '', attributes = 
   globalThis.CSSStyleSheet = class { replaceSync() {} };
   globalThis.document = {
     adoptedStyleSheets: [],
+    hidden: false,
     documentElement,
     head,
     title: '',
@@ -232,6 +233,7 @@ export function openDocument(content = '<div></div>', inHead = '', attributes = 
     createElement: (name) => new Element(name, HTML),
     createElementNS: (namespace, name) => new Element(name, namespace),
     createTextNode: (data) => new Text(data),
+    addEventListener() {},
   };
   setAttributes(documentElement, attributes);
   documentElement.append(head);

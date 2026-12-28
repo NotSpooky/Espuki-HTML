@@ -68,14 +68,33 @@ import "site_settings.espuki".
 core {body limit} NaturalNumber {1048576}.
 
 # The time that a request can take to arrive, without the files of a page.
-core {request time} NaturalNumber {10000}.
+core {request time} NaturalNumber {10_000}.
+
+# The time that the body of a request can take to arrive, which is longer for a large one, because its network can be slow. `client.js`
+# waits as long for the answer.
+core {time for a body of NaturalNumber $size bytes} NaturalNumber {((request time) plus (size divided by 10))!}.
 
 # The time that the next part of a file can take to arrive.
 core {file time} NaturalNumber {30000}.
 
-# The time between the checks of a connection where the program has nothing to say. Proxies close the ones without
+# The milliseconds between the times that the server says something to a page that somebody looks at, so that its browser knows when the
+# network gives nothing any more. `client.js` counts with it.
+core {beat time} NaturalNumber {5000}.
+
+# Whether a beat is also for the pages that nobody looks at. Theirs keeps the connection open, because proxies close the ones without
 # any traffic, usually after a minute.
-core {beat time} NaturalNumber {25000}.
+core {beat NaturalNumber $number is for everybody} Boolean {(remainder of number divided by 5) equals 0}.
+
+core {number after NaturalNumber $number} NaturalNumber {(number plus 1)!}.
+
+# Beats for all the pages together, because a wait of its own for each one costs the program much more.
+shell {
+  beat for (Queue of (PagesNews of (Type $event))) $news from NaturalNumber $number
+} Nothing {
+  wait (beat time) milliseconds.
+  put (beat for event with everybody (beat number is for everybody)) in news.
+  beat for news from (number after number)
+}.
 
 core {valid reading HttpReading $reading} (Result of HttpReading or SystemError) {(Result of HttpReading or SystemError) [$succeeded reading]}.
 
@@ -153,7 +172,12 @@ input {
 # The messages in the body of a request, one in each line. The files of the page are in the folder of the uploads.
 core {messages in (byte list) $body with files in Uploads? $uploads} (List of BrowserMessage)? {
   uploads match [$none {FilePath of "."}, $some {_ $folder}] → folder.
-  ((text from body) or "") split by "\n"; map {browser message in _ with files in folder} → messages.
+  # A browser that only asks whether the page is there says nothing.
+  ((length of body) equals 0) match [
+    $true {(List of U8String) of []},
+    $false {((text from body) or "") split by "\n"}
+  ] → lines.
+  lines map {browser message in _ with files in folder} → messages.
   (messages all {_ match [$succeeded {true}, $failed {false}]}) match [
     $false {nothing},
     $true {
@@ -218,20 +242,13 @@ shell {wait for the end of SystemStream $connection} Nothing {
 
 # Follows a connection of a page until it ends. The page ends some time after its last connection.
 shell {
-  follow SystemStream $connection as number NaturalNumber $number of U8String $name telling (Queue of (PagesNews of (Type $event))) $news and (Queue of Telling) $outbox keeping it NaturalNumber $grace milliseconds
+  follow SystemStream $connection as number NaturalNumber $number of U8String $name telling (Queue of (PagesNews of (Type $event))) $news keeping it NaturalNumber $grace milliseconds
 } Nothing {
-  (result of (async {wait for the end of connection}) within (beat time) milliseconds) match [
-    $failed {
-      put beat in outbox.
-      follow connection as number number of name telling news and outbox keeping it grace milliseconds
-    },
-    $succeeded {
-      async {
-        wait grace milliseconds.
-        put (left name after connection number for event) in news.
-      }.
-    }
-  ]
+  wait for the end of connection.
+  async {
+    wait grace milliseconds.
+    put (left name after connection number for event) in news.
+  }.
 }.
 
 # The time that a page waits for the browser that asked for its document.
@@ -319,7 +336,7 @@ shell {
   put (visited name with version version through connection answering visit for event) in news.
   (await (promise of visit)) match [
     $back {
-      follow connection as number (_ $number) of name telling news and (_ $outbox) keeping it grace milliseconds
+      follow connection as number _ of name telling news keeping it grace milliseconds
     },
     $unknown {
       new secret; match [
@@ -329,7 +346,7 @@ shell {
           (show of opened) match [
             $none {send (bytes of (too many pages)) to browser connection},
             $some {
-              follow connection as number 1 of (opened $name) telling news and (_ $outbox) keeping it grace milliseconds
+              follow connection as number 1 of (opened $name) telling news keeping it grace milliseconds
             }
           ]
         }
@@ -500,13 +517,11 @@ core {NaturalNumber $size fits in Uploads $uploads} Boolean {size at most (uploa
 
 core {NaturalNumber $size fits in the messages} Boolean {size at most (body limit)}.
 
-# --- Requests ---
-
 # Gives a page what its browser says in the body of a request.
 shell {
-  hear NaturalNumber $size bytes for U8String $name in SystemStream $connection after (byte list) $before with files in Uploads? $uploads giving (List of U8String) $cookies telling (Queue of (PagesNews of (Type $event))) $news
+  hear NaturalNumber $size bytes for U8String $name by BrowserState $browser in SystemStream $connection after (byte list) $before with files in Uploads? $uploads giving (List of U8String) $cookies telling (Queue of (PagesNews of (Type $event))) $news
 } Nothing {
-  (result of (async {body of size bytes in connection after before}) within (request time) milliseconds) match [
+  (result of (async {body of size bytes in connection after before}) within (time for a body of size bytes) milliseconds) match [
     $failed {send (bytes of (late request)) to browser connection},
     $succeeded {
       _ match [
@@ -517,7 +532,7 @@ shell {
             $some {
               _ → messages.
               deferred Boolean → taken.
-              put (said messages in name answering taken for event) in news.
+              put (said messages by browser in name answering taken for event) in news.
               (await (promise of taken)) match [$true {done giving cookies}, $false {no page any more}] → answer.
               send (bytes of answer) to browser connection.
             }
@@ -575,11 +590,12 @@ shell {
                       answer connection for the changes of (_ $session) of visitor from version (_ $version) at (_ $address) telling news keeping it grace milliseconds showing show
                     },
                     $said {
-                      name of page (_ $session) for (_ $visitor) → name.
+                      _ → asked.
+                      name of page (asked $session) for (asked $visitor) → name.
                       (size fits in the messages) match [
                         $false {send (bytes of (too large)) to browser connection},
                         $true {
-                          hear size bytes for name in connection after before with files in (site $uploads) giving (header for (cookie to give again for request in site at (moment now)) in site at (moment now)) telling news
+                          hear size bytes for name by (asked $browser) in connection after before with files in (site $uploads) giving (header for (cookie to give again for request in site at (moment now)) in site at (moment now)) telling news
                         }
                       ].
                     },
@@ -680,6 +696,7 @@ shell {
                   site settings with files in place at _ with key → site.
                   queue (PagesNews of event) → news.
                   async {hear news for (no pages for event) with files in place}.
+                  async {beat for news from 1}.
                   queue VisitorRequest → renewals.
                   async {pass renewals on to news}.
                   print (greeting of site).

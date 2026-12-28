@@ -33,7 +33,12 @@ import "optionals" only [{_ has a value}, {_ or _}, {values in _}].
 
 import "pages.espuki" only [Destination, {Screen of _}, {as a new visitor}, {message for a stranger}].
 
-import "sessions.espuki" only [VisitorCookie, {cookie of a guest with secret _}, {visitor with secret _}].
+import "sessions.espuki" only [
+  BrowserState,
+  VisitorCookie,
+  {cookie of a guest with secret _},
+  {visitor with secret _}
+].
 
 import "algorithms" only [{_ starts with _}].
 
@@ -154,7 +159,7 @@ Sum [
   # starts at an address.
   $changes (Struct [$session U8String, $version NaturalNumber, $address Address]),
   # What the browser says about a page, in the body.
-  $said (Struct [$session U8String, $visitor U8String]),
+  $said (Struct [$session U8String, $visitor U8String, $browser BrowserState]),
   # The cookie of the new visitor that the browser of a page becomes.
   $renewal (Struct [$session U8String]),
   # A file for a page, in the body.
@@ -228,12 +233,13 @@ core {header for VisitorCookie? $cookie in Site $site at NaturalNumber $now} (Li
 }.
 
 # The cookie of a request when the browser needs it again, so that its time starts again: after a hundredth of that time, because
-# an answer with a cookie can arrive after the one that makes a new visitor of the browser, and would take its place.
+# an answer with a cookie can arrive after the one that makes a new visitor of the browser, and would take its place. A request with
+# nothing in it only asks whether the page is there, which the browser does without the person.
 core {
   cookie to give again for HttpRequest $request in Site $site at NaturalNumber $now
 } VisitorCookie? {
   ((cookie (cookie name "visitor" of site) of request) or "") split by "." → parts.
-  ((length of parts) equals 3) match [
+  (((length of parts) equals 3) and (not ((request $size) equals 0))) match [
     $true {
       NaturalNumber from (parts at 1) → seconds.
       seconds match [
@@ -488,7 +494,11 @@ core {message in HttpRequest $request in Site $site for Visitor $visitor} Route 
     $false {nothing here},
     $true {
       ((parts at 1) equals "events") match [
-        $true {Route [$said [$session (parts at 2), $visitor (visitor $name)]]},
+        $true {
+          Route [
+            $said [$session (parts at 2), $visitor (visitor $name), $browser (browser of request)]
+          ]
+        },
         $false {
           ((parts at 1) equals "visitor") match [
             $true {Route [$renewal [$session (parts at 2)]]},
@@ -506,6 +516,15 @@ core {message in HttpRequest $request in Site $site for Visitor $visitor} Route 
         }
       ]
     }
+  ]
+}.
+
+# What a request says about the browser of a page, besides its messages: `/events/5f?after=12&hidden=true`.
+core {browser of HttpRequest $request} BrowserState {
+  (values in (request $query)) match [$none {(Map [$key U8String, $value U8String]) of []}, $some {_}] → values.
+  BrowserState [
+    $after ((values at "after") match [$none {nothing}, $some {NaturalNumber from _}]),
+    $isHidden ((values at "hidden") equals "true")
   ]
 }.
 

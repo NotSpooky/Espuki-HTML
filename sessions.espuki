@@ -15,7 +15,7 @@ import "hashes" only [{sha256 of _}].
 
 import "json" only [JsonText].
 
-import "optionals" only [{_ has a value}].
+import "optionals" only [{_ has a value}, {_ or _}].
 
 import "pages.espuki" only [
   BrowserMessage,
@@ -68,6 +68,10 @@ core {file limit} NaturalNumber {1000}.
 # there, or the end.
 Sum [$connected SystemStream, $message JsonText, $beat Nothing, $ended Nothing] → Telling.
 
+# What the browser of a page says about itself: how many messages it sent before the ones of a request, if it knows, and whether nobody
+# looks at the page, as in a tab behind another one.
+Struct [$after NaturalNumber?, $isHidden Boolean] → BrowserState.
+
 # A page: what it hears, what goes to its browser, the last connection, how many there were, the events that the program wants
 # when the first browser comes and when the page ends, and the files that arrived, with the bytes of all of them.
 core {OpenPage of Type $event} Type {
@@ -76,6 +80,9 @@ core {OpenPage of Type $event} Type {
     $outbox (Queue of Telling),
     $connection SystemStream?,
     $visits NaturalNumber,
+    # How many messages of its browser the page has.
+    $heard NaturalNumber,
+    $isHidden Boolean,
     $arrival event?,
     $end event?,
     # The visitor that the browser of the page becomes, if the program asked for one.
@@ -94,10 +101,7 @@ core {no pages for Type $event} (Pages of event) {(Pages of event) of []}.
 core {name of page U8String $session for U8String $visitor} U8String {[session, visitor] separated by "/"}.
 
 # A browser that comes for a page: the number of its connection, or that the page is not there.
-Sum [
-  $back (Struct [$number NaturalNumber, $outbox (Queue of Telling)]),
-  $unknown Nothing
-] → Visit.
+Sum [$back NaturalNumber, $unknown Nothing] → Visit.
 
 # A file that a browser wants to send to a page.
 Struct [$page U8String, $file U8String, $size NaturalNumber, $uploads Uploads] → Upload.
@@ -117,10 +121,12 @@ core {PagesNews of Type $event} Type {
     # Nobody came back after a connection of a page.
     $left (Struct [$name U8String, $number NaturalNumber]),
     $ended U8String,
-    # The answer is whether the page is there.
+    # What the browser of a page says, after how many other messages of it. The answer is whether the page is there, which a request
+    # without a message only asks for.
     $said (Struct [
       $name U8String,
       $messages (List of BrowserMessage),
+      $browser BrowserState,
       $taken (Deferred of Boolean)
     ]),
     # The program makes a new visitor of the browser of a page.
@@ -132,7 +138,9 @@ core {PagesNews of Type $event} Type {
     # The answer is whether the page can have the file.
     $sending (Struct [$upload Upload, $taken (Deferred of Boolean)]),
     # The file did not arrive.
-    $cut Upload
+    $cut Upload,
+    # It is time to say something to the browsers, or only to the ones where somebody looks at the page.
+    $beat (Struct [$isForEverybody Boolean])
   ]
 }.
 
@@ -147,6 +155,8 @@ core {
     $visits (connection match [$none {NaturalNumber of 0}, $some {1}]),
     $arrival arrival,
     $end end,
+    $heard 0,
+    $isHidden false,
     $newVisitor nothing,
     $files [],
     $bytes 0
@@ -176,8 +186,12 @@ core {
 core {renewed U8String $name for Type $event} (PagesNews of event) {(PagesNews of event) [$renewed name]}.
 
 core {
-  said (List of BrowserMessage) $messages in U8String $name answering (Deferred of Boolean) $taken for Type $event
-} (PagesNews of event) {(PagesNews of event) [$said [$name name, $messages messages, $taken taken]]}.
+  said (List of BrowserMessage) $messages by BrowserState $browser in U8String $name answering (Deferred of Boolean) $taken for Type $event
+} (PagesNews of event) {
+  (PagesNews of event) [$said [$name name, $messages messages, $browser browser, $taken taken]]
+}.
+
+core {beat for Type $event with everybody Boolean $isForEverybody} (PagesNews of event) {(PagesNews of event) [$beat [$isForEverybody isForEverybody]]}.
 
 core {sending Upload $upload answering (Deferred of Boolean) $taken for Type $event} (PagesNews of event) {(PagesNews of event) [$sending [$upload upload, $taken taken]]}.
 
@@ -198,9 +212,11 @@ core {
 core {(Pages of (Type $event)) $open except U8String $name} (Pages of event) {open without name}.
 
 # The page once its browser is back through another connection.
-core {(OpenPage of (Type $event)) $page visited through SystemStream $connection} (OpenPage of event) {page with [$connection connection, $visits ((page $visits) plus 1)!]}.
+core {(OpenPage of (Type $event)) $page visited through SystemStream $connection} (OpenPage of event) {
+  page with [$connection connection, $isHidden false, $visits ((page $visits) plus 1)!]
+}.
 
-core {visit of (OpenPage of (Type $event)) $page} Visit {Visit [$back [$number (page $visits), $outbox (page $outbox)]]}.
+core {visit of (OpenPage of (Type $event)) $page} Visit {Visit [$back (page $visits)]}.
 
 core {unknown page} Visit {Visit [$unknown nothing]}.
 
@@ -245,6 +261,46 @@ shell {leave SystemStream? $connection} Nothing {
 core {
   (OpenPage of (Type $event)) $page had its last connection NaturalNumber $number
 } Boolean {(page $visits) equals number}.
+
+# The messages of a request that a page does not have yet. The browser sends them again when it got no answer, and a request that the
+# network held can even arrive after the next ones.
+core {
+  new ones of (List of BrowserMessage) $messages after NaturalNumber? $after others in (OpenPage of (Type $event)) $page
+} (List of BrowserMessage) {
+  (after or (page $heard)) → before.
+  ((page $heard) greater than before) match [
+    $true {messages without first ((page $heard) minus before)!},
+    $false {messages}
+  ]
+}.
+
+# The page once it has some messages. A request that does not say how many came before it does not count.
+core {
+  (OpenPage of (Type $event)) $page after hearing (List of BrowserMessage) $messages from BrowserState $browser
+} (OpenPage of event) {
+  ((browser $after) has a value) match [$true {length of messages}, $false {0}] → more.
+  page with [$heard ((page $heard) plus more)!, $isHidden (browser $isHidden)]
+}.
+
+# The pages whose browser has to hear something now, with what goes to it.
+core {
+  outboxes for a beat in (Pages of (Type $event)) $open with everybody Boolean $isForEverybody
+} (List of (Queue of Telling)) {
+  ((entries of open) keep {
+    _ $value → page.
+    ((page $connection) has a value) and (isForEverybody or (not (page $isHidden)))
+  }) map {(_ $value) $outbox}
+}.
+
+shell {beat in each of (List of (Queue of Telling)) $outboxes} Nothing {
+  first of outboxes; match [
+    $none {nothing},
+    $some {
+      put beat in _.
+      beat in each of (rest of outboxes)
+    }
+  ]
+}.
 
 core {(OpenPage of (Type $event)) $page can take Upload $upload} Boolean {
   ((length of (page $files)) less than (file limit)) and ((upload $size) at most (((upload $uploads) $limit) minus (page $bytes))!)
@@ -412,11 +468,24 @@ shell {
           (open at name) match [$none {nothing}, $some {delete the files of _ in uploads}].
           hear news for (open except name) with files in uploads
         },
+        $beat {
+          beat in each of (outboxes for a beat in open with everybody (_ $isForEverybody)).
+          hear news for open with files in uploads
+        },
         $said {
           _ → said.
           complete (said $taken) with ((open at (said $name)) has a value).
-          (open at (said $name)) match [$none {nothing}, $some {pass (said $messages) on to (_ $news)}].
-          hear news for open with files in uploads
+          (open at (said $name)) match [
+            $none {open},
+            $some {
+              _ → page.
+              said $browser → browser.
+              new ones of (said $messages) after (browser $after) others in page → messages.
+              pass messages on to (page $news).
+              open and (said $name) showing (page after hearing messages from browser)
+            }
+          ] → next.
+          hear news for next with files in uploads
         },
         $renewing {
           _ → asked.

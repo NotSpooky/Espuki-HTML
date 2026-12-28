@@ -37,7 +37,7 @@ async function openPressed() {
   const tab = await openTab(browser);
   let session = '';
   const { send } = browser.network;
-  browser.network.send = (path, options) => { session = path.split('/')[2]; return send(path, options); };
+  browser.network.send = (path, options) => { session = path.split(/[/?]/)[2]; return send(path, options); };
   tab.press('0');
   await tab.until(() => presses(tab) === '1', 'the press');
   return { browser, tab, session: () => session };
@@ -127,7 +127,7 @@ const tests = {
     const huge = '18446744073709551615';
     const answers = async (bodies) => Promise.all(bodies.map(async (body) => (await browser.ask(`/events/${session()}`, { method: 'POST', body, headers: { origin } })).status));
     const wrong = [
-      '', '{', '[]', 'null', '"drawn"', '{"drawn":-1}', '{"drawn":1.5}', `{"drawn":${huge}0}`, '{"drawn":1,"visited":"/"}', '{"visited":"/%ff"}',
+      '{', '[]', 'null', '"drawn"', '{"drawn":-1}', '{"drawn":1.5}', `{"drawn":${huge}0}`, '{"drawn":1,"visited":"/"}', '{"visited":"/%ff"}',
       `${'['.repeat(100_000)}${']'.repeat(100_000)}`, '{"event":null}', '\u0000',
       ...[{ number: -1 }, { version: '2' }, { path: 'a' }, { path: [-1] }, { name: 1 }, { detail: {} }, { detail: { text: 1 } }, { detail: { text: 'a', checked: true } },
         { detail: { key: { name: 'a' } } }, { detail: { pointer: { x: 'a' } } }, { detail: { files: [{ arrived: { id: '../../etc/passwd', name: 'a', type: 'b' } }] } },
@@ -186,6 +186,23 @@ const tests = {
     await tab.until(() => presses(tab) === '5' && lost === 2, 'the presses');
     await pause(1100);
     assert.equal(presses(tab), '5');
+    browser.close();
+  },
+
+  async 'should take each message of a page once, also when its request comes again after the next one'() {
+    const { browser, tab, session } = await openPressed();
+    const say = async (after, ...messages) => (await browser.ask(`/events/${session()}?after=${after}`, { method: 'POST', body: messages.map((message) => JSON.stringify(message)).join('\n'), headers: { origin } })).status;
+    const press = (number, version) => ({ event: { number, version, path: [0, 1], name: 'click', detail: 'nothing' } });
+    await pause(200);
+    // The page has drawn two versions and sent a press before. Each of these presses has a number that the program did not see yet.
+    assert.equal(await say(3, press(10, 2), { drawn: 3 }, press(11, 3), { drawn: 4 }), 204);
+    assert.equal(await say(3, press(20, 4), { drawn: 5 }, press(21, 5), { drawn: 6 }), 204);
+    assert.equal(await say(5, press(30, 4), { drawn: 5 }, press(31, 4), { drawn: 5 }), 204);
+    await tab.until(() => presses(tab) === '4', 'the presses');
+    for (const after of ['', '-1', '1.5', '18446744073709551615', '18446744073709551616']) assert.equal(await say(after), 204);
+    await pause(100);
+    assert.equal(presses(tab), '4');
+    assert.equal((await browser.ask(`/events/${'0'.repeat(32)}?after=0`, { method: 'POST', body: '', headers: { origin } })).status, 410);
     browser.close();
   },
 
