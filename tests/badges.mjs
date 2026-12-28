@@ -68,7 +68,8 @@ const tests = {
     const page = await open(sites[0]);
     await write(page, '1:red 2:broken 3:green 4:late');
     await shows(page, 'hat red, hat!, hat green, hat late!');
-    assert.match(problemsOf(page), /The badge is broken\.[^]*The badge came too late\./);
+    // Each widget opens by itself, so either one can fail first.
+    for (const problem of ['The badge is broken.', 'The badge came too late.']) assert(problemsOf(page).includes(problem), problemsOf(page));
     await write(page, '1:pink 2:blue 3:broken 5:gold');
     await shows(page, 'hat pink, hat!, hat green!, hat gold');
     await page.click('pink');
