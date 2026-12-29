@@ -447,7 +447,7 @@ shell {show atlas} Nothing {
 * Scripts from other sites are never allowed.
 * These settings are for the whole app, and can't be different for each page.
 * For images in a text written by somebody else, like an email, it's better to
-  [ask the user first](packages.md#a-picture-of-another-site).
+  [ask the user first](packages.md#images-from-other-sites).
 
 The other settings are `$title`, `$language`, `$styles`, `$files`, `$uploads`, `$published` and `$patience`, which is how long a page is kept
 after its browser disconnects. You can still add `visiting`, `responding` and `with moments` after the settings.
@@ -456,7 +456,7 @@ after its browser disconnects. You can still add `visiting`, `responding` and `w
 
 Use `widget (url "/map.js") showing places` for something made with JavaScript, such as a map or a chart. The values that you send and receive
 are checked by the compiler. See [Using JavaScript packages](packages.md). You can also
-[write a widget in Espuki](packages.md#a-widget-written-in-espuki), for example for a game.
+[write a widget in Espuki](packages.md#writing-a-widget-in-espuki), for example for a game.
 
 ## HTML without a server
 

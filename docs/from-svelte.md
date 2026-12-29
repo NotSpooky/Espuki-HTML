@@ -1,12 +1,14 @@
-# From Svelte to Espuki
+# Coming from Svelte
 
-In Svelte, each component keeps its own state and the browser runs its code. Here a page has one state in the program, a
-core function makes the page from it, and another function gives the next state after an event. A component is a function
-too, so its parent gives it everything that it shows.
+In Svelte, every component has its own state and runs in the browser. Here, there is one state for the whole page, and it's in your program on the
+server. You write one function to turn the state into a page, and another one to calculate the next state after an event. Components are functions
+too, and get everything they need from their parent.
+
+This table has the equivalent of most things in Svelte:
 
 | Svelte | Espuki |
 | --- | --- |
-| a component `Card.svelte` | a core function that gives an `Html of Event` |
+| a component `Card.svelte` | a core function that returns an `Html of Event` |
 | `let { name } = $props()` | the parameters of the function |
 | `$state` | a field of the state of the page |
 | `$derived` | a core function, or a variable inside one |
@@ -17,35 +19,35 @@ too, so its parent gives it everything that it shows.
 | `bind:value` | `$value` and `$oninput (with text {...})` |
 | `bind:value` of a `<select>` with objects | `(chosen among items)`, `(with one of items {...})` and `(options for items named by {...})` |
 | `bind:checked`, `bind:group` | `$checked` and `$onchange` |
-| `use:enhance`, with `disabled={submitting}` and `{submitting ? 'Saving...' : 'Save'}` | `$waits "Saving..."` in the form or the button ([presses that wait](components.md#preventing-double-clicks)) |
-| a function in a property, for the parent | `(component) as {PageEvent [$part _]}` |
-| `{@render children()}` and snippets | a parameter with the type of a part |
-| `<dialog>`, and a package for menus beside a button | `$dialog` with `$open`, and the styles in [Dialogs and menus](components.md#dialogs-and-menus) |
+| `use:enhance`, with `disabled={submitting}` and `{submitting ? 'Saving...' : 'Save'}` | `$waits "Saving..."` in the form or the button ([double clicks](components.md#preventing-double-clicks)) |
+| a callback prop | `(component) as {PageEvent [$part _]}` |
+| `{@render children()}` and snippets | a parameter with a component type |
+| `<dialog>`, and a package for menus | `$dialog` with `$open`, and the styles in [Dialogs and menus](components.md#dialogs-and-menus) |
 | `class:done={done}` | `$class ["task", "done" when done]` |
 | `style:margin-top="4px"` | `$style [$marginTop "4px"]` |
 | `{@html content}` | `$div [] (trusted html content)` |
-| `load` of a page | what `answering` reads for the event of `visiting`, before the first answer |
+| `load` of a page | load the data in `answering`, for the event of `visiting` |
 | `redirect(303, '/login')` | `replace address with (url to ["login"]) in page` |
 | `onDestroy`, and `onMount` in the browser | the events of `with moments` ([the first answer](internet.md#the-first-answer)) |
-| `$effect`, `fetch` | the shell block of `answering`, and `send _ to _` for what comes later |
-| `setInterval` for the time that is left | `$time [$until moment] []` ([countdowns](components.md#countdowns)) |
+| `$effect`, `fetch` | the `answering` block, and `send _ to _` for later results |
+| `setInterval` for a countdown | `$time [$until moment] []` ([countdowns](components.md#countdowns)) |
 | `date.toLocaleDateString(...)` | `$time [$moment moment, $format [...]] []` ([dates](components.md#dates)) |
-| stores and context | the state of the page, or a queue of the program for what several tabs share |
+| stores and context | the state of the page. To share something between tabs, use a queue |
 | routes of SvelteKit | `visiting {event at _}`, with a `match` on the state |
 | `goto('/done')` | `go to (url to ["done"]) in page` |
-| `<svelte:head>` | `$html [] [$title [] "...", $meta [...] []]`, anywhere in the page ([its head](components.md#page-title-and-metadata)) |
+| `<svelte:head>` | `$html [] [$title [] "...", $meta [...] []]`, anywhere in the page ([its metadata](components.md#page-title-and-metadata)) |
 | `error(404)` and `+error.svelte` | a page with `$html [$status 404] []` |
 | `transformPageChunk`, for attributes of `<html>` | `$html [$dataTheme theme] []` |
-| `<style>` | a file of CSS, with `with styles` and `with files in` |
-| `transition:` and `animate:` | transitions of CSS |
+| `<style>` | a CSS file, with `with styles` and `with files in` |
+| `transition:` and `animate:` | CSS transitions |
 | `<input type="file" bind:files>` | `$onchange (with files {...})` and `with uploads _` |
-| `use:action`, `{@attach ...}`, a package of npm | a `widget`, which a JavaScript module draws |
-| `+server.ts` | `responding {response to _}` ([answers that are not pages](responses.md)) |
+| `use:action`, `{@attach ...}`, an npm package | a [`widget`](packages.md) |
+| `+server.ts` | `responding {response to _}` ([other responses](responses.md)) |
 | `event.getClientAddress()` | the `$networkAddress` of the page or the request |
 | `cookies` and `locals.user` | the `$visitor` of the page, with the account in the database |
-| `cookies.set` for a session, with its `maxAge` | `renew the visitor of page lasting 604_800 with {...}` ([entering and leaving](internet.md#entering-and-leaving)) |
+| `cookies.set` for a session, with its `maxAge` | `renew the visitor of page lasting 604_800 with {...}` ([signing in and out](internet.md#signing-in-and-out)) |
 | `cookies.delete` for a session | `renew the visitor of page with {...}` |
-| `kit.csp` in `svelte.config.js` | `$loads` in the settings of the site ([what the pages can load](components.md#content-from-other-sites)) |
+| `kit.csp` in `svelte.config.js` | `$loads` in the settings of the site ([content from other sites](components.md#content-from-other-sites)) |
 | an adapter of SvelteKit | `published at _`, with a proxy in front of the program |
 
 ## A component with state
@@ -62,7 +64,7 @@ too, so its parent gives it everything that it shows.
 <p>{total} colones</p>
 ```
 
-The state and the events have a type, and each part of the script has its own function:
+In Espuki, define a type for the events, and write a function for each part of the script:
 
 ```espuki
 import "addresses.espuki" only [Address, {url to _}].
@@ -94,7 +96,7 @@ core {NaturalNumber $amount after AmountEvent $event} NaturalNumber {event match
 </section>
 ```
 
-The content can send events of any type, and the card sends the same ones:
+The content can have any type of event, and the card has the same one:
 
 ```espuki
 core {card U8String $title around (Html of (Type $event)) $content} (Html of event) {
@@ -143,7 +145,7 @@ core {choices of (List of Product) $products with NaturalNumber? $chosen} (Html 
 }.
 ```
 
-## Data that arrives later
+## Loading data
 
 ```svelte
 {#await products}
@@ -155,7 +157,8 @@ core {choices of (List of Product) $products with NaturalNumber? $chosen} (Html 
 {/await}
 ```
 
-The state says what the page has. The compiler asks for a part for each case, so an error cannot be forgotten:
+Use your state to keep track of the data. With a `match`, you need to write something for every case. If you forget about errors, you will get a
+compile error:
 
 ```espuki
 Sum [$waiting Nothing, $ready (List of Product), $failed U8String] → Products.
@@ -174,7 +177,7 @@ core {shop page Shop $state} (Html of ShopEvent) {
 }.
 ```
 
-The shell block of `answering` starts the work, and the answer comes back as an event:
+Start the work in the `answering` block, and send the result to the page as an event:
 
 ```espuki
 core {asks for products ShopEvent $event} Boolean {event equals (ShopEvent [$asked nothing])}.
@@ -196,7 +199,7 @@ shell {load products (ShellBlock [$input Nothing, $result (List of Product)]) $r
 
 ## Routes
 
-An address becomes an event, and the state says what to show. An address without an event is "404 Not Found":
+Convert each address to an event, and use your state to decide what to show. Any other address is "404 Not Found":
 
 ```espuki
 Sum [$opened NaturalNumber, $listed Nothing] → RouteEvent.
@@ -219,16 +222,17 @@ core {link to Product $product} (Html of Never) {
 }.
 ```
 
-## How to move an app
+## Migrating an app
 
-1. Write the state of each page as a `Struct`, and what a person can do in it as a `Sum`.
-2. Turn the components into core functions, from the smallest ones to the pages. The tags and the attributes keep their
-   names, and the compiler lists the mistakes of the HTML.
-3. Write the function that gives the next state after each event. `espuki call` runs it with any state, without a browser.
-4. Move the calls to other systems to the shell block of `answering`.
-5. Copy the CSS to a file. The styles of Svelte only apply to their component, so give each component a class and write
-   its rules under it, as in `.card h2`.
+1. Write the state of each page as a `Struct`, and everything a user can do as a `Sum`.
+2. Convert your components to functions, starting with the smallest ones. The names of elements and attributes are the same. Use the compile
+   errors to find mistakes.
+3. Write the function for the next state after each event. You can try it with `espuki call`, without a browser.
+4. Move your calls to other services to the `answering` block.
+5. Copy your CSS to a file. In Svelte, styles only apply to their own component. Here, you will need a class for each component, with rules like
+   `.card h2`.
 
-A part that needs JavaScript in the browser, such as a map or a text editor, stays in JavaScript as a
-[widget](packages.md). An action moves almost without changes: its element is the one of the widget, and its parameter is the
-value. [A site on the internet](internet.md) says how to publish the app.
+For anything that needs JavaScript in the browser, like a map or a text editor, use a [widget](packages.md). If you have a Svelte action, you will
+hardly need to change it: use its element as the element of the widget, and its parameter as the value.
+
+When you are ready, see [Publishing your app](internet.md).

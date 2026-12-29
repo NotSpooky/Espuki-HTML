@@ -1,15 +1,16 @@
-# Pages in a desktop window
+# Desktop apps
 
-An app made with [espuki-tauri](../../espuki-tauri/README.md) can show the same components in its window. The program of
-the app keeps the page, and the messages go through the window. List both libraries in the folder of the app, and copy
-`client.js` of the same commit to its folder `ui`:
+You can use the same components in a desktop app made with [espuki-tauri](../../espuki-tauri/README.md). There is no server in this case. The
+messages go through the window.
+
+First, add both libraries to your app, and copy `client.js` from the same commit to its `ui` folder:
 
 ```sh
 espuki library add . html <address or path of espuki-html> <commit>
 espuki library add . tauri <address or path of espuki-tauri> <commit>
 ```
 
-`ui/index.html` has an empty element, `<div id="page"></div>`, and this is `ui/main.js`:
+In `ui/index.html`, add an empty element: `<div id="page"></div>`. This is `ui/main.js`:
 
 ```js
 import { openPage } from './client.js';
@@ -24,7 +25,7 @@ await listen('page', page.receive);
 await invoke('open');
 ```
 
-`backend/main.espuki` starts a new page each time that the window opens or loads its page again:
+And this is `backend/main.espuki`. A new page is started every time the window is opened or reloaded:
 
 ```espuki
 import "html:html.espuki".
@@ -93,8 +94,8 @@ shell {main} Nothing {
 }.
 ```
 
-What the window can load from other sites is in the `csp` of its own `tauri.conf.json`, because no server sends rules for it.
-For the same reason, `/outside-picture.js` is not there.
+## Differences from a website
 
-The widgets of [Packages of JavaScript](packages.md) work in the window too. A field for files does not, because
-there is no server to take them: use the dialog of the app, which gives the path of a file.
+* To allow content from other sites, use the `csp` in your `tauri.conf.json`. The settings of `serve` aren't used here.
+* [Widgets](packages.md) work, except for `/outside-picture.js`, which needs a server.
+* File inputs don't work, for the same reason. Use a file dialog in your app to get the path of a file.
