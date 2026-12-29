@@ -1,5 +1,5 @@
 // Uses pages in a real Chromium, because the DOM of the other tests has no places, no top layer, no focus of its own and no
-// reader of HTML that puts elements where they can be: menus with the styles of the README, and what a person does before the
+// reader of HTML that puts elements where they can be: menus with the styles of docs/components.md, and what a person does before the
 // script of a page runs. The variable `CHROMIUM` of the environment has the path of the browser:
 //
 //   CHROMIUM=/usr/bin/chromium node tests/chromium.mjs <programs built from menus, first, versions, accounts, waits
@@ -21,7 +21,7 @@ import { openBrowser } from './tools/chromium.mjs';
 const [menus, first, versions, accounts, waits, plots] = process.argv.slice(2);
 assert(plots, 'Write the paths of the six programs.');
 
-const [, menu] = /^```css\n(.*?)^```$/ms.exec(readFileSync(new URL('../README.md', import.meta.url), 'utf8'));
+const [, menu] = /^```css\n(.*?)^```$/ms.exec(readFileSync(new URL('../docs/components.md', import.meta.url), 'utf8'));
 const folder = mkdtempSync(join(tmpdir(), 'espuki-html-'));
 writeFileSync(join(folder, 'menus.css'), `${menu}
 .corner { position: fixed; }

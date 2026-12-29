@@ -17,10 +17,10 @@ too, so its parent gives it everything that it shows.
 | `bind:value` | `$value` and `$oninput (with text {...})` |
 | `bind:value` of a `<select>` with objects | `(chosen among items)`, `(with one of items {...})` and `(options for items named by {...})` |
 | `bind:checked`, `bind:group` | `$checked` and `$onchange` |
-| `use:enhance`, with `disabled={submitting}` and `{submitting ? 'Saving...' : 'Save'}` | `$waits "Saving..."` in the form or the button ([presses that wait](../README.md#presses-that-wait-for-an-answer)) |
+| `use:enhance`, with `disabled={submitting}` and `{submitting ? 'Saving...' : 'Save'}` | `$waits "Saving..."` in the form or the button ([presses that wait](components.md#preventing-double-clicks)) |
 | a function in a property, for the parent | `(component) as {PageEvent [$part _]}` |
 | `{@render children()}` and snippets | a parameter with the type of a part |
-| `<dialog>`, and a package for menus beside a button | `$dialog` with `$open`, and the styles in "Dialogs and menus" of the README |
+| `<dialog>`, and a package for menus beside a button | `$dialog` with `$open`, and the styles in [Dialogs and menus](components.md#dialogs-and-menus) |
 | `class:done={done}` | `$class ["task", "done" when done]` |
 | `style:margin-top="4px"` | `$style [$marginTop "4px"]` |
 | `{@html content}` | `$div [] (trusted html content)` |
@@ -28,12 +28,12 @@ too, so its parent gives it everything that it shows.
 | `redirect(303, '/login')` | `replace address with (url to ["login"]) in page` |
 | `onDestroy`, and `onMount` in the browser | the events of `with moments` ([the first answer](internet.md#the-first-answer)) |
 | `$effect`, `fetch` | the shell block of `answering`, and `send _ to _` for what comes later |
-| `setInterval` for the time that is left | `$time [$until moment] []` ([countdowns](../README.md#countdowns)) |
-| `date.toLocaleDateString(...)` | `$time [$moment moment, $format [...]] []` ([dates](../README.md#dates-in-the-time-zone-of-the-person)) |
+| `setInterval` for the time that is left | `$time [$until moment] []` ([countdowns](components.md#countdowns)) |
+| `date.toLocaleDateString(...)` | `$time [$moment moment, $format [...]] []` ([dates](components.md#dates)) |
 | stores and context | the state of the page, or a queue of the program for what several tabs share |
 | routes of SvelteKit | `visiting {event at _}`, with a `match` on the state |
 | `goto('/done')` | `go to (url to ["done"]) in page` |
-| `<svelte:head>` | `$html [] [$title [] "...", $meta [...] []]`, anywhere in the page ([its head](../README.md#the-head-of-a-page)) |
+| `<svelte:head>` | `$html [] [$title [] "...", $meta [...] []]`, anywhere in the page ([its head](components.md#page-title-and-metadata)) |
 | `error(404)` and `+error.svelte` | a page with `$html [$status 404] []` |
 | `transformPageChunk`, for attributes of `<html>` | `$html [$dataTheme theme] []` |
 | `<style>` | a file of CSS, with `with styles` and `with files in` |
@@ -45,7 +45,7 @@ too, so its parent gives it everything that it shows.
 | `cookies` and `locals.user` | the `$visitor` of the page, with the account in the database |
 | `cookies.set` for a session, with its `maxAge` | `renew the visitor of page lasting 604_800 with {...}` ([entering and leaving](internet.md#entering-and-leaving)) |
 | `cookies.delete` for a session | `renew the visitor of page with {...}` |
-| `kit.csp` in `svelte.config.js` | `$loads` in the settings of the site ([what the pages can load](../README.md#what-the-pages-can-load)) |
+| `kit.csp` in `svelte.config.js` | `$loads` in the settings of the site ([what the pages can load](components.md#content-from-other-sites)) |
 | an adapter of SvelteKit | `published at _`, with a proxy in front of the program |
 
 ## A component with state

@@ -292,7 +292,7 @@ html[data-disconnected] body { opacity: 0.6; }
 
 The page tries again about every second, and every 10 seconds when nobody looks at it. When it is back, it goes on where it was. What
 the person did meanwhile reaches the program once, also when a request arrives twice or late. The program keeps a page for 5 minutes
-without its browser, or for the `$patience` in [the settings of the site](../README.md#what-the-pages-can-load). After that, or when
+without its browser, or for the `$patience` in [the settings of the site](components.md#content-from-other-sites). After that, or when
 the program starts again, a new page opens at the same address. Keep in a database what has to last longer.
 
 ### A network that is silent
@@ -333,7 +333,7 @@ A [widget](packages.md) of the old page can read the attribute in its `remove`.
 
 - Only the page of the site can send events and files: the program checks the header `origin`, and each page belongs to its
   visitor.
-- The pages load nothing from other sites, except what [the settings of the site](../README.md#what-the-pages-can-load) allow. The
+- The pages load nothing from other sites, except what [the settings of the site](components.md#content-from-other-sites) allow. The
   program sends these rules to the browser in the header `content-security-policy`, so do not let the proxy change it.
 - The program keeps 10,000 pages open at most, and each one uses a connection. Let the program have that many files:
   `LimitNOFILE=20000` in a service of systemd.

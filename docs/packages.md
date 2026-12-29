@@ -60,7 +60,7 @@ npx esbuild map.js --bundle --format=esm --minify --outfile=files/map.js
 The page only runs scripts of the site. If a package wants to load one from another site, copy it to the folder too.
 
 **Pictures, styles, fonts and data of other sites need a permission too**, in
-[the settings of the site](../README.md#what-the-pages-can-load). A map with tiles of `https://tiles.example.com` needs that site in
+[the settings of the site](components.md#content-from-other-sites). A map with tiles of `https://tiles.example.com` needs that site in
 `$pictures`, and a package that asks another site for data needs it in `$connections`.
 
 ## Parts of the page inside a widget
