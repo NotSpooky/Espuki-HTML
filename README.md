@@ -1,8 +1,7 @@
 # HTML components in Espuki
 
-With this library, a program in Espuki makes HTML from components and shows it in a browser. The compiler checks the
-elements, their attributes, what goes inside what, and the events. The program has the state, and the browser gets only
-what changed.
+With this library you can write HTML components in Espuki and show them in a browser. The compiler checks the elements, their
+attributes, what goes inside what, and the events. The state stays in the program, and the browser only receives what changed.
 
 This is a whole program:
 
@@ -39,17 +38,17 @@ A project in another folder lists the library, and then names it in its imports,
 espuki library add . html <address or path of this repository> <commit>
 ```
 
-The command writes the version in `libraries.espuki`, and copies the library to `.espuki/libraries`, which Git does not
-need. After cloning the project, `espuki library fetch .` makes the copies again.
+This writes the version in `libraries.espuki` and copies the library to `.espuki/libraries`, a folder that you do not have to
+commit. After you clone the project, run `espuki library fetch .` to make the copies again.
 
 > **Warning: before you bring an app up to date, look for what its pages load from other sites.** Pictures, sounds, videos, fonts,
 > frames and requests of other sites stop until the app [allows them](#what-the-pages-can-load). Earlier versions allowed every
 > address with `https://`.
 
-A file that only uses some names can say so: `import "html.espuki" only [{_ _ _}, {Html of _}].` has the elements, whose
+If a file only needs some names, list them: `import "html.espuki" only [{_ _ _}, {Html of _}].` imports the elements, whose
 function is `{_ _ _}`, and the type of the parts.
 
-The library needs the `espuki` compiler of the commit b9f8590 or a newer one.
+You need the `espuki` compiler at commit b9f8590 or newer.
 
 If you know Svelte, read [the guide for Svelte](docs/from-svelte.md).
 
@@ -63,12 +62,12 @@ core {greeting for U8String $name} (Html of Never) {
 }.
 ```
 
-- The names are the ones of HTML. A name with a `-` is in camelCase: `$ariaLabel`, `$strokeWidth`, `$dataTaskId`.
+- The names are the same as in HTML, but in camelCase when they have a `-`: `$ariaLabel`, `$strokeWidth`, `$dataTaskId`.
 - The attributes are `[]` when there are none.
 - The content is a text, a part, a list of parts, or `[]`. Texts inside a list need `text`, because all the items of a
   list in Espuki have one type.
-- An attribute or a style with an optional value is not there when the value is missing. One that is there or not, such as
-  `$disabled`, takes a Boolean.
+- An attribute or a style with an optional value is left out when there is no value. Attributes that are either there or not, such
+  as `$disabled`, take a Boolean.
 - `$class` takes a text or a list of them: `$class ["task", "done" when (task $done)]`.
 - `$style` takes CSS properties: `$style [$marginTop "4px", $varGap "2px"]`, where `$varGap` is the variable `--gap`.
 - `part when condition` shows a part only when the condition holds, `group of [...]` puts several parts together without
@@ -85,7 +84,7 @@ A mistake in this list is a compile error in the line with the element:
 - an `$img` without `$alt`, an `$iframe` without `$title` or an `$a` without `$href`
 - an event of a type that the page does not have
 
-A component says in its type where it can go:
+The type of a component determines where you can put it:
 
 | Type | Elements | Goes inside |
 | --- | --- | --- |
@@ -104,19 +103,19 @@ A component says in its type where it can go:
 
 `Event` is the type of what the part sends. A part of `Never` sends nothing and goes anywhere.
 
-Two types keep unsafe texts out of a page:
+There are two types that keep unsafe texts out of a page:
 
 - `Url` is an address that cannot run code. `url "/home"` checks a text of the program, `url from address` gives an
   optional value for a text from outside, and `url to ["tasks", name]` of `addresses.espuki` makes an address of the site
   from any texts.
-- `HtmlText` is HTML that goes into the page as it is. Only `trusted html _` makes one from a text, so a search for these
-  words finds every place to review. Every other text is escaped.
+- `HtmlText` is HTML that goes into the page as it is. The only way to make one from a text is `trusted html _`, so you can search
+  for these words to find every place to review. Every other text is escaped.
 
-For any text, `tests/proofs/safety.espuki` proves that it cannot open a tag or end an attribute, and that `url from _`
-refuses it after `javascript:`.
+In `tests/proofs/safety.espuki` there is a proof, for every possible text, that it cannot open a tag or end an attribute, and that
+`url from _` refuses it after `javascript:`.
 
-An attribute with a few possible words, such as `$type "submit"`, refuses any other word that the program writes. A word
-that only the running program knows has an assertion, which stops the program when the word is another one.
+For an attribute with a few possible words, such as `$type "submit"`, any other word in the code does not compile. If the word is
+only known while the program runs, an assertion stops the program when it is not one of them.
 
 ## Events and fields
 
@@ -139,17 +138,17 @@ core {name field U8String $name} (Html of NameEvent) {
 }.
 ```
 
-- The program says the value of a field. If it does not accept what the person typed, the field goes back to the value of
-  the program. Nothing changes in the field while the person is still typing. With `$onchange` and without `$oninput`, that is
+- The program decides the value of a field. If it does not accept what the person typed, the field goes back to the value that the
+  program has. Nothing changes in the field while the person is still typing. With `$onchange` and without `$oninput`, that is
   until they leave the field.
 - A form never loads another page, and a `$button` only sends its form with `$type "submit"`.
 - The options of a `$select` can stand for values of any type:
   `$select [$value (size among sizes), $onchange (with one of sizes {FormEvent [$chose _]})] (options for sizes named by {title of _})`.
-- The browser does nothing else with a link that has `$onclick`, or with a key that `on key` names.
+- With `$onclick` in a link or `on key` for a key, you replace what the browser does by itself with them.
 - `$onfocus` and `$onblur` are for the element itself, and `$onfocusin` and `$onfocusout` also for the ones inside it.
 - `$autofocus true` gives the focus to an element when it appears. With `$autoselect true` too, the text of the field is
   selected, so that the person can write another one in its place.
-- Give `$key` to the items of a list that can move or go away. Then each one keeps its element, its focus and its scroll.
+- Give `$key` to the items of a list that can move or go away. Then each one keeps its element, its focus and its scroll position.
 
 ## Presses that wait for an answer
 
@@ -177,12 +176,12 @@ core {name buttons} (Html of NameEvent) {
   of the site go before that: `button:is(:disabled, [data-waiting]) { ... }`. The button keeps the focus.
 - A press that the network loses goes again, and the program gets it once. When the page ends meanwhile, a new one opens, where
   nothing waits.
-- This is for people in a hurry. Somebody can also press in two tabs or send events by hand, so check in the database what must not
-  happen twice.
+- `$waits` only helps with people in a hurry. Somebody can also press in two tabs or send events by hand, so check in the database
+  what must not happen twice.
 
 ## Countdowns
 
-`$until` in a `$time` shows how much time is left until a moment, and `$onended` tells the program that it came:
+Use `$until` in a `$time` to show how much time is left until a moment, and `$onended` to get an event when it comes:
 
 ```espuki
 import "times.espuki" only [{time units _}].
@@ -203,16 +202,16 @@ core {job NaturalNumber $id ready at NaturalNumber $moment} (Html of JobEvent) {
   which has the words for one day, several days, hours, minutes and seconds, it has the largest units: `45 s`, `12 min`,
   `3 h 20 min`, `1 day 4 h`. It never says less time than there is, except the minutes of more than a day.
 - A moment is in milliseconds since the start of 1970, by the clock of the computer of the program. `time now` of `times.espuki`
-  gives the current one. The number is right when the clock of the person is wrong, because the server says what time it is.
+  gives the current one. The number is right even if the person's clock is wrong, because the page uses the time of the server.
 - The event comes once for each moment, also when it was over before the page opened. It comes from the browser of the person, so
   check the time in the program before you give something for it.
-- A screen reader reads the number when the person gets to it, and not each time that it changes. When something is ready, say it
+- A screen reader reads the number when the person gets to it, but not each time that it changes. When something is ready, say it
   in a part of the page with `$ariaLive "polite"`.
 - `time text of 720 seconds in units` writes the same words for something else, such as how long a job takes.
 
 ## Dates in the time zone of the person
 
-`$moment` in a `$time` shows a date as the person who reads it has it, in the language of the page:
+Use `$moment` in a `$time` to show a date in the time zone of the reader and in the language of the page:
 
 ```espuki
 core {attempt NaturalNumber $id started at Integer $moment} (Html of CounterEvent) {
@@ -235,17 +234,17 @@ core {attempt NaturalNumber $id started at Integer $moment} (Html of CounterEven
 - `$format` has the parts to show and how to write each one, with the names of `Intl.DateTimeFormat` of JavaScript: `$weekday`,
   `$year`, `$month`, `$day`, `$hour`, `$minute`, `$second` and `$timeZoneName`. The compiler checks them. Without it, the text is as
   `Mar 29, 2026, 2:30 PM`.
-- The first answer of the server cannot know the time zone, so it says the moment in UTC, as `2026-03-29 20:30 UTC` or
-  `2026-03-29 UTC`. That is right for everybody, also for somebody without JavaScript. Search engines read the attribute
-  `datetime`, which the library writes. The browser puts the other text in its place when the script runs.
+- The first answer of the server cannot know the time zone, so it says the moment in UTC, as `2026-03-29 20:30 UTC` or `2026-03-29
+  UTC`. That is right for everybody, also without JavaScript, and the browser replaces it when the script runs. For search
+  engines, the library also writes the attribute `datetime`.
 - `$lang ""` in the `$time` writes the date in the language of the browser instead of the one of the page.
-- An attribute such as `$ariaLabel` cannot have the date, because only the browser knows it. Give the element the text of another
-  one with `$ariaLabelledby`, as the button does above. The other one can be hidden.
+- You cannot put the date in an attribute such as `$ariaLabel`, because only the browser knows it. Give the element the text of
+  another one with `$ariaLabelledby`, as the button does above. The other one can be hidden.
 
 ## Dialogs and menus
 
-A `$dialog` is open while the program says so. It is above the rest of the page, which a person cannot use meanwhile, and
-the key Escape closes it. Answer to `$onclose`, so that the program knows:
+The program decides whether a `$dialog` is open. While it is, people cannot use the rest of the page below it, and they can close
+it with Escape. Handle `$onclose`, so that the program knows:
 
 ```espuki
 Sum [$opened Nothing, $closed Nothing, $deleted Nothing] → MenuEvent.
@@ -279,9 +278,9 @@ core {task menu Boolean $isOpen} (Html of MenuEvent) {
 .menu::backdrop { background: none; }
 ```
 
-## The title and the head of a page
+## The head of a page
 
-`$html` says what is around the page. Its attributes are the ones of the element `html`, and its content goes in the `head`:
+Use `$html` for what is around the page. Its attributes go to the element `html`, and its content to the `head`:
 
 ```espuki
 core {product page U8String $name in U8String $theme} (Html of Never) {
@@ -300,19 +299,19 @@ core {product page U8String $name in U8String $theme} (Html of Never) {
 }.
 ```
 
-- It can be anywhere in a page, so a component can have its own, and nothing of it is where it stands. When several ones give a
-  title or the same attribute, the last one counts.
+- You can write it anywhere in a page, so a component can have its own, and nothing appears at that place. If several give a title
+  or the same attribute, the last one counts.
 - It is in the first answer of the server, and it changes with the state of the page as everything else does. The title can be
   `(3) My shop` while three things are ready.
 - Without a `$title`, the title of the tab is the first `$h1` and the title of the site.
-- `$html [$status 404] []` gives a page the status "404 Not Found", for a page of your own that says that there is nothing at
-  the address. `visiting` then gives an event for every address.
-- Other sites that show a link need whole addresses, with `https://`, in `og:image` and `og:url`.
+- `$html [$status 404] []` gives a page the status "404 Not Found", so that you can write your own page for an address where there
+  is nothing. For that, `visiting` has to give an event for every address.
+- Write whole addresses in `og:image` and `og:url`, with `https://`, because the sites that show a link need them.
 
 ## Files
 
-`with files` gives the program the files that a person chooses, and `$ondrop` and `$onpaste` take the ones that they leave
-or paste on any element. The files arrive at a folder of the server before the event does:
+Use `with files` for the files that a person chooses, and `$ondrop` and `$onpaste` for the ones that they drop or paste on any
+element. When the event arrives, the files are already in a folder of the server:
 
 ```espuki
 import "files.espuki".
@@ -342,14 +341,14 @@ core {line for ChosenFile $file} U8String {
   for all the files of one page together.
 - The server deletes the files of a page when the page ends. `keep file at place` keeps one, and never replaces
   another file. The place has to be on the same disk as the folder.
-- The browser says the name and the type of a file, so they can be false. Do not make a path with them. Choose the
-  extension from the types that you expect, as `examples/photos.espuki` does.
+- The name and the type of a file come from the browser, so they can be false. Do not make a path with them. Choose the extension
+  from the types that you expect, as in `examples/photos.espuki`.
 - While the files travel, the element has the attribute `data-uploading`, and its CSS variable `--uploaded` goes from 0 to
   1.
 
 ## Components inside components
 
-A component is a core function that gives a part. When its events have another type, `as` turns them into the ones of the
+A component is a core function that gives a part. When its events have another type, use `as` to convert them to the events of the
 page:
 
 ```espuki
@@ -364,7 +363,7 @@ core {page Page $state} (Html of PageEvent) {
 }.
 ```
 
-If a component sends other events, the compiler says in which place the page has to turn them.
+If you forget it, the compiler tells you where the page has to convert the events.
 
 ## Work that takes a while
 
@@ -392,16 +391,16 @@ shell {(Turn of Integer and CounterEvent) $turn with ten more later} Integer {
 }.
 ```
 
-With `with moments {event for _}`, the page also gets an event when a browser joined it, and a last one when it ends.
-[The first answer](docs/internet.md#the-first-answer) says what to do in each one, and has an example.
+With `with moments {event for _}`, the page also gets an event when a browser joins it, and a last one when it ends. [The first
+answer](docs/internet.md#the-first-answer) explains what to do in each one, with an example.
 
 ## Addresses
 
-With `visiting {event at _}`, the page has something at each address for which the block gives an event. A link to one of
-them does not load the page again, and the back button works. An address without an event is "404 Not Found",
-with a short text. [`$status`](#the-title-and-the-head-of-a-page) is for a page of your own that says so.
-`go to _ in _` goes to an address from the program, as a link does. When an address only sends the person to another one, such as
-to the page where they sign in, use `replace address with _ in _`. The button to go back then skips it.
+With `visiting {event at _}`, the page has something at each address for which the block gives an event. A link to one of them
+does not load the page again, and the back button works. An address without an event is "404 Not Found", with a short text. To
+show your own page there, use [`$status`](#the-head-of-a-page). To go to an address from the program, as a link does, use `go to _
+in _`. If an address only sends the person to another one, such as the page where they sign in, use `replace address with _ in _`,
+so that the back button skips it.
 
 ```espuki
 import "addresses.espuki" only [Address].
@@ -412,29 +411,29 @@ core {event at Address $address} CounterEvent? {
 }.
 ```
 
-`serve` also takes `with styles [url "/app.css"]`, `with files in (FilePath of "files")` for the files that the page can
-use, and `in "es"` for the language of the page. A file `favicon.ico` in that folder is the icon of the tab.
-The end of the name of a file says its type. `file types` in `responses.espuki` has the ones that the server knows: styles, scripts, fonts,
-and the usual pictures, sounds and videos. Any other file is "404 Not Found".
+`serve` also takes `with styles [url "/app.css"]`, `with files in (FilePath of "files")` for the files that the page can use, and
+`in "es"` for the language of the page. A file `favicon.ico` in that folder is the icon of the tab. The server knows the type of a
+file by the end of its name: styles, scripts, fonts, and the usual pictures, sounds and videos (`file types` in
+`responses.espuki`). Any other file is "404 Not Found".
 
-With `responding {response to _}`, the program answers itself to some requests, such as a health check or a picture that only its
-owner may see. [Answers that are not pages](docs/responses.md) has examples, and says which files browsers keep.
+With `responding {response to _}`, you can answer some requests yourself, such as a health check or a picture that only its owner
+may see. In [Answers that are not pages](docs/responses.md) there are examples, and an explanation of which files browsers keep.
 
 ## Who can open the pages
 
-The pages are for the person of the computer: the program only listens at 127.0.0.1, and the address that it prints has a
-key, so other computers, other users and other pages of the browser cannot use it.
+By default, only you can open the pages: the program listens at 127.0.0.1, and the address that it prints has a key, so other
+computers, other users and other pages of the browser cannot use it.
 
-With `published at (url "https://tasks.example.com")`, they are for everybody, through a proxy with HTTPS.
-[A site on the internet](docs/internet.md) has the configuration of the proxy, how to know who the visitor is, how a person
-enters and leaves, and what happens when a connection fails.
+With `published at (url "https://tasks.example.com")`, everybody can open them, through a proxy with HTTPS. [A site on the
+internet](docs/internet.md) explains how to configure the proxy, how to know who the visitor is, how people sign in and out, and
+what happens when a connection fails.
 
 ## What the pages can load
 
-**A page loads nothing from other sites until its program allows it.** So a mistake in the HTML of the program, or a text that a
-stranger wrote, cannot tell another site who reads the page. The browser refuses the rest, and its console names each address.
+A page loads nothing from other sites until you allow it. This way, a mistake in your HTML or a text from a stranger cannot tell
+another site who reads the page. The browser refuses the rest, and you can see each address in its console.
 
-`serve` takes everything about a site in one value too, its settings. There, `$loads` has the other sites:
+You can also give `serve` everything about a site in one value, its settings. The other sites go in `$loads`:
 
 ```espuki
 import "site_settings.espuki".
@@ -466,10 +465,11 @@ shell {show atlas} Nothing {
 - `the sites [...]` allows only the ones of the list. A site is `https://` and the name of a host, perhaps with a port, and the program
   stops at any other text. For an address that comes from outside, `other site of _` gives its site, or nothing when it has none.
 - `every https site` allows all of them. Use it only when people choose the addresses, as in a program for notes with pictures.
-- The addresses of the site itself always work. So do pictures from `data:` and `blob:`, fonts from `data:`, and sounds, videos and
-  workers from `blob:`.
+- The addresses of the site itself always work. The same goes for pictures from `data:` and `blob:`, fonts from `data:`, and
+  sounds, videos and workers from `blob:`.
 - Scripts only come from the site itself, and no setting changes that.
-- The settings are for all the pages of the program, because a browser keeps the ones of the first page while the person goes to others.
+- The settings are the same for all the pages of the program, because the browser keeps those of the first page while the person
+  goes to others.
 - For a picture in a text of somebody else, such as a mail, [ask the person first](docs/packages.md#a-picture-of-another-site) and leave
   the page closed.
 - The settings also have the `$title`, the `$language`, the `$styles`, the `$files`, the `$uploads`, the `$published` address, and the
@@ -519,18 +519,20 @@ messages. [Pages in a desktop window](docs/tauri.md) shows how an app of espuki-
 | `requests.espuki` | the part of HTTP that the server needs |
 | `routes.espuki` | what each request asks for, and who can ask for it |
 | `sessions.espuki` | the pages that are open, with their connections and their files |
-| `site_settings.espuki` | what a site says about itself, and what its pages can load |
+| `site_settings.espuki` | the settings of a site, and what its pages can load |
 | `outside_pictures.espuki` | the document that shows one picture of another site in a frame |
 | `server.espuki` | `serve`, which shows pages in browsers |
 | `client.js` | the side of the browser, and `client.espuki` has it as a text |
 | `page_steps.js` | the side of the browser of the steps, and `page_steps_script.espuki` has it as a text |
 | `outside_picture.js` | `framedPicture` for the modules of widgets, and `outside_picture_script.espuki` has it as a text |
 
-To add an element or an attribute, change its rule in `elements.espuki`. After a change in `client.js`,
-`page_steps.js` or `outside_picture.js`, run `node tests/tools/embed.mjs`. Whoever changes a message or a step changes both sides, which have the tags
-`@contract page-messages`, `@contract page-steps` and `@contract shared-widgets`.
+To add an element or an attribute, change its rule in `elements.espuki`. After a change in `client.js`, `page_steps.js` or
+`outside_picture.js`, run `node tests/tools/embed.mjs`. When you change a message or a step, change both sides, which have the
+tags `@contract page-messages`, `@contract page-steps` and `@contract shared-widgets`.
 
-`tests/run.sh path/to/espuki` runs every check in a few seconds. It needs Node.js 24 or newer and OpenSSL 3.5 or newer. The tests use a small copy
-of the DOM in `tests/tools/dom.mjs`. With the path of Chromium in the variable `CHROMIUM` of the environment, the menus, the
-pictures of other sites, the widgets of one program and a network that goes silent are also tested in that browser, without a window. The last one takes about a
-minute.
+## Tests
+
+`tests/run.sh path/to/espuki` runs every check in a few seconds. You need Node.js 24 or newer and OpenSSL 3.5 or newer. The tests
+use a small copy of the DOM in `tests/tools/dom.mjs`. If you set the environment variable `CHROMIUM` to the path of Chromium, that
+browser is also used, without a window, to test the menus, the pictures of other sites, the widgets of one program and a network
+that goes silent. The last test takes about a minute.

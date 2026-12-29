@@ -33,7 +33,7 @@ too, so its parent gives it everything that it shows.
 | stores and context | the state of the page, or a queue of the program for what several tabs share |
 | routes of SvelteKit | `visiting {event at _}`, with a `match` on the state |
 | `goto('/done')` | `go to (url to ["done"]) in page` |
-| `<svelte:head>` | `$html [] [$title [] "...", $meta [...] []]`, anywhere in the page ([its head](../README.md#the-title-and-the-head-of-a-page)) |
+| `<svelte:head>` | `$html [] [$title [] "...", $meta [...] []]`, anywhere in the page ([its head](../README.md#the-head-of-a-page)) |
 | `error(404)` and `+error.svelte` | a page with `$html [$status 404] []` |
 | `transformPageChunk`, for attributes of `<html>` | `$html [$dataTheme theme] []` |
 | `<style>` | a file of CSS, with `with styles` and `with files in` |
