@@ -11,10 +11,10 @@ use npm packages.
 
 ## Getting started
 
-You will need the `espuki` compiler, at commit b9f8590 or later. Create a folder for your app and add the library to it:
+You will need the [`espuki` compiler](https://github.com/NotSpooky/Espuki). Create a folder for your app and add the library to it:
 
 ```sh
-espuki library add . html <address or path of this repository> <commit>
+espuki library add . html https://github.com/NotSpooky/Espuki-HTML.git <commit>
 ```
 
 Then save this as `counter.espuki`:

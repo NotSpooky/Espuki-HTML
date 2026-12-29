@@ -1,13 +1,13 @@
 # Desktop apps
 
-You can use the same components in a desktop app made with [espuki-tauri](../../espuki-tauri/README.md). There is no server in this case. The
+You can use the same components in a desktop app made with [Espuki-Tauri](https://github.com/NotSpooky/Espuki-Tauri). There is no server in this case. The
 messages go through the window.
 
 First, add both libraries to your app, and copy `client.js` from the same commit to its `ui` folder:
 
 ```sh
-espuki library add . html <address or path of espuki-html> <commit>
-espuki library add . tauri <address or path of espuki-tauri> <commit>
+espuki library add . html https://github.com/NotSpooky/Espuki-HTML.git <commit>
+espuki library add . tauri https://github.com/NotSpooky/Espuki-Tauri.git <commit>
 ```
 
 In `ui/index.html`, add an empty element: `<div id="page"></div>`. This is `ui/main.js`:
