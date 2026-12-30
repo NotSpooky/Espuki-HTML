@@ -76,7 +76,7 @@ Struct [
 ] → Site.
 
 # The site of some settings, whose place for the files of people is ready.
-core {
+The {
   site SiteSettings $settings with files in Uploads? $place at (port number) $sitePort with U8String $key
 } Site {
   Site [
@@ -93,22 +93,22 @@ core {
 }.
 
 # The address that browsers have for the pages of a site, as they write it in the header `origin`.
-core {origin of Site $site} U8String {(site $published) match [$none {local origin of site}, $some {U8String of _}]}.
+The {origin of Site $site} U8String {(site $published) match [$none {local origin of site}, $some {U8String of _}]}.
 
-core {local origin of Site $site} U8String {"http://127.0.0.1:" joined with (U8String of (Integer of (site $port)))}.
+The {local origin of Site $site} U8String {"http://127.0.0.1:" joined with (U8String of (Integer of (site $port)))}.
 
 # The address of a site on the internet, which a proxy serves with HTTPS.
-core {public address Url? $address} Url? {
+The {public address Url? $address} Url? {
   assert (address match [$none {true}, $some {_ is an origin}]) because "The address where a site is published starts with `https://` and has only a host after it, such as `https://tasks.example.com`.".
   address
 }.
 
-core {Url $address is an origin} Boolean {
+The {Url $address is an origin} Boolean {
   (U8String of address) split by "/" → parts.
   (((length of parts) equals 3) and ((parts at 0) equals "https:")) and (((parts at 1) equals "") and (not ((parts at 2) equals "")))
 }.
 
-core {greeting of Site $site} TerminalText {
+The {greeting of Site $site} TerminalText {
   (site $published) match [
     $none {["Open ", local origin of site, "/?key=", site $key]},
     $some {
@@ -136,7 +136,7 @@ Struct [
 # The address in the network of who sent a request, which only the proxy of a site on the internet knows. The last one of the
 # header is what the proxy wrote, and a visitor can invent the others. Without a proxy, anybody could write the whole header, so
 # there is no address.
-core {network address of HttpRequest $request in Site $site} NetworkAddress? {
+The {network address of HttpRequest $request in Site $site} NetworkAddress? {
   (site $published) match [$none {nothing}, $some {(request $headers) at "x-forwarded-for"}] → (HeaderValue?) forwarded.
   forwarded match [
     $none {nothing},
@@ -147,7 +147,7 @@ core {network address of HttpRequest $request in Site $site} NetworkAddress? {
   ]
 }.
 
-core {U8String $text is a network address} Boolean {
+The {U8String $text is a network address} Boolean {
   (List of Char) of text → characters.
   (List of Char) of "0123456789abcdefABCDEF.:" → allowed.
   length of characters → size.
@@ -175,18 +175,18 @@ Sum [
 # What the site has at an address: a file of its folder, a page or nothing.
 Sum [$file Response, $document Nothing, $nothing HttpAnswer] → Place.
 
-core {no place at the address} HttpAnswer {refusal "404 Not Found" because "There is nothing at this address."}.
+The {no place at the address} HttpAnswer {refusal "404 Not Found" because "There is nothing at this address."}.
 
 # The browser sends the cookies of a computer to all of its ports, so their names have the port. On the internet, the
 # start of the name makes the browser refuse a cookie that another site of the same domain wrote.
-core {cookie name U8String $name of Site $site} U8String {
+The {cookie name U8String $name of Site $site} U8String {
   ((site $published) has a value) match [
     $true {"__Host-espuki-" joined with name},
     $false {["espuki", name, U8String of (Integer of (site $port))] separated by "-"}
   ]
 }.
 
-core {
+The {
   cookie U8String $name with U8String $value for Site $site lasting U8String $time
 } U8String {
   ((site $published) has a value) match [$true {"; Secure"}, $false {""}] → secure.
@@ -202,7 +202,7 @@ core {
 }.
 
 # The visitor who sends a request. The browser of a new one gets a cookie with the secret.
-core {visitor of HttpRequest $request in Site $site or U8String $secret} Visitor {
+The {visitor of HttpRequest $request in Site $site or U8String $secret} Visitor {
   cookie (cookie name "visitor" of site) of request → known.
   Visitor [
     $name (visitor with secret (((known or secret) split by ".") at 0)),
@@ -213,14 +213,14 @@ core {visitor of HttpRequest $request in Site $site or U8String $secret} Visitor
 }.
 
 # The cookie that the browser of a visitor needs with a document: none when it brought one.
-core {first cookie of Visitor $visitor with secret U8String $secret} VisitorCookie? {
+The {first cookie of Visitor $visitor with secret U8String $secret} VisitorCookie? {
   (visitor $isNew) match [$true {cookie of a guest with secret secret}, $false {nothing}]
 }.
 
 # The header that gives a browser the cookie of a visitor at a moment, in milliseconds since 1970, if there is one to give. One that
 # the browser keeps for some seconds says how many and when it got it, as `secret.604800.1767225600000`, because the server keeps
 # nothing about it.
-core {header for VisitorCookie? $cookie in Site $site at NaturalNumber $now} (List of U8String) {
+The {header for VisitorCookie? $cookie in Site $site at NaturalNumber $now} (List of U8String) {
   cookie match [
     $none {[]},
     $some {
@@ -241,7 +241,7 @@ core {header for VisitorCookie? $cookie in Site $site at NaturalNumber $now} (Li
 # The cookie of a request when the browser needs it again, so that its time starts again: after a hundredth of that time, because
 # an answer with a cookie can arrive after the one that makes a new visitor of the browser, and would take its place. A request with
 # nothing in it only asks whether the page is there, which the browser does without the person.
-core {
+The {
   cookie to give again for HttpRequest $request in Site $site at NaturalNumber $now
 } VisitorCookie? {
   ((cookie (cookie name "visitor" of site) of request) or "") split by "." → parts.
@@ -263,14 +263,14 @@ core {
 }.
 
 # How many seconds there are between two moments, or none when the first one did not come yet, as after a change of the clock.
-core {seconds from NaturalNumber $before to NaturalNumber $now} NaturalNumber {
+The {seconds from NaturalNumber $before to NaturalNumber $now} NaturalNumber {
   (before at most now) match [$true {(now minus before)! divided by 1000}, $false {0}]
 }.
 
 # The script of the pages. A browser keeps the one that the document names until the library has another one.
-core {address of the script} Url {url (["/client.js", client script hash] separated by "?")}.
+The {address of the script} Url {url (["/client.js", client script hash] separated by "?")}.
 
-core {script asked with U8String $query} Response {
+The {script asked with U8String $query} Response {
   (query equals (client script hash)) match [
     $true {Keeping [$everybody (seconds of a year)]},
     $false {Keeping [$nobody nothing]}
@@ -280,7 +280,7 @@ core {script asked with U8String $query} Response {
 
 # The document of a page, with its first version, which `client.js` goes on with (`@contract page-messages`). A page that says
 # that something is wrong has the status for it.
-core {
+The {
   document of Site $site giving (List of U8String) $cookies showing (List of Node) $nodes of page U8String $session at NaturalNumber $now
 } HttpAnswer {
   document of site giving cookies showing nodes of page session at now with status nothing
@@ -288,11 +288,11 @@ core {
 
 # The document of a page without its content, which the browser gets when it asks for the changes of a new page. The status
 # says to a search engine that it has to come back later.
-core {document of Site $site giving (List of U8String) $cookies without content} HttpAnswer {
+The {document of Site $site giving (List of U8String) $cookies without content} HttpAnswer {
   document of site giving cookies showing [] of page nothing at 0 with status "503 Service Unavailable"
 }.
 
-core {
+The {
   document of Site $site giving (List of U8String) $cookies showing (List of Node) $nodes of page U8String? $session at NaturalNumber $now with status U8String? $status
 } HttpAnswer {
   (site $uploads) match [$none {nothing}, $some {(_ $limit)}] → (NaturalNumber?) limit.
@@ -315,7 +315,7 @@ core {
 }.
 
 # The address of a site in a text that a browser would open from one of its pages, or nothing for another site.
-core {address of Site $site in U8String $wanted} Address? {
+The {address of Site $site in U8String $wanted} Address? {
   # A browser asks for the same address with any text after `#`.
   (wanted split by "#") at 0 → asked.
   origin of site → origin.
@@ -330,7 +330,7 @@ core {address of Site $site in U8String $wanted} Address? {
 
 # Where the program sent a page of an address before it showed anything, or nothing when that is the same address. A new visitor
 # loads it again in any case.
-core {way from Address $address of Site $site in (Screen of (Type $event)) $screen} Destination? {
+The {way from Address $address of Site $site in (Screen of (Type $event)) $screen} Destination? {
   (screen $destination) match [
     $none {nothing},
     $some {
@@ -342,29 +342,29 @@ core {way from Address $address of Site $site in (Screen of (Type $event)) $scre
 }.
 
 # The answer that sends a browser to an address.
-core {going to Url $address giving (List of U8String) $cookies} HttpAnswer {going to (U8String of address) with headers cookies}.
+The {going to Url $address giving (List of U8String) $cookies} HttpAnswer {going to (U8String of address) with headers cookies}.
 
 # Whether a part of a path is the name of a file or a folder that the server shows. It never starts with a point, so no
 # path leaves the folder and nobody sees hidden files.
-core {U8String $part is a file name} Boolean {
+The {U8String $part is a file name} Boolean {
   (List of Char) of part → characters.
   (List of Char) of "-_.0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" → allowed.
   (first of characters) match [$none {false}, $some {not (_ equals ".")}] → starts.
   starts and (characters all {allowed contains _})
 }.
 
-core {nothing here} Route {Route [$answer (no place at the address)]}.
+The {nothing here} Route {Route [$answer (no place at the address)]}.
 
 # The page ended, or belongs to the visitor that the browser was before. The browser opens a new one.
-core {no page any more} HttpAnswer {refusal "410 Gone" because "The page is not there any more."}.
+The {no page any more} HttpAnswer {refusal "410 Gone" because "The page is not there any more."}.
 
 # What a browser without its cookie gets in the place of the changes of its page.
-core {no cookie any more} HttpAnswer {
+The {no cookie any more} HttpAnswer {
   answer "200 OK" with (["data: ", (message for a stranger) $text, "\n\n"] separated by "") as "text/event-stream" and headers []
 }.
 
 # A file of the folder of the site. Browsers can keep one whose name changes with its content.
-core {file at U8String $path in FilePath $folder as MediaType $type} Response {
+The {file at U8String $path in FilePath $folder as MediaType $type} Response {
   (file path has the hash of its content) match [
     $true {Keeping [$everybody (seconds of a year)]},
     $false {Keeping [$nobody nothing]}
@@ -374,7 +374,7 @@ core {file at U8String $path in FilePath $folder as MediaType $type} Response {
 
 # What there is at an address for which the program has no response: a file of the folder, or the page when it has something there.
 # A site always has a page at `/`.
-core {
+The {
   place of HttpRequest $request at Address $address in Site $site visiting (Block [$input Address, $result (Type $event)?]) $visit
 } Place {
   request $path → path.
@@ -396,7 +396,7 @@ core {
   ]
 }.
 
-core {request for the program in HttpRequest $request of Visitor $visitor} Route {
+The {request for the program in HttpRequest $request of Visitor $visitor} Route {
   (address in ([request $path, request $query] separated by "?")) match [
     $none {nothing here},
     $some {
@@ -412,7 +412,7 @@ core {request for the program in HttpRequest $request of Visitor $visitor} Route
 }.
 
 # The changes for a page, as `/changes?at=%2Fdone&session=5f&version=3`. A new page has no session.
-core {changes for HttpRequest $request} Route {
+The {changes for HttpRequest $request} Route {
   (values in (request $query)) match [$none {(Map [$key U8String, $value U8String]) of []}, $some {_}] → values.
   (values at "at") match [$none {nothing}, $some {address in _}] → (Address?) address.
   (values at "version") match [$none {nothing}, $some {NaturalNumber from _}] → (NaturalNumber?) version.
@@ -431,12 +431,12 @@ core {changes for HttpRequest $request} Route {
 }.
 
 # Whether a request is for something of the library at an address.
-core {HttpRequest $request gets U8String $path} Boolean {((request $method) equals "GET") and ((request $path) equals path)}.
+The {HttpRequest $request gets U8String $path} Boolean {((request $method) equals "GET") and ((request $path) equals path)}.
 
 # What a request asks for. In a site for one person, a browser gets the key as a cookie from the address with the key, and
 # then the address without it, so the key does not stay in the history. The document for the picture of another site is before all that,
 # because its frame has no cookies.
-core {route of HttpRequest $request in Site $site for Visitor $visitor} Route {
+The {route of HttpRequest $request in Site $site for Visitor $visitor} Route {
   ((site $published) has a value) or (not (((request $path) equals "/") and ((request $query) equals ("key=" joined with (site $key))))) → inside.
   (request gets "/outside-picture") match [
     $true {Route [$answer (picture for the frame that request asks for)]},
@@ -464,7 +464,7 @@ core {route of HttpRequest $request in Site $site for Visitor $visitor} Route {
 }.
 
 # What a request asks for that comes from somebody who can use the site.
-core {route inside of Site $site for HttpRequest $request of Visitor $visitor} Route {
+The {route inside of Site $site for HttpRequest $request of Visitor $visitor} Route {
   (((request $method) equals "GET") and (not ((request $path) equals "/changes"))) match [
     $true {
       (request gets "/client.js") match [
@@ -494,7 +494,7 @@ core {route inside of Site $site for HttpRequest $request of Visitor $visitor} R
 }.
 
 # What a request asks for when it says something about a page: `/events/5f`, `/visitor/5f` or `/files/5f`.
-core {message in HttpRequest $request in Site $site for Visitor $visitor} Route {
+The {message in HttpRequest $request in Site $site for Visitor $visitor} Route {
   (request $path) split by "/" → parts.
   (((request $method) equals "POST") and (((length of parts) equals 3) and ((parts at 0) equals ""))) match [
     $false {nothing here},
@@ -526,7 +526,7 @@ core {message in HttpRequest $request in Site $site for Visitor $visitor} Route 
 }.
 
 # What a request says about the browser of a page, besides its messages: `/events/5f?after=12&hidden=true`.
-core {browser of HttpRequest $request} BrowserState {
+The {browser of HttpRequest $request} BrowserState {
   (values in (request $query)) match [$none {(Map [$key U8String, $value U8String]) of []}, $some {_}] → values.
   BrowserState [
     $after ((values at "after") match [$none {nothing}, $some {NaturalNumber from _}]),
@@ -535,12 +535,12 @@ core {browser of HttpRequest $request} BrowserState {
 }.
 
 # Whether a request can change something: the browser says which page sent it, and only the page of this site can.
-core {HttpRequest $request is sent by Site $site} Boolean {
+The {HttpRequest $request is sent by Site $site} Boolean {
   ((request $method) equals "GET") or (((request $headers) at "origin") equals (HeaderValue of (origin of site)))
 }.
 
 # Whether a request comes from somebody who can use the site: anybody on the internet, or who has the key.
-core {HttpRequest $request can enter Site $site} Boolean {
+The {HttpRequest $request can enter Site $site} Boolean {
   (site $published) match [
     $some {true},
     $none {
@@ -552,4 +552,4 @@ core {HttpRequest $request can enter Site $site} Boolean {
   ]
 }.
 
-core {refused U8String $reason} Route {Route [$answer (refusal "403 Forbidden" because reason)]}.
+The {refused U8String $reason} Route {Route [$answer (refusal "403 Forbidden" because reason)]}.

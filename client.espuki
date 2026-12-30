@@ -1,8 +1,8 @@
 # A part of the SHA-256 of the script. Its address has it, so browsers keep the script until it changes.
-core {client script hash} U8String {"5453b5b0369ab9c4"}.
+The {client script hash} U8String {"5453b5b0369ab9c4"}.
 
 # The code of `client.js`, which `tests/tools/embed.mjs` writes here.
-core {client script} U8String {
+The {client script} U8String {
   "// Shows in a browser a page that an Espuki program draws, and tells the program what happens there. `pages.espuki` has
 // the other side of the messages (`@contract page-messages`). `client.espuki` holds this file as a text, which
 // `tests/run.sh` checks.

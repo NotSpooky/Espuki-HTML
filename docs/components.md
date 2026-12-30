@@ -8,7 +8,7 @@ import "server.espuki".
 
 Sum [$added Integer, $cleared Nothing] → CounterEvent.
 
-core {counter Integer $count} (Html of CounterEvent) {
+The {counter Integer $count} (Html of CounterEvent) {
   $main [] [
     $h1 [] (["Count:", U8String of count] separated by " "),
     $button [$onclick (CounterEvent [$added 1])] "Add one",
@@ -16,11 +16,11 @@ core {counter Integer $count} (Html of CounterEvent) {
   ]
 }.
 
-core {Integer $count after CounterEvent $event} Integer {
+The {Integer $count after CounterEvent $event} Integer {
   event match [$added {(count plus _)!}, $cleared {0}]
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   serve "Counter" at 4300 from (Integer of 0) showing {counter _} answering {(_ $state) after (_ $event)}
 }.
 ```
@@ -30,7 +30,7 @@ shell {main} Nothing {
 Write an element as its name, its attributes and its content, in that order:
 
 ```espuki
-core {greeting for U8String $name} (Html of Never) {
+The {greeting for U8String $name} (Html of Never) {
   $p [$class "greeting", $title "Hello"] [text "Hello, ", $strong [] name]
 }.
 ```
@@ -106,7 +106,7 @@ For the attributes of events, like `$onclick`, write the event that you want to 
 ```espuki
 Sum [$typed U8String, $accepted Nothing, $left Nothing] → NameEvent.
 
-core {name field U8String $name} (Html of NameEvent) {
+The {name field U8String $name} (Html of NameEvent) {
   $form [$onsubmit (NameEvent [$accepted nothing])] [
     $input [
       $value name, $ariaLabel "Name", $oninput (with text {NameEvent [$typed _]}),
@@ -138,7 +138,7 @@ If a user clicks twice on "Buy", you get two events. To avoid this, add `$waits`
 first click, all others are ignored and the user sees a different text:
 
 ```espuki
-core {name buttons} (Html of NameEvent) {
+The {name buttons} (Html of NameEvent) {
   group of [
     $button [$waits "Saving...", $onclick (NameEvent [$accepted nothing])] "Save",
     $form [$waits "Leaving...", $onsubmit (NameEvent [$left nothing])] [$button [$type "submit"] "Leave"]
@@ -170,7 +170,7 @@ import "times.espuki" only [{time units _}].
 
 Sum [$ready NaturalNumber, $asked Nothing] → JobEvent.
 
-core {job NaturalNumber $id ready at NaturalNumber $moment} (Html of JobEvent) {
+The {job NaturalNumber $id ready at NaturalNumber $moment} (Html of JobEvent) {
   $p [] [
     text "Ready in ",
     $time [$until moment, $onended (JobEvent [$ready id])] [],
@@ -196,7 +196,7 @@ core {job NaturalNumber $id ready at NaturalNumber $moment} (Html of JobEvent) {
 To show a date in the user's time zone and in the language of the page, use `$moment` in a `$time`:
 
 ```espuki
-core {attempt NaturalNumber $id started at Integer $moment} (Html of CounterEvent) {
+The {attempt NaturalNumber $id started at Integer $moment} (Html of CounterEvent) {
   [$year "numeric", $month "short", $day "numeric"] → day.
   $p [] [
     text "Started on ",
@@ -228,7 +228,7 @@ Use `$onclose` to update your state when they do:
 ```espuki
 Sum [$opened Nothing, $closed Nothing, $deleted Nothing] → MenuEvent.
 
-core {task menu Boolean $isOpen} (Html of MenuEvent) {
+The {task menu Boolean $isOpen} (Html of MenuEvent) {
   group of [
     $button [$onclick (MenuEvent [$opened nothing]), $ariaHaspopup "menu"] "Actions",
     $dialog [$class "menu", $open isOpen, $closedby "any", $onclose (MenuEvent [$closed nothing])] [
@@ -264,7 +264,7 @@ Dialogs that weren't opened with a click or a key are in the middle of the windo
 Use `$html` to set the title of the page, its metadata and the attributes of the `html` element:
 
 ```espuki
-core {product page U8String $name in U8String $theme} (Html of Never) {
+The {product page U8String $name in U8String $theme} (Html of Never) {
   $main [] [
     $html [$dataTheme theme, $style [$colorScheme theme]] [
       $title [] ([name, "My shop"] separated by " · "),
@@ -296,14 +296,14 @@ import "files.espuki".
 
 Sum [$chose (List of ChosenFile)] → PhotosEvent.
 
-core {photos field} (Html of PhotosEvent) {
+The {photos field} (Html of PhotosEvent) {
   $label [$class "photos", $ondrop (with files {PhotosEvent [$chose _]})] [
     text "Choose photos or leave them here",
     $input [$type "file", $multiple true, $accept "image/*", $onchange (with files {PhotosEvent [$chose _]})] []
   ]
 }.
 
-core {line for ChosenFile $file} U8String {
+The {line for ChosenFile $file} U8String {
   file match [
     $arrived {[_ $name, U8String of (_ $size), "bytes"] separated by " "},
     $refused {
@@ -333,7 +333,7 @@ You can use a component inside another one like any other function. If its event
 Struct [$name U8String, $count Integer] → Page.
 Sum [$name NameEvent, $counter CounterEvent] → PageEvent.
 
-core {page Page $state} (Html of PageEvent) {
+The {page Page $state} (Html of PageEvent) {
   $main [] [
     (name field (state $name)) as {PageEvent [$name _]},
     (counter (state $count)) as {PageEvent [$counter _]}
@@ -351,10 +351,10 @@ there. To update the page later, send it an event with `send _ to _`:
 ```espuki
 import "pages.espuki" only [{Turn of _ and _}, {send _ to _}].
 
-core {ten more} CounterEvent {CounterEvent [$added 10]}.
-core {CounterEvent $event clears} Boolean {event match [$added {false}, $cleared {true}]}.
+The {ten more} CounterEvent {CounterEvent [$added 10]}.
+The {CounterEvent $event clears} Boolean {event match [$added {false}, $cleared {true}]}.
 
-shell {(Turn of Integer and CounterEvent) $turn with ten more later} Integer {
+To {(Turn of Integer and CounterEvent) $turn with ten more later} Integer {
   ((turn $event) clears) match [
     $true {
       turn $page → page.
@@ -380,7 +380,7 @@ user goes there:
 ```espuki
 import "addresses.espuki" only [Address].
 
-core {event at Address $address} CounterEvent? {
+The {event at Address $address} CounterEvent? {
   ((address $parts) separated by "/") equals "ten" → isTen.
   isTen match [$true {(CounterEvent?) [$some (ten more)]}, $false {nothing}]
 }.
@@ -416,7 +416,7 @@ To allow a site, use `$loads` in the settings, which you can give to `serve` as 
 ```espuki
 import "site_settings.espuki".
 
-core {settings of the atlas} SiteSettings {
+The {settings of the atlas} SiteSettings {
   (settings of the site "Atlas") with [
     $files (FilePath of "files"),
     $loads ((only own addresses) with [
@@ -426,7 +426,7 @@ core {settings of the atlas} SiteSettings {
   ]
 }.
 
-shell {show atlas} Nothing {
+To {show atlas} Nothing {
   serve (settings of the atlas) at 4300 from (Integer of 0) showing {counter _} answering {(_ $state) after (_ $event)}
 }.
 ```

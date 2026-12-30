@@ -26,9 +26,9 @@ Sum [
   [$entered, $enteredBriefly, $enteredLater, $refused, $failed, $left, $pressed] Nothing
 ] → TabEvent.
 
-core {event at Address $address} TabEvent {TabEvent [$opened ((address $parts) separated by "/")]}.
+The {event at Address $address} TabEvent {TabEvent [$opened ((address $parts) separated by "/")]}.
 
-core {tab page Tab $tab} (Html of TabEvent) {
+The {tab page Tab $tab} (Html of TabEvent) {
   $main [] [
     $h1 [] ((tab $name) or "Nobody"),
     $p [] (tab $visitor),
@@ -43,7 +43,7 @@ core {tab page Tab $tab} (Html of TabEvent) {
   ]
 }.
 
-core {(Turn of Tab and TabEvent) $turn done with Accounts $accounts} Tab {
+The {(Turn of Tab and TabEvent) $turn done with Accounts $accounts} Tab {
   turn $state → tab.
   (turn $page) $visitor → visitor.
   (turn $event) match [
@@ -58,7 +58,7 @@ Sum [
   [$enter, $enterBriefly, $enterLater, $refuse, $fail, $leave, $again, $none] Nothing
 ] → Errand.
 
-core {errand of (Turn of Tab and TabEvent) $turn with Accounts $accounts} Errand {
+The {errand of (Turn of Tab and TabEvent) $turn with Accounts $accounts} Errand {
   (turn $event) match [
     $opened {
       _ → place.
@@ -80,36 +80,36 @@ core {errand of (Turn of Tab and TabEvent) $turn with Accounts $accounts} Errand
   ]
 }.
 
-core {Accounts $accounts with U8String $visitor as the person U8String $name} Accounts {accounts with visitor as name}.
+The {Accounts $accounts with U8String $visitor as the person U8String $name} Accounts {accounts with visitor as name}.
 
-core {Accounts $accounts without the person U8String $visitor} Accounts {accounts without visitor}.
+The {Accounts $accounts without the person U8String $visitor} Accounts {accounts without visitor}.
 
-shell {accounts in (Queue of Accounts) $kept} Accounts {
+To {accounts in (Queue of Accounts) $kept} Accounts {
   (take from kept) match [$none {throw "The accounts are not there."}, $some {_}] → accounts.
   put accounts in kept.
   accounts
 }.
 
-shell {keep U8String $visitor as U8String $name in (Queue of Accounts) $kept} Nothing {
+To {keep U8String $visitor as U8String $name in (Queue of Accounts) $kept} Nothing {
   (take from kept) match [
     $none {throw "The accounts are not there."},
     $some {put (_ with visitor as the person name) in kept}
   ].
 }.
 
-shell {forget U8String $visitor in (Queue of Accounts) $kept} Nothing {
+To {forget U8String $visitor in (Queue of Accounts) $kept} Nothing {
   (take from kept) match [
     $none {throw "The accounts are not there."},
     $some {put (_ without the person visitor) in kept}
   ].
 }.
 
-core {U8String $visitor unless broken Boolean $isBroken} U8String {
+The {U8String $visitor unless broken Boolean $isBroken} U8String {
   assert (not isBroken) because "The program breaks while a person enters.".
   visitor
 }.
 
-shell {
+To {
   do Errand $errand of (Page of TabEvent) $page in (Queue of Accounts) $kept breaking Boolean $isBroken
 } Nothing {
   errand match [
@@ -159,13 +159,13 @@ shell {
   ]
 }.
 
-core {breaks (List of U8String) $arguments} (Result of Boolean) {[$succeeded (arguments contains "break")]}.
+The {breaks (List of U8String) $arguments} (Result of Boolean) {[$succeeded (arguments contains "break")]}.
 
 input {chosen break} (Result of Boolean) {breaks (program arguments)}.
 
-core {nobody} Accounts {Accounts of []}.
+The {nobody} Accounts {Accounts of []}.
 
-shell {main} Nothing {
+To {main} Nothing {
   chosen break; match [$failed {throw (_ $message)}, $succeeded {_}] → isBroken.
   queue Accounts → kept.
   put (nobody) in kept.

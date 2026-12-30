@@ -12,7 +12,7 @@ Struct [$open Menu?, $hasField Boolean, $key U8String] → Menus.
 
 Sum [[$opened, $pressed] U8String, [$continued, $asked, $closed] Nothing] → MenuEvent.
 
-core {menus page Menus $menus} (Html of MenuEvent) {
+The {menus page Menus $menus} (Html of MenuEvent) {
   $main [] [
     $h1 [] "Menus",
     group of ("top-left top-right bottom-left bottom-right" split by " "; _ map {menu button _}),
@@ -27,7 +27,7 @@ core {menus page Menus $menus} (Html of MenuEvent) {
   ]
 }.
 
-core {menu button U8String $name} (Html of MenuEvent) {
+The {menu button U8String $name} (Html of MenuEvent) {
   $button [
     $class ["corner", name],
     $onclick (MenuEvent [$opened name]),
@@ -35,7 +35,7 @@ core {menu button U8String $name} (Html of MenuEvent) {
   ] name
 }.
 
-core {open menu Menu $menu} (Html of MenuEvent) {
+The {open menu Menu $menu} (Html of MenuEvent) {
   $dialog [
     $key (menu $turn),
     $class "menu",
@@ -48,7 +48,7 @@ core {open menu Menu $menu} (Html of MenuEvent) {
   ]
 }.
 
-core {field dialog} (Html of MenuEvent) {
+The {field dialog} (Html of MenuEvent) {
   $dialog [$open true, $onclose (MenuEvent [$closed nothing])] [
     $button [] "Another one",
     $input [
@@ -64,7 +64,7 @@ core {field dialog} (Html of MenuEvent) {
   ]
 }.
 
-core {Menus $menus after MenuEvent $event} Menus {
+The {Menus $menus after MenuEvent $event} Menus {
   event match [
     $opened {menus with [$open (Menu [$button _, $turn 0])]},
     $continued {
@@ -77,13 +77,13 @@ core {Menus $menus after MenuEvent $event} Menus {
   ]
 }.
 
-core {no menus} Menus {Menus [$open nothing, $hasField false, $key ""]}.
+The {no menus} Menus {Menus [$open nothing, $hasField false, $key ""]}.
 
-core {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
+The {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
 
 input {given folder} (Result of FilePath) {program arguments; folder in _}.
 
-shell {main} Nothing {
+To {main} Nothing {
   given folder; match [
     $failed {throw (_ $message)},
     $succeeded {

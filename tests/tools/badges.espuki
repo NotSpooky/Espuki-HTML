@@ -12,16 +12,16 @@ Struct [$words (List of U8String), $presses NaturalNumber] → Badges.
 
 Sum [$wrote U8String, $pressed U8String] → BadgesEvent.
 
-core {badge U8String $word} (Html of BadgesEvent) {
+The {badge U8String $word} (Html of BadgesEvent) {
   word split by ":" → parts.
   $section [$key (parts at 0)] [
     (widget (url "/badge.js") showing (Badge [$word ((last of parts)!)]) sending U8String as {BadgesEvent [$pressed _]} holding [[$name "hat", $part ($i [] "hat")]]) in one program
   ]
 }.
 
-core {words in U8String $text} (List of U8String) {(text split by " ") keep {not (_ equals "")}}.
+The {words in U8String $text} (List of U8String) {(text split by " ") keep {not (_ equals "")}}.
 
-core {badges page Badges $badges} (Html of BadgesEvent) {
+The {badges page Badges $badges} (Html of BadgesEvent) {
   $main [] [
     $h1 [] "Badges",
     $input [$ariaLabel "Words", $oninput (with text {BadgesEvent [$wrote _]})] [],
@@ -30,7 +30,7 @@ core {badges page Badges $badges} (Html of BadgesEvent) {
   ]
 }.
 
-core {Badges $badges after BadgesEvent $event} Badges {
+The {Badges $badges after BadgesEvent $event} Badges {
   event match [
     $wrote {badges with [$words (words in _)]},
     $pressed {
@@ -39,13 +39,13 @@ core {Badges $badges after BadgesEvent $event} Badges {
   ]
 }.
 
-core {no badges} Badges {Badges [$words [], $presses 0]}.
+The {no badges} Badges {Badges [$words [], $presses 0]}.
 
-core {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
+The {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
 
 input {given folder} (Result of FilePath) {program arguments; folder in _}.
 
-shell {main} Nothing {
+To {main} Nothing {
   given folder; match [$failed {throw (_ $message)}, $succeeded {_}] → folder.
   serve "Badges" at 0 from (no badges) showing {badges page _} answering {(_ $state) after (_ $event)} with files in folder
 }.

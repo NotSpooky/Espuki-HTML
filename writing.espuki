@@ -27,7 +27,7 @@ Struct [
 ] → Surroundings.
 
 # The elements that a browser closes when another one starts inside them, with the ones that do it.
-core {closing starts} (Map [$key U8String, $value (List of U8String)]) {
+The {closing starts} (Map [$key U8String, $value (List of U8String)]) {
   "h1 h2 h3 h4 h5 h6" split by " " → headings.
   "address article aside blockquote details dialog div dl fieldset figcaption figure footer form header hgroup hr main menu nav ol p pre search section table ul" split by " " → blocks.
   (Map [$key U8String, $value (List of U8String)]) of [
@@ -38,17 +38,17 @@ core {closing starts} (Map [$key U8String, $value (List of U8String)]) {
   ]
 }.
 
-core {U8String $tag can start inside U8String $open} Boolean {((closing starts) at open) match [$none {true}, $some {not (_ contains tag)}]}.
+The {U8String $tag can start inside U8String $open} Boolean {((closing starts) at open) match [$none {true}, $some {not (_ contains tag)}]}.
 
 # The open elements for the content of an element. Inside a cell of a table and some others, a browser starts again.
-core {open elements in U8String $tag after (List of U8String) $open} (List of U8String) {
+The {open elements in U8String $tag after (List of U8String) $open} (List of U8String) {
   (["button", "caption", "foreignObject", "object", "td", "th"] contains tag) match [$true {[]}, $false {open}] → before.
   ((closing starts) at tag) match [$none {before}, $some {before followed by [tag]}]
 }.
 
 # A character as HTML writes it in a text or in an attribute. `tests/proofs/safety.espuki` has the proof that no text can
 # open a tag or end an attribute.
-core {escaped Char $character} (List of Char) {
+The {escaped Char $character} (List of Char) {
   (character equals "&") match [
     $true {(List of Char) of "&amp;"},
     $false {
@@ -67,10 +67,10 @@ core {escaped Char $character} (List of Char) {
   ]
 }.
 
-core {escaped U8String $text} U8String {U8String of (flattened (((List of Char) of text) map {escaped _}))}.
+The {escaped U8String $text} U8String {U8String of (flattened (((List of Char) of text) map {escaped _}))}.
 
 # Whether an element has no end in HTML.
-core {U8String $tag has no end} Boolean {
+The {U8String $tag has no end} Boolean {
   [
     "area",
     "br",
@@ -87,7 +87,7 @@ core {U8String $tag has no end} Boolean {
 }.
 
 # Whether an element is the choice with a value in a list. A choice without the attribute `value` has its text.
-core {Element $element is the choice U8String $chosen} Boolean {
+The {Element $element is the choice U8String $chosen} Boolean {
   (element $attributes) at "value" → value.
   (value match [
     $some {_},
@@ -97,7 +97,7 @@ core {Element $element is the choice U8String $chosen} Boolean {
 }.
 
 # The attributes of an element. The value of a text area is its content, and the one of a list of choices selects one.
-core {attributes of Element $element inside Surroundings $around} U8String {
+The {attributes of Element $element inside Surroundings $around} U8String {
   (["select", "textarea"] contains (element $tag)) match [$true {(element $attributes) without "value"}, $false {element $attributes}] → attributes.
   (around $chosen) match [$none {false}, $some {element is the choice _}] → selected.
   selected match [$true {attributes with "selected" as ""}, $false {attributes}] → own.
@@ -107,7 +107,7 @@ core {attributes of Element $element inside Surroundings $around} U8String {
 # The attributes of an element for a browser where `client.js` has not run yet. That script opens the dialogs over the rest of
 # the page and gives the widgets their values. A form that the program answers to does nothing until then: with the method of
 # dialogs, a browser does not send what the person wrote to the address of the page.
-core {
+The {
   attributes (Map [$key U8String, $value U8String]) $attributes of Element $element until the script runs
 } (Map [$key U8String, $value U8String]) {
   element $tag → tag.
@@ -126,7 +126,7 @@ core {
 }.
 
 # The parts of a page around it are not where the page has them.
-core {nodes (List of Node) $nodes inside Surroundings $around} U8String {
+The {nodes (List of Node) $nodes inside Surroundings $around} U8String {
   nodes map {
     _ match [
       $text {escaped _},
@@ -143,7 +143,7 @@ Struct [
   $head (List of Node)
 ] → PageSurroundings.
 
-core {parts around the page in (List of Node) $nodes} (List of Element) {
+The {parts around the page in (List of Node) $nodes} (List of Element) {
   flattened (nodes map {
     _ match [
       $text {(List of Element) of []},
@@ -154,9 +154,9 @@ core {parts around the page in (List of Node) $nodes} (List of Element) {
   })
 }.
 
-core {Node $node is a title} Boolean {node match [$text {false}, $element {(_ $tag) equals "title"}]}.
+The {Node $node is a title} Boolean {node match [$text {false}, $element {(_ $tag) equals "title"}]}.
 
-core {surroundings of (List of Node) $nodes} PageSurroundings {
+The {surroundings of (List of Node) $nodes} PageSurroundings {
   parts around the page in nodes → parts.
   flattened (parts map {_ $children}) → content.
   (last of (content keep {_ is a title})) match [$none {nothing}, $some {words in [_]}] → (U8String?) title.
@@ -169,7 +169,7 @@ core {surroundings of (List of Node) $nodes} PageSurroundings {
 
 # The same, where `client.js` can tell what is there for the page from what is there for the site: the attribute `data-page` has the
 # names of the attributes, and marks what is in the head.
-core {PageSurroundings $around marked} PageSurroundings {
+The {PageSurroundings $around marked} PageSurroundings {
   (around $attributes) without "status" → attributes.
   ((entries of attributes) map {_ $key}) separated by " " → names.
   around with [
@@ -189,7 +189,7 @@ core {PageSurroundings $around marked} PageSurroundings {
 }.
 
 # The title of the tab for a page of a site: its own one, or its first `h1` and the title of the site (`@contract page-messages`).
-core {
+The {
   title of (List of Node) $nodes inside PageSurroundings $around in U8String $site
 } U8String {
   (heading in nodes) or "" → heading.
@@ -198,7 +198,7 @@ core {
 }.
 
 # The text of a countdown when somebody knows what time it is, the one of a moment in UTC, or nothing for any other element.
-core {text of the time in Element $element at NaturalNumber? $now} U8String? {
+The {text of the time in Element $element at NaturalNumber? $now} U8String? {
   element $attributes → attributes.
   (attributes at "until") match [$none {nothing}, $some {NaturalNumber from _}] → (NaturalNumber?) until.
   (attributes at "units") match [$none {nothing}, $some {time units from _}] → (TimeUnits?) units.
@@ -213,7 +213,7 @@ core {text of the time in Element $element at NaturalNumber? $now} U8String? {
   ]
 }.
 
-core {element Element $element inside Surroundings $around} U8String {
+The {element Element $element inside Surroundings $around} U8String {
   element $tag → tag.
   assert ((around $goesOn) or ((around $open) all {tag can start inside _})) because "A browser would end the element around this one before it starts, so the page would have another structure. A `p` only has words, and a link, a button or a form has none like itself.".
   ["<", tag, attributes of element inside around, ">"] separated by "" → start.
@@ -241,22 +241,22 @@ core {element Element $element inside Surroundings $around} U8String {
 }.
 
 # A part of a page as HTML writes it.
-core {written (Html of (Type $event)) $html} HtmlText {
+The {written (Html of (Type $event)) $html} HtmlText {
   trusted html (nodes (html $nodes) inside (Surroundings [$open [], $chosen nothing, $goesOn false, $now nothing]))
 }.
 
 # The first version of a page as HTML writes it for a browser where `client.js` goes on with it.
-core {first version (List of Node) $nodes at NaturalNumber $now} HtmlText {
+The {first version (List of Node) $nodes at NaturalNumber $now} HtmlText {
   trusted html (nodes nodes inside (Surroundings [$open [], $chosen nothing, $goesOn true, $now now]))
 }.
 
 # The words in some nodes.
-core {words in (List of Node) $nodes} U8String {
+The {words in (List of Node) $nodes} U8String {
   (nodes map {_ match [$text {_}, $element {words in (_ $children)}]}) separated by ""
 }.
 
 # The words of the first `h1` in some nodes, or nothing when there is none.
-core {heading in (List of Node) $nodes} U8String? {
+The {heading in (List of Node) $nodes} U8String? {
   first value for nodes from {
     _ match [
       $text {nothing},
@@ -268,7 +268,7 @@ core {heading in (List of Node) $nodes} U8String? {
 }.
 
 # A whole page. The language of its text is the one that screen readers use. Its parts `html` say more about the document.
-core {
+The {
   page U8String $title in U8String $language showing (Html of (Type $event)) $body (with styles (List of Url) $styles or []) (with scripts (List of Url) $scripts or [])
 } HtmlText {
   surroundings of (body $nodes) → around.
@@ -276,7 +276,7 @@ core {
 }.
 
 # A whole page around the HTML of its content.
-core {
+The {
   document U8String $title in U8String $language around HtmlText $content with (List of Url) $styles and (List of Url) $scripts and PageSurroundings $around
 } HtmlText {
   styles map {
@@ -303,7 +303,7 @@ core {
 }.
 
 # Attributes with their values, as HTML writes them after the name of an element.
-core {written attributes (Map [$key U8String, $value U8String]) $attributes} U8String {
+The {written attributes (Map [$key U8String, $value U8String]) $attributes} U8String {
   (entries of attributes) map {
     _ → attribute.
     ((attribute $value) equals "") match [

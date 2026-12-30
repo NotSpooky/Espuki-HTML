@@ -34,7 +34,7 @@ Sum [
   $typed U8String
 ] → AlbumEvent.
 
-core {described ChosenFile $file} U8String {
+The {described ChosenFile $file} U8String {
   file match [
     $arrived {[_ $name, _ $type, U8String of (_ $size)] separated by " "},
     $refused {
@@ -47,7 +47,7 @@ core {described ChosenFile $file} U8String {
   ]
 }.
 
-core {album page Album $state} (Html of AlbumEvent) {
+The {album page Album $state} (Html of AlbumEvent) {
   $main [] [
     $h1 [] "Album",
     $button [$onclick (AlbumEvent [$pressed nothing])] (U8String of (state $presses)),
@@ -70,7 +70,7 @@ core {album page Album $state} (Html of AlbumEvent) {
   ]
 }.
 
-core {(Turn of Album and AlbumEvent) $turn done} Album {
+The {(Turn of Album and AlbumEvent) $turn done} Album {
   turn $state → state.
   (turn $event) match [
     $opened {
@@ -86,17 +86,17 @@ core {(Turn of Album and AlbumEvent) $turn done} Album {
   ]
 }.
 
-core {first album} Album {Album [$presses 0, $files [], [$visitor, $network, $note] ""]}.
+The {first album} Album {Album [$presses 0, $files [], [$visitor, $network, $note] ""]}.
 
-core {asks to keep AlbumEvent $event} Boolean {event equals (AlbumEvent [$kept nothing])}.
+The {asks to keep AlbumEvent $event} Boolean {event equals (AlbumEvent [$kept nothing])}.
 
-core {first file of Album $state} UploadedFile? {first of (arrived files in (state $files))}.
+The {first file of Album $state} UploadedFile? {first of (arrived files in (state $files))}.
 
-core {place in FilePath $folder} FilePath {FilePath of ([U8String of folder, "first"] separated by "/")}.
+The {place in FilePath $folder} FilePath {FilePath of ([U8String of folder, "first"] separated by "/")}.
 
-core {problem SystemError $problem} TerminalText {TerminalText of (problem $message)}.
+The {problem SystemError $problem} TerminalText {TerminalText of (problem $message)}.
 
-shell {
+To {
   keep the first file of (Turn of Album and AlbumEvent) $turn in FilePath $folder
 } Nothing {
   (asks to keep (turn $event)) match [
@@ -114,7 +114,7 @@ shell {
 
 # --- The answers that are not pages ---
 
-core {response to Request $asked with files in FilePath $folder} Response? {
+The {response to Request $asked with files in FilePath $folder} Response? {
   (asked $address) $parts → parts.
   (Map [$key U8String, $value Response]) of [
     [$key "health", $value (response "ok")],
@@ -134,11 +134,11 @@ core {response to Request $asked with files in FilePath $folder} Response? {
   ]; _ at ((first of parts) or "")
 }.
 
-core {Request $asked breaks} Boolean {((asked $address) $parts) equals ["broken"]}.
+The {Request $asked breaks} Boolean {((asked $address) $parts) equals ["broken"]}.
 
 Struct [$published Url?, $uploads Uploads, $kept FilePath] → Settings.
 
-core {settings in (List of U8String) $arguments} (Result of Settings) {
+The {settings in (List of U8String) $arguments} (Result of Settings) {
   [
     $succeeded (Settings [
       $published (url from (arguments at 0)),
@@ -148,13 +148,13 @@ core {settings in (List of U8String) $arguments} (Result of Settings) {
   ]
 }.
 
-core {album site with Settings $settings} SiteSettings {
+The {album site with Settings $settings} SiteSettings {
   (settings of the site "Album") with [$uploads (settings $uploads), $published (settings $published), $patience 2500]
 }.
 
 input {given settings} (Result of Settings) {program arguments; settings in _}.
 
-shell {main} Nothing {
+To {main} Nothing {
   given settings; match [
     $failed {throw (_ $message)},
     $succeeded {

@@ -25,13 +25,13 @@ Sum [$plot Plot, $press Point, $frame Float64] → GardenEvent.
 # What the browser calls: a listener of presses, and before each picture.
 Sum [[$press, $frame] Nothing] → GardenCall.
 
-core {presses} PageFunction {page function for (GardenCall [$press nothing])}.
+The {presses} PageFunction {page function for (GardenCall [$press nothing])}.
 
-core {frames} PageFunction {page function for (GardenCall [$frame nothing])}.
+The {frames} PageFunction {page function for (GardenCall [$frame nothing])}.
 
-core {empty garden} Garden {Garden [$color "", $flowers [], $isMoving false]}.
+The {empty garden} Garden {Garden [$color "", $flowers [], $isMoving false]}.
 
-core {Garden $garden after GardenEvent $event} Garden {
+The {Garden $garden after GardenEvent $event} Garden {
   event match [
     $plot {garden with [$color (_ $color), $isMoving true]},
     $press {
@@ -50,13 +50,13 @@ core {Garden $garden after GardenEvent $event} Garden {
 }.
 
 # How large a flower is at a time: from 0 to 1.
-core {size of Flower $flower at Float64 $time} Float64 {
+The {size of Flower $flower at Float64 $time} Float64 {
   ((time minus (flower $since))! divided by 1000.0)! → age.
   (age greater than 1.0) match [$true {1.0}, $false {age}]
 }.
 
 # How many flowers the garden has now, when an event planted one.
-core {planted in Garden $garden by GardenEvent $event} Planted? {
+The {planted in Garden $garden by GardenEvent $event} Planted? {
   event match [
     $press {Planted [$flowers (length of (garden $flowers))]},
     [$plot, $frame] {nothing}
@@ -64,14 +64,14 @@ core {planted in Garden $garden by GardenEvent $event} Planted? {
 }.
 
 # Whether the program has to ask for a picture, which the browser does not do yet.
-core {Garden $next starts to move after Garden $garden and GardenEvent $event} Boolean {
+The {Garden $next starts to move after Garden $garden and GardenEvent $event} Boolean {
   event match [
     $frame {next $isMoving},
     [$plot, $press] {(next $isMoving) and (not (garden $isMoving))}
   ]
 }.
 
-core {circle of Flower $flower at Float64 $time} (List of Float64) {
+The {circle of Flower $flower at Float64 $time} (List of Float64) {
   [
     flower $x,
     flower $y,
@@ -81,9 +81,9 @@ core {circle of Flower $flower at Float64 $time} (List of Float64) {
   ]
 }.
 
-core {rest of (List of Flower) $flowers} (List of Flower) {flowers without first 1}.
+The {rest of (List of Flower) $flowers} (List of Flower) {flowers without first 1}.
 
-shell {draw (List of Flower) $flowers at Float64 $time in JavaScriptObject $context} Nothing {
+To {draw (List of Flower) $flowers at Float64 $time in JavaScriptObject $context} Nothing {
   (first of flowers) match [
     $none {},
     $some {
@@ -96,7 +96,7 @@ shell {draw (List of Flower) $flowers at Float64 $time in JavaScriptObject $cont
   ]
 }.
 
-shell {show Garden $garden after GardenEvent $event in JavaScriptObject $context} Nothing {
+To {show Garden $garden after GardenEvent $event in JavaScriptObject $context} Nothing {
   event match [
     $frame {
       _ → time.
@@ -109,7 +109,7 @@ shell {show Garden $garden after GardenEvent $event in JavaScriptObject $context
 }.
 
 # Lives with the events until the widget goes away, which ends the program.
-shell {
+To {
   grow Garden $garden with (Queue of GardenEvent) $events in JavaScriptObject $context
 } Nothing {
   take from events; match [
@@ -125,14 +125,14 @@ shell {
   ]
 }.
 
-core {shown Plot $plot} GardenEvent {GardenEvent [$plot plot]}.
+The {shown Plot $plot} GardenEvent {GardenEvent [$plot plot]}.
 
-core {frame at Float64 $time} GardenEvent {GardenEvent [$frame time]}.
+The {frame at Float64 $time} GardenEvent {GardenEvent [$frame time]}.
 
-core {press at Float64 $x and Float64 $y} GardenEvent {GardenEvent [$press (Point [$x x, $y y])]}.
+The {press at Float64 $x and Float64 $y} GardenEvent {GardenEvent [$press (Point [$x x, $y y])]}.
 
 # Puts the event of a call from the page in the queue.
-shell {tell (Queue of GardenEvent) $events about (WidgetCall of GardenCall) $made} Nothing {
+To {tell (Queue of GardenEvent) $events about (WidgetCall of GardenCall) $made} Nothing {
   (made $call) match [
     $press {
       (made $values) gets object "0" → press.
@@ -142,7 +142,7 @@ shell {tell (Queue of GardenEvent) $events about (WidgetCall of GardenCall) $mad
   ]
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   (browser) gets object "document" → document.
   (page) gets object "element" → element.
   document gets object "createElement" with (js "canvas") → canvas.

@@ -31,9 +31,9 @@ Sum [
   $refused HttpAnswer
 ] → HttpReading.
 
-core {header limit} NaturalNumber {65536}.
+The {header limit} NaturalNumber {65536}.
 
-core {
+The {
   answer U8String $status with U8String $text as U8String $type and headers (List of U8String) $headers
 } HttpAnswer {
   HttpAnswer [
@@ -43,25 +43,25 @@ core {
   ]
 }.
 
-core {refusal U8String $status because U8String $reason} HttpAnswer {answer status with reason as "text/plain" and headers []}.
+The {refusal U8String $status because U8String $reason} HttpAnswer {answer status with reason as "text/plain" and headers []}.
 
-core {refused U8String $status because U8String $reason} HttpReading {HttpReading [$refused (refusal status because reason)]}.
+The {refused U8String $status because U8String $reason} HttpReading {HttpReading [$refused (refusal status because reason)]}.
 
 # The same for an answer that nobody keeps.
-core {start of answer U8String $status with (List of U8String) $headers} (byte list) {start of answer status with headers and caching "no-store"}.
+The {start of answer U8String $status with (List of U8String) $headers} (byte list) {start of answer status with headers and caching "no-store"}.
 
-core {bytes of HttpAnswer $answer} (byte list) {
+The {bytes of HttpAnswer $answer} (byte list) {
   ["content-length: " joined with (U8String of (length of (answer $body)))] → size.
   (start of answer (answer $status) with ((answer $headers) followed by size)) followed by (answer $body)
 }.
 
 # A value without the spaces and tabs around it, which are the only ones that HTTP allows there.
-core {trimmed U8String $text} U8String {
+The {trimmed U8String $text} U8String {
   U8String of (((List of Char) of text) stripped where {((List of Char) of " \t") contains _})
 }.
 
 # Header names have no difference between A and a, and HTTP only knows these letters.
-core {lowercase U8String $text} U8String {
+The {lowercase U8String $text} U8String {
   U8String of (((List of Char) of text) map {
     _ → letter.
     (letter at least "A") and (letter at most "Z"); match [$true {(Char of ((NaturalNumber of letter) plus 32)!)!}, $false {letter}]
@@ -69,7 +69,7 @@ core {lowercase U8String $text} U8String {
 }.
 
 # The name and the value of a header.
-core {header in U8String $line} (Struct [$key U8String, $value HeaderValue])? {
+The {header in U8String $line} (Struct [$key U8String, $value HeaderValue])? {
   line split by ":" → parts.
   (length of parts) greater than 1; match [
     $false {nothing},
@@ -83,7 +83,7 @@ core {header in U8String $line} (Struct [$key U8String, $value HeaderValue])? {
 }.
 
 # The request in the text before its body, with the bytes that arrived after that text.
-core {request in U8String $start and then (byte list) $body} HttpReading {
+The {request in U8String $start and then (byte list) $body} HttpReading {
   start split by "\r\n" → lines.
   (lines at 0) split by " " → words.
   (lines without first 1) map {header in _} → headers.
@@ -122,7 +122,7 @@ core {request in U8String $start and then (byte list) $body} HttpReading {
 }.
 
 # What some bytes that arrived in a connection are.
-core {request in (byte list) $arrived} HttpReading {
+The {request in (byte list) $arrived} HttpReading {
   position of (utf8 bytes of "\r\n\r\n") in arrived; match [
     $none {
       ((length of arrived) greater than (header limit)) match [
@@ -143,10 +143,10 @@ core {request in (byte list) $arrived} HttpReading {
 }.
 
 # A request for the code that does not need its cookies. When that code fails, the report of the failure shows the request.
-core {HttpRequest $request without cookies} HttpRequest {request with [$headers ((request $headers) without "cookie")]}.
+The {HttpRequest $request without cookies} HttpRequest {request with [$headers ((request $headers) without "cookie")]}.
 
 # The value of a cookie of a request.
-core {cookie U8String $name of HttpRequest $request} U8String? {
+The {cookie U8String $name of HttpRequest $request} U8String? {
   ((request $headers) at "cookie") match [
     $none {nothing},
     $some {
@@ -157,12 +157,12 @@ core {cookie U8String $name of HttpRequest $request} U8String? {
 }.
 
 # What sends the browser to another address, which it asks for with GET.
-core {going to U8String $address with headers (List of U8String) $headers} HttpAnswer {
+The {going to U8String $address with headers (List of U8String) $headers} HttpAnswer {
   answer "303 See Other" with "" as "text/plain" and headers (["location: " joined with address] followed by headers)
 }.
 
 # The lines before the body of an answer, with the last empty one.
-core {
+The {
   start of answer U8String $status with (List of U8String) $headers and caching U8String $caching
 } (byte list) {
   utf8 bytes of ((flattened [

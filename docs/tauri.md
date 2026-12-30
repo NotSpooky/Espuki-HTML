@@ -39,23 +39,23 @@ import "tauri:tauri.espuki".
 
 Sum [$added Integer] → CounterEvent.
 
-core {counter Integer $count} (Html of CounterEvent) {
+The {counter Integer $count} (Html of CounterEvent) {
   $main [] [$h1 [] (U8String of count), $button [$onclick (CounterEvent [$added 1])] "Add one"]
 }.
-core {Integer $count after CounterEvent $event} Integer {event match [$added {(count plus _)!}]}.
+The {Integer $count after CounterEvent $event} Integer {event match [$added {(count plus _)!}]}.
 
-core {TauriRequest $request opens a page} Boolean {(request $command) equals "open"}.
-core {message in TauriRequest $request} (Result of BrowserMessage) {
+The {TauriRequest $request opens a page} Boolean {(request $command) equals "open"}.
+The {message in TauriRequest $request} (Result of BrowserMessage) {
   (request $payload) match [$failed {(Result of BrowserMessage) [$failed _]}, $succeeded {browser message in _}]
 }.
 
-shell {show page hearing (Queue of (News of CounterEvent)) $news} Nothing {
+To {show page hearing (Queue of (News of CounterEvent)) $news} Nothing {
   keep page (empty screen for CounterEvent) of (Integer of 0) seen until 0 hearing (page hearing news for visitor "") showing {counter _} visiting {nothing}
     changing {(_ $state) after (_ $event)} telling {print (tauri event "page" with _)}
 }.
 
 # Passes what the window says on to its page. A page that opens takes the place of the one before.
-shell {hear window for (Queue of (News of CounterEvent)) $news} Nothing {
+To {hear window for (Queue of (News of CounterEvent)) $news} Nothing {
   next tauri message; match [
     $failed {throw (_ $message)},
     $succeeded {
@@ -88,7 +88,7 @@ shell {hear window for (Queue of (News of CounterEvent)) $news} Nothing {
   ]
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   queue (News of CounterEvent) → news.
   hear window for news
 }.

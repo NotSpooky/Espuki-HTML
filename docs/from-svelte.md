@@ -74,9 +74,9 @@ import "pages.espuki" only [{Turn of _ and _}, {go to _ in _}, {send _ to _}].
 Struct [$id NaturalNumber, $name U8String, $price NaturalNumber] → Product.
 Sum [$more Nothing] → AmountEvent.
 
-core {total of NaturalNumber $amount of Product $product} NaturalNumber {(amount times (product $price))!}.
+The {total of NaturalNumber $amount of Product $product} NaturalNumber {(amount times (product $price))!}.
 
-core {amount of Product $product with NaturalNumber $amount} (Html of AmountEvent) {
+The {amount of Product $product with NaturalNumber $amount} (Html of AmountEvent) {
   group of [
     $h2 [] (product $name),
     $button [$onclick (AmountEvent [$more nothing])] "One more",
@@ -84,7 +84,7 @@ core {amount of Product $product with NaturalNumber $amount} (Html of AmountEven
   ]
 }.
 
-core {NaturalNumber $amount after AmountEvent $event} NaturalNumber {event match [$more {(amount plus 1)!}]}.
+The {NaturalNumber $amount after AmountEvent $event} NaturalNumber {event match [$more {(amount plus 1)!}]}.
 ```
 
 ## Children
@@ -99,7 +99,7 @@ core {NaturalNumber $amount after AmountEvent $event} NaturalNumber {event match
 The content can have any type of event, and the card has the same one:
 
 ```espuki
-core {card U8String $title around (Html of (Type $event)) $content} (Html of event) {
+The {card U8String $title around (Html of (Type $event)) $content} (Html of event) {
   $section [$class "card"] [$h2 [] title, content]
 }.
 ```
@@ -118,14 +118,14 @@ core {card U8String $title around (Html of (Type $event)) $content} (Html of eve
 ```espuki
 Sum [$ordered U8String, $chose NaturalNumber, $amount AmountEvent, $asked Nothing, $arrived (List of Product), $failed U8String] → ShopEvent.
 
-core {order field U8String $order} (Html of ShopEvent) {
+The {order field U8String $order} (Html of ShopEvent) {
   $label [] [
     text "Order",
     $select [$value order, $onchange (with text {ShopEvent [$ordered _]})] [$option [$value "name"] "Name", $option [$value "price"] "Price"]
   ]
 }.
 
-core {choice of Product $product with NaturalNumber? $chosen} (Item of ShopEvent) {
+The {choice of Product $product with NaturalNumber? $chosen} (Item of ShopEvent) {
   $li [$key (product $id)] [
     $label [] [
       $input [
@@ -137,7 +137,7 @@ core {choice of Product $product with NaturalNumber? $chosen} (Item of ShopEvent
   ]
 }.
 
-core {choices of (List of Product) $products with NaturalNumber? $chosen} (Html of ShopEvent) {
+The {choices of (List of Product) $products with NaturalNumber? $chosen} (Html of ShopEvent) {
   ((length of products) equals 0) match [
     $true {$p [] "There are no products."},
     $false {$ul [] (products map {choice of _ with chosen})}
@@ -164,7 +164,7 @@ compile error:
 Sum [$waiting Nothing, $ready (List of Product), $failed U8String] → Products.
 Struct [$products Products, $order U8String, $chosen NaturalNumber?, $amount NaturalNumber] → Shop.
 
-core {shop page Shop $state} (Html of ShopEvent) {
+The {shop page Shop $state} (Html of ShopEvent) {
   $main [] [
     $h1 [] "Shop",
     $button [$onclick (ShopEvent [$asked nothing])] "Load the products",
@@ -180,10 +180,10 @@ core {shop page Shop $state} (Html of ShopEvent) {
 Start the work in the `answering` block, and send the result to the page as an event:
 
 ```espuki
-core {asks for products ShopEvent $event} Boolean {event equals (ShopEvent [$asked nothing])}.
-core {arrived (List of Product) $products} ShopEvent {ShopEvent [$arrived products]}.
+The {asks for products ShopEvent $event} Boolean {event equals (ShopEvent [$asked nothing])}.
+The {arrived (List of Product) $products} ShopEvent {ShopEvent [$arrived products]}.
 
-shell {load products (ShellBlock [$input Nothing, $result (List of Product)]) $read for (Turn of Shop and ShopEvent) $turn} Nothing {
+To {load products (ShellBlock [$input Nothing, $result (List of Product)]) $read for (Turn of Shop and ShopEvent) $turn} Nothing {
   (asks for products (turn $event)) match [
     $true {
       turn $page → page.
@@ -204,7 +204,7 @@ Convert each address to an event, and use your state to decide what to show. Any
 ```espuki
 Sum [$opened NaturalNumber, $listed Nothing] → RouteEvent.
 
-core {route at Address $address} RouteEvent? {
+The {route at Address $address} RouteEvent? {
   address $parts → parts.
   ((length of parts) equals 0) match [
     $true {(RouteEvent?) [$some (RouteEvent [$listed nothing])]},
@@ -217,7 +217,7 @@ core {route at Address $address} RouteEvent? {
   ]
 }.
 
-core {link to Product $product} (Html of Never) {
+The {link to Product $product} (Html of Never) {
   $a [$href (url to ["products", U8String of (product $id)])] (product $name)
 }.
 ```

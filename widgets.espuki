@@ -24,7 +24,7 @@ import "html.espuki" only [
 import "typed_json" only [{json from _}, {value of _ in _}].
 
 # The element where a module draws, and the parts that it places. No element of `elements.espuki` has these tags.
-core {
+The {
   widget node of Url $module with U8String $value answering (List of Listener) $listeners around (List of Node) $parts
 } Node {
   element "espuki-widget" with [
@@ -34,7 +34,7 @@ core {
 }.
 
 # The parts of the page that a widget holds, each one with another name.
-core {
+The {
   nodes of (List of (Struct [$name U8String, $part (Html of (Type $event))])) $held
 } (List of Node) {
   held map {
@@ -42,11 +42,11 @@ core {
   }
 }.
 
-core {
+The {
   handlers of (List of (Struct [$name U8String, $part (Html of (Type $event))])) $held
 } (List of (Handler of event)) {flattened (held map {(_ $part) $handlers})}.
 
-core {
+The {
   widget Url $module showing (Type $given) $shown sending Type $sent as (Block [$input sent, $result (Type $event)]) $give holding (List of (Struct [$name U8String, $part (Html of event)])) $held
 } (Html of event) {
   {
@@ -71,13 +71,13 @@ core {
   ]
 }.
 
-core {
+The {
   widget Url $module showing (Type $given) $shown sending Type $sent as (Block [$input sent, $result (Type $event)]) $give
 } (Html of event) {
   widget module showing shown sending sent as give holding ((List of (Struct [$name U8String, $part (Html of event)])) of [])
 }.
 
-core {
+The {
   widget Url $module showing (Type $given) $shown holding (List of (Struct [$name U8String, $part (Html of (Type $event))])) $held
 } (Html of event) {
   (Html of event) [
@@ -88,13 +88,13 @@ core {
   ]
 }.
 
-core {widget Url $module showing (Type $given) $shown} (Html of Never) {
+The {widget Url $module showing (Type $given) $shown} (Html of Never) {
   widget module showing shown holding ((List of (Struct [$name U8String, $part (Html of Never)])) of [])
 }.
 
-core {Node $node is a widget} Boolean {node match [$text {false}, $element {(_ $tag) equals "espuki-widget"}]}.
+The {Node $node is a widget} Boolean {node match [$text {false}, $element {(_ $tag) equals "espuki-widget"}]}.
 
-core {Node $node with a shared program} Node {
+The {Node $node with a shared program} Node {
   node match [
     $text {node},
     $element {
@@ -111,7 +111,7 @@ core {Node $node with a shared program} Node {
 # small widgets need the memory of one program:
 #
 #   (widget (url "/pictures.js") showing picture) in one program
-core {(Html of (Type $event)) $widget in one program} (Html of event) {
+The {(Html of (Type $event)) $widget in one program} (Html of event) {
   assert ((widget $nodes) all {_ is a widget}) because "Only a widget can be in one program with others, as `(widget (url \"/pictures.js\") showing picture) in one program`.".
   widget with [$nodes ((widget $nodes) map {_ with a shared program})]
 }.

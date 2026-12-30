@@ -8,10 +8,10 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const at = (name) => new URL(`../../${name}`, import.meta.url);
 const textOf = (script) => script.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
-const written = (words, source, script) => `# The code of \`${source}\`, which \`tests/tools/embed.mjs\` writes here.\ncore {${words}} U8String {\n  "${textOf(script)}"\n}.\n`;
+const written = (words, source, script) => `# The code of \`${source}\`, which \`tests/tools/embed.mjs\` writes here.\nThe {${words}} U8String {\n  "${textOf(script)}"\n}.\n`;
 const hash = (script) => createHash('sha256').update(script).digest('hex').slice(0, 16);
 const files = [
-  ['client.js', 'client.espuki', (script) => `# A part of the SHA-256 of the script. Its address has it, so browsers keep the script until it changes.\ncore {client script hash} U8String {"${hash(script)}"}.\n\n${written('client script', 'client.js', script)}`],
+  ['client.js', 'client.espuki', (script) => `# A part of the SHA-256 of the script. Its address has it, so browsers keep the script until it changes.\nThe {client script hash} U8String {"${hash(script)}"}.\n\n${written('client script', 'client.js', script)}`],
   ['page_steps.js', 'page_steps_script.espuki', (script) => written('page steps script', 'page_steps.js', script)],
   ['outside_picture.js', 'outside_picture_script.espuki', (script) => written('outside picture script', 'outside_picture.js', script)],
 ];

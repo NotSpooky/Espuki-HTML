@@ -10,21 +10,21 @@ import "optionals" only [{values in _}].
 # pages, so nothing else can be in it.
 U8String made by [
   # A site that the program writes, as `other site "https://tiles.example.com"`.
-  core {other site U8String $address} OtherSite {
+  The {other site U8String $address} OtherSite {
     assert ((site in address) equals ((U8String?) [$some address])) because "Another site is `https://` and the name of a host in lowercase, perhaps with a port, such as `https://tiles.example.com` or `https://example.com:8443`.".
     OtherSite of address
   },
   # The site of an address from outside. There is none when the address does not start with `https://`, or when the host has the name of a
   # user before it or other letters than the ones of ASCII, which browsers write as `xn--`.
-  core {other site of U8String $address} OtherSite? {(site in address) match [$none {nothing}, $some {OtherSite of _}]}
+  The {other site of U8String $address} OtherSite? {(site in address) match [$none {nothing}, $some {OtherSite of _}]}
 ] → OtherSite.
 
 # What the start of an address can have after `https://`. The policy of the pages has other signs between its parts, so an address cannot
 # add one.
-core {characters of a site} (List of Char) {(List of Char) of "abcdefghijklmnopqrstuvwxyz0123456789-.:"}.
+The {characters of a site} (List of Char) {(List of Char) of "abcdefghijklmnopqrstuvwxyz0123456789-.:"}.
 
 # The start of an address up to its host and its port, if it has the form that `OtherSite` needs.
-core {site in U8String $address} U8String? {
+The {site in U8String $address} U8String? {
   (address starts with "https://") match [
     $false {nothing},
     $true {
@@ -37,7 +37,7 @@ core {site in U8String $address} U8String? {
   ]
 }.
 
-core {U8String $authority is a host with or without a port} Boolean {
+The {U8String $authority is a host with or without a port} Boolean {
   authority split by ":" → parts.
   (parts at 0) is the name of a host → isHost.
   length of parts → count.
@@ -45,11 +45,11 @@ core {U8String $authority is a host with or without a port} Boolean {
   isHost and isPort
 }.
 
-core {U8String $name is the name of a host} Boolean {
+The {U8String $name is the name of a host} Boolean {
   ((length of ((List of Char) of name)) at most 253) and ((name split by ".") all {not (_ equals "")})
 }.
 
-core {U8String $text is a port} Boolean {
+The {U8String $text is a port} Boolean {
   (NaturalNumber from text) match [
     $none {false},
     $some {((_ at least 1) and (_ at most 65535)) and ((U8String of _) equals text)}
@@ -59,12 +59,12 @@ core {U8String $text is a port} Boolean {
 # The other sites that can give the pages something of one kind.
 Sum [$sites (List of OtherSite), $every Nothing] → Sources.
 
-core {no other site} Sources {Sources [$sites []]}.
+The {no other site} Sources {Sources [$sites []]}.
 
-core {the sites (List of OtherSite) $sites} Sources {Sources [$sites sites]}.
+The {the sites (List of OtherSite) $sites} Sources {Sources [$sites sites]}.
 
 # Everything that starts with `https://`. A mistake in the HTML of the program can then also load something from any site.
-core {every https site} Sources {Sources [$every nothing]}.
+The {every https site} Sources {Sources [$every nothing]}.
 
 # What the pages of a site can load from other sites. A browser refuses everything else, and nothing can change it once a page is open.
 Struct [
@@ -80,7 +80,7 @@ Struct [
 ] → Loads.
 
 # What pages can load when their site says nothing else: only its own addresses, and what is inside of the page itself.
-core {only own addresses} Loads {
+The {only own addresses} Loads {
   Loads [
     $pictures (no other site),
     $media (no other site),
@@ -109,7 +109,7 @@ Struct [
   $patience NaturalNumber
 ] → SiteSettings.
 
-core {settings of the site U8String $title} SiteSettings {
+The {settings of the site U8String $title} SiteSettings {
   SiteSettings [
     $title title,
     $language "en",
@@ -123,7 +123,7 @@ core {settings of the site U8String $title} SiteSettings {
 }.
 
 # The settings for the words of the short forms of `serve _`.
-core {
+The {
   settings of U8String $title in U8String $language with (List of Url) $styles and FilePath? $files and Uploads? $uploads published at Url? $published
 } SiteSettings {
   (settings of the site title) with [
@@ -135,10 +135,10 @@ core {
   ]
 }.
 
-core {addresses of Sources $sources} (List of U8String) {sources match [$sites {_ map {U8String of _}}, $every {["https:"]}]}.
+The {addresses of Sources $sources} (List of U8String) {sources match [$sites {_ map {U8String of _}}, $every {["https:"]}]}.
 
 # A `WebSocket` has another start in its address.
-core {addresses for connections with Sources $sources} (List of U8String) {
+The {addresses for connections with Sources $sources} (List of U8String) {
   sources match [
     $sites {
       flattened (_ map {[U8String of _, "wss://" joined with (((U8String of _) split by "//") at 1)]})
@@ -147,10 +147,10 @@ core {addresses for connections with Sources $sources} (List of U8String) {
   ]
 }.
 
-core {rule U8String $start with (List of U8String) $addresses} U8String {([start] followed by addresses) separated by " "}.
+The {rule U8String $start with (List of U8String) $addresses} U8String {([start] followed by addresses) separated by " "}.
 
 # The policy of the pages of a site, which the browser follows until the page is gone.
-core {policy of SiteSettings $settings} U8String {
+The {policy of SiteSettings $settings} U8String {
   settings $loads → loads.
   # The site of each style sheet.
   values in ((settings $styles) map {other site of (U8String of _)}) → styleSites.

@@ -25,7 +25,7 @@ import "html:server.espuki".
 
 Sum [$added Integer, $cleared Nothing] → CounterEvent.
 
-core {counter Integer $count} (Html of CounterEvent) {
+The {counter Integer $count} (Html of CounterEvent) {
   $main [] [
     $h1 [] (["Count:", U8String of count] separated by " "),
     $button [$onclick (CounterEvent [$added 1])] "Add one",
@@ -33,11 +33,11 @@ core {counter Integer $count} (Html of CounterEvent) {
   ]
 }.
 
-core {Integer $count after CounterEvent $event} Integer {
+The {Integer $count after CounterEvent $event} Integer {
   event match [$added {(count plus _)!}, $cleared {0}]
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   serve "Counter" at 4300 from (Integer of 0) showing {counter _} answering {(_ $state) after (_ $event)}
 }.
 ```

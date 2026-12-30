@@ -26,11 +26,11 @@ Struct [$title U8String] → TitleDraft.
 
 Sum [$typed U8String, $accepted Nothing, $left Nothing] → TitleEvent.
 
-core {TitleDraft $draft after U8String $typed} TitleDraft {draft with [$title typed]}.
+The {TitleDraft $draft after U8String $typed} TitleDraft {draft with [$title typed]}.
 
-core {TitleDraft $draft is empty} Boolean {(draft $title) equals ""}.
+The {TitleDraft $draft is empty} Boolean {(draft $title) equals ""}.
 
-core {
+The {
   title field TitleDraft $draft labelled U8String $label accepted by U8String $button
 } (Html of TitleEvent) {
   $form [$class "title", $onsubmit (TitleEvent [$accepted nothing])] [
@@ -59,28 +59,28 @@ Sum [
   $cleaned Nothing
 ] → TaskEvent.
 
-core {name of Filter $filter} U8String {filter match [$all {"All"}, $open {"To do"}, $done {"Done"}]}.
+The {name of Filter $filter} U8String {filter match [$all {"All"}, $open {"To do"}, $done {"Done"}]}.
 
-core {Filter $filter lets Task $task pass} Boolean {filter match [$all {true}, $open {not (task $done)}, $done {task $done}]}.
+The {Filter $filter lets Task $task pass} Boolean {filter match [$all {true}, $open {not (task $done)}, $done {task $done}]}.
 
-core {every filter} (List of Filter) {[Filter [$all nothing], Filter [$open nothing], Filter [$done nothing]]}.
+The {every filter} (List of Filter) {[Filter [$all nothing], Filter [$open nothing], Filter [$done nothing]]}.
 
 # Each filter has an address, so a person can go back, reload the page and keep a link.
-core {address of Filter $filter} Url {
+The {address of Filter $filter} Url {
   filter match [$all {url to []}, $open {url to ["open"]}, $done {url to ["done"]}]
 }.
 
-core {event at Address $address} TaskEvent? {
+The {event at Address $address} TaskEvent? {
   first of (every filter) where {(address of _) equals (url to (address $parts))}; match [$none {nothing}, $some {TaskEvent [$showed _]}]
 }.
 
-core {filter link Filter $filter with Filter $chosen} (Html of Never) {
+The {filter link Filter $filter with Filter $chosen} (Html of Never) {
   (filter equals chosen) match [$true {"page"}, $false {nothing}] → (U8String?) current.
   $a [$href (address of filter), $ariaCurrent current] (name of filter)
 }.
 
 # The new title of a task, if the person is changing it.
-core {draft of Task $task in Editing? $editing} TitleDraft? {
+The {draft of Task $task in Editing? $editing} TitleDraft? {
   editing match [
     $none {nothing},
     $some {
@@ -90,7 +90,7 @@ core {draft of Task $task in Editing? $editing} TitleDraft? {
   ]
 }.
 
-core {task row Task $task with Editing? $editing} (Item of TaskEvent) {
+The {task row Task $task with Editing? $editing} (Item of TaskEvent) {
   $li [$key (task $id), $class ["task", "done" when (task $done)]] ((draft of task in editing) match [
     $some {
       (title field _ labelled "Title" accepted by "Save") as {TaskEvent [$editing _]}
@@ -112,7 +112,7 @@ core {task row Task $task with Editing? $editing} (Item of TaskEvent) {
   ])
 }.
 
-core {tasks page Tasks $state} (Html of TaskEvent) {
+The {tasks page Tasks $state} (Html of TaskEvent) {
   state $tasks → tasks.
   tasks keep {(state $filter) lets _ pass} → visible.
   length of (tasks keep {not (_ $done)}) → remaining.
@@ -133,7 +133,7 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
 
 # --- What each event changes ---
 
-core {
+The {
   (List of Task) $tasks changing NaturalNumber $id with (Block [$input Task, $result Task]) $change
 } (List of Task) {
   tasks map {
@@ -142,7 +142,7 @@ core {
   }
 }.
 
-core {Tasks $state after new TitleEvent $event} Tasks {
+The {Tasks $state after new TitleEvent $event} Tasks {
   event match [
     $typed {state with [$new ((state $new) after _)]},
     $left {state with [$new (TitleDraft [$title ""])]},
@@ -161,7 +161,7 @@ core {Tasks $state after new TitleEvent $event} Tasks {
   ]
 }.
 
-core {Tasks $state after TitleEvent $event of Editing $editing} Tasks {
+The {Tasks $state after TitleEvent $event of Editing $editing} Tasks {
   event match [
     $typed {state with [$editing (editing with [$draft ((editing $draft) after _)])]},
     $left {state with [$editing nothing]},
@@ -179,7 +179,7 @@ core {Tasks $state after TitleEvent $event of Editing $editing} Tasks {
   ]
 }.
 
-core {Tasks $state after TaskEvent $event} Tasks {
+The {Tasks $state after TaskEvent $event} Tasks {
   event match [
     $new {state after new _},
     $editing {
@@ -201,7 +201,7 @@ core {Tasks $state after TaskEvent $event} Tasks {
   ]
 }.
 
-core {first tasks} Tasks {
+The {first tasks} Tasks {
   Tasks [
     $tasks [
       Task [$id 0, $title "Write the first component", $done true],
@@ -214,6 +214,6 @@ core {first tasks} Tasks {
   ]
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   serve "Tasks" at 4300 from (first tasks) showing {tasks page _} answering {(_ $state) after (_ $event)} visiting {event at _} with styles [url "/tasks.css"] with files in (FilePath of "examples/files")
 }.

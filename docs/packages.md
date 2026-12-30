@@ -11,7 +11,7 @@ Struct [$latitude Float64, $longitude Float64, $label U8String?] → Place.
 Struct [$latitude Float64, $longitude Float64] → Point.
 Sum [$pressed Point] → MapEvent.
 
-core {map of (List of Place) $places} (Html of MapEvent) {
+The {map of (List of Place) $places} (Html of MapEvent) {
   $section [$class "map"] [
     widget (url "/map.js") showing places sending Point as {MapEvent [$pressed _]}
   ]
@@ -67,7 +67,7 @@ You can also put your own components inside a widget, such as a form on top of a
 ```espuki
 Sum [$typed U8String] → SearchEvent.
 
-core {map with search U8String $wanted} (Html of SearchEvent) {
+The {map with search U8String $wanted} (Html of SearchEvent) {
   widget (url "/map.js") showing wanted holding [
     [$name "search", $part ($input [$value wanted, $ariaLabel "Search", $oninput (with text {SearchEvent [$typed _]})] [])]
   ]
@@ -119,7 +119,7 @@ If there is an error in a widget, you will see it in the browser console, and th
 ```espuki
 Struct [$level NaturalNumber] → Game.
 
-core {game at NaturalNumber $level} (Html of Never) {
+The {game at NaturalNumber $level} (Html of Never) {
   $div [$class "game"] [
     widget (url "/game.js") showing (Game [$level level]) holding [
       [$name "instead", $part ($p [] "Your browser cannot run the game. It needs a newer version.")]
@@ -161,21 +161,21 @@ Sum [$label Label, $press Nothing] → DialNews.
 # What the browser calls.
 Sum [$pressed Nothing] → DialCall.
 
-core {Dial $dial after DialNews $news} Dial {
+The {Dial $dial after DialNews $news} Dial {
   news match [$label {dial with [$words (_ $words)]}, $press {dial with [$presses ((dial $presses) plus 1)!]}]
 }.
-core {words of Dial $dial} U8String {[dial $words, U8String of (dial $presses)] separated by ": "}.
-core {presses of Dial $dial after DialNews $news} Pressed? {
+The {words of Dial $dial} U8String {[dial $words, U8String of (dial $presses)] separated by ": "}.
+The {presses of Dial $dial after DialNews $news} Pressed? {
   news match [$label {nothing}, $press {Pressed [$presses (dial $presses)]}]
 }.
 
-core {shown Label $label} DialNews {DialNews [$label label]}.
-core {press} DialNews {DialNews [$press nothing]}.
-core {empty dial} Dial {Dial [$words "", $presses 0]}.
-core {presses} PageFunction {page function for (DialCall [$pressed nothing])}.
+The {shown Label $label} DialNews {DialNews [$label label]}.
+The {press} DialNews {DialNews [$press nothing]}.
+The {empty dial} Dial {Dial [$words "", $presses 0]}.
+The {presses} PageFunction {page function for (DialCall [$pressed nothing])}.
 
 # Lives until the widget goes away, which ends the program.
-shell {live as Dial $dial with (Queue of DialNews) $news in JavaScriptObject $element} Nothing {
+To {live as Dial $dial with (Queue of DialNews) $news in JavaScriptObject $element} Nothing {
   take from news; match [
     $none {},
     $some {
@@ -188,7 +188,7 @@ shell {live as Dial $dial with (Queue of DialNews) $news in JavaScriptObject $el
   ]
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   (page) gets object "element" → element.
   queue DialNews → news.
   answer a widget showing Label hearing DialCall with {
@@ -242,7 +242,7 @@ If there are many widgets of the same kind on a page, for example many small pic
 ```espuki
 Struct [$plant U8String] → Seedling.
 
-core {seedling of U8String $plant} (Html of Never) {
+The {seedling of U8String $plant} (Html of Never) {
   (widget (url "/seedlings.js") showing (Seedling [$plant plant])) in one program
 }.
 ```
@@ -252,12 +252,12 @@ You can also use it together with `sending` and `holding`. In your program, you 
 ```espuki
 Sum [$pressed Widget] → SeedlingCall.
 
-core {listener for Widget $widget} (List of JavaScriptArgument) {
+The {listener for Widget $widget} (List of JavaScriptArgument) {
   [js "click", js (page function for (SeedlingCall [$pressed widget]) of widget)]
 }.
 
 # What `main` of the program does.
-shell {draw the seedlings} Nothing {
+To {draw the seedlings} Nothing {
   answer the widgets showing Seedling hearing SeedlingCall with {
     _ match [
       $opened {
@@ -296,9 +296,9 @@ There can be thousands of calls in a single picture on a canvas. With `page_step
 ```text
 import "page_steps.espuki".
 
-core {fall} KeptObject {kept object "fall"}.
+The {fall} KeptObject {kept object "fall"}.
 
-core {picture of (List of Float64) $places} PageSteps {
+The {picture of (List of Float64) $places} PageSteps {
   (no steps) keeping (fall) from "createLinearGradient" with [js 0.0, js 0.0, js 0.0, js 90.0]; _ running "addColorStop" with [js 0.0, js "red"] on (fall); _ setting "fillStyle" to (js (fall)); _ running "fillRect" with numbers [0.0, 0.0, 300.0, 90.0]; _ running "stroke" with [js (the same "Path2D" from ("M _ _ L _ _" with numbers places))]
 }.
 
@@ -352,7 +352,7 @@ In your page, add the address and the texts:
 ```espuki
 Struct [$address U8String, $description U8String, $button U8String, $failure U8String] → OutsidePicture.
 
-core {picture at U8String $address described as U8String $description} (Html of Never) {
+The {picture at U8String $address described as U8String $description} (Html of Never) {
   widget (url "/outside.js") showing (OutsidePicture [
     $address address,
     $description description,

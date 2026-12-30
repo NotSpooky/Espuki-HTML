@@ -33,9 +33,9 @@ Sum [
   $echoed U8String?
 ] → BedEvent.
 
-core {colors} (List of U8String) {["#ff7eb6", "#4dabf7"]}.
+The {colors} (List of U8String) {["#ff7eb6", "#4dabf7"]}.
 
-core {color list of Bed $bed} (Html of BedEvent) {
+The {color list of Bed $bed} (Html of BedEvent) {
   bed $name → name.
   $select [
     $ariaLabel ("Color of " joined with name),
@@ -44,7 +44,7 @@ core {color list of Bed $bed} (Html of BedEvent) {
   ] ((colors) map {$option [$value _] _})
 }.
 
-core {garden of Bed $bed} (Html of BedEvent) {
+The {garden of Bed $bed} (Html of BedEvent) {
   bed $name → name.
   $section [$key name, $id name] [
     $p [] ([name, U8String of (bed $flowers)] separated by " "),
@@ -58,21 +58,21 @@ core {garden of Bed $bed} (Html of BedEvent) {
   ]
 }.
 
-core {clock with U8String $word} (Html of BedEvent) {
+The {clock with U8String $word} (Html of BedEvent) {
   $section [$id "clock"] [
     widget (url "/clock.js") showing (ClockFace [$word word]) holding [[$name "instead", $part ($p [] "The clock stands still.")]]
   ]
 }.
 
 # A widget whose value says nothing, with what the page heard from it.
-core {echo after (List of U8String) $echoes} (Html of BedEvent) {
+The {echo after (List of U8String) $echoes} (Html of BedEvent) {
   $div [$id "echo"] [
     text (echoes separated by " "),
     widget (url "/echo.js") showing nothing sending (U8String?) as {BedEvent [$echoed _]}
   ]
 }.
 
-core {beds page Beds $beds} (Html of BedEvent) {
+The {beds page Beds $beds} (Html of BedEvent) {
   $main [] [
     $h1 [] "Gardens",
     $button [$onclick (BedEvent [$closed nothing])] "Close",
@@ -91,7 +91,7 @@ core {beds page Beds $beds} (Html of BedEvent) {
   ]
 }.
 
-core {Bed $bed after BedEvent $event} Bed {
+The {Bed $bed after BedEvent $event} Bed {
   event match [
     $chose {
       ((_ $name) equals (bed $name)) match [$true {bed with [$color (_ $color)]}, $false {bed}]
@@ -103,7 +103,7 @@ core {Bed $bed after BedEvent $event} Bed {
   ]
 }.
 
-core {Beds $beds after BedEvent $event} Beds {
+The {Beds $beds after BedEvent $event} Beds {
   event match [
     [$chose, $planted] {beds with [$beds ((beds $beds) map {_ after event})]},
     $opened {beds with [$isOpen true]},
@@ -113,7 +113,7 @@ core {Beds $beds after BedEvent $event} Beds {
   ]
 }.
 
-core {two beds} Beds {
+The {two beds} Beds {
   Beds [
     $beds (["left", "right"] map {Bed [$name _, $color ((colors) at 0), $flowers 0]}),
     $isOpen true,
@@ -122,11 +122,11 @@ core {two beds} Beds {
   ]
 }.
 
-core {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
+The {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
 
 input {given folder} (Result of FilePath) {program arguments; folder in _}.
 
-shell {main} Nothing {
+To {main} Nothing {
   given folder; match [$failed {throw (_ $message)}, $succeeded {_}] → folder.
   serve "Gardens" at 0 from (two beds) showing {beds page _} answering {(_ $state) after (_ $event)} with files in folder
 }.

@@ -98,10 +98,10 @@ const program = (html, event) => `import ${JSON.stringify(join(library, 'html.es
 import ${JSON.stringify(join(library, 'writing.espuki'))} only [{written _}].
 import ${JSON.stringify(join(library, 'times.espuki'))}.
 Sum [$saved Nothing, $chosen NaturalNumber] → Pressed.
-core {other} (Html of NaturalNumber) {$button [$onclick (NaturalNumber of 1)] "a"}.
-core {unused of Pressed $event} U8String {event match [$saved {"a"}, $chosen {U8String of _}]}.
-core {part} (Html of ${event}) {${html}}.
-shell {main} Nothing {
+The {other} (Html of NaturalNumber) {$button [$onclick (NaturalNumber of 1)] "a"}.
+The {unused of Pressed $event} U8String {event match [$saved {"a"}, $chosen {U8String of _}]}.
+The {part} (Html of ${event}) {${html}}.
+To {main} Nothing {
   print (TerminalText of (U8String of (written (part)))).
   print (TerminalText of (U8String of (written (other)))).
   print (TerminalText of (unused of (Pressed [$saved (nothing)]))).
@@ -113,13 +113,13 @@ const widgetProgram = (html, event) => `import ${JSON.stringify(join(library, 'w
 // The first argument of the program is the name.
 const partlyKnownProgram = (html) => `import ${JSON.stringify(join(library, 'html.espuki'))} only [{_ _ _}, {Html of _}].
 import ${JSON.stringify(join(library, 'writing.espuki'))} only [{written _}].
-core {part for U8String $name} (Html of Never) {${html}}.
-core {name in (List of U8String) $arguments} (Result of U8String) {
+The {part for U8String $name} (Html of Never) {${html}}.
+The {name in (List of U8String) $arguments} (Result of U8String) {
   (Result of U8String) [$succeeded ((first of arguments) match [$none {"a"}, $some {_}])]
 }.
 input {given name} (Result of U8String) {program arguments; name in _}.
-core {shown U8String $name} TerminalText {TerminalText of (U8String of (written (part for name)))}.
-shell {main} Nothing {given name; match [$failed {throw (_ $message)}, $succeeded {print (shown _)}]}.
+The {shown U8String $name} TerminalText {TerminalText of (U8String of (written (part for name)))}.
+To {main} Nothing {given name; match [$failed {throw (_ $message)}, $succeeded {print (shown _)}]}.
 `;
 
 const folder = await mkdtemp(join(tmpdir(), 'espuki-html-'));

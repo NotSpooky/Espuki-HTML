@@ -11,29 +11,29 @@ Sum [$pressed Nothing, $inner CounterEvent] → PageEvent.
 
 Sum [$added NaturalNumber] → CounterEvent.
 
-core {counter NaturalNumber $count} (Html of CounterEvent) {
+The {counter NaturalNumber $count} (Html of CounterEvent) {
   $button [$onclick (CounterEvent [$added 1])] (["Count:", U8String of count] separated by " ")
 }.
 
 # A title for texts with an even length, which the text of this test does not have.
-core {length of U8String $text is even} U8String? {
+The {length of U8String $text is even} U8String? {
   ((remainder of (length of text) divided by 2) equals 0) match [$true {text}, $false {nothing}]
 }.
 
-core {read back (List of U8String) $parts} (Html of Never) {
+The {read back (List of U8String) $parts} (Html of Never) {
   (address in (U8String of (url to parts))) match [$none {text "none"}, $some {text ((_ $parts) separated by ", ")}]
 }.
 
 # A case: what it checks, what the library writes and what it should write.
 Struct [$should U8String, $written U8String, $expected U8String] → Case.
 
-core {
+The {
   it should U8String $behavior writing (Html of (Type $event)) $part as U8String $expected
 } Case {
   Case [$should behavior, $written (U8String of (written part)), $expected expected]
 }.
 
-core {cases for U8String $given} (List of Case) {
+The {cases for U8String $given} (List of Case) {
   [
     it should "escape the texts and the attributes" writing ($p [$title given] given) as "<p title=\"&lt;b&gt; &amp; &quot;c&quot;\">&lt;b&gt; &amp; &quot;c&quot;</p>",
     it should "write the names with a dash" writing ($div [$ariaLabel "a", $dataTestId "b"] []) as "<div aria-label=\"a\" data-test-id=\"b\"></div>",
@@ -88,7 +88,7 @@ core {cases for U8String $given} (List of Case) {
 }.
 
 # A whole document, where the last part that says something counts.
-core {document around U8String $given} Case {
+The {document around U8String $given} Case {
   $main [] [
     $html [$lang "es", $dataTheme "light", $title given] [$title [] "first", $meta [$name "description", $content given] []],
     $html [$dataTheme "dark"] [$title [] given]
@@ -100,7 +100,7 @@ core {document around U8String $given} Case {
   ]
 }.
 
-core {problem in Case $case} (List of U8String) {
+The {problem in Case $case} (List of U8String) {
   ((case $written) equals (case $expected)) match [
     $true {[]},
     $false {
@@ -118,24 +118,24 @@ core {problem in Case $case} (List of U8String) {
   ]
 }.
 
-core {problems for U8String $given} (List of U8String) {
+The {problems for U8String $given} (List of U8String) {
   flattened (((cases for given) followed by [document around given]) map {problem in _})
 }.
 
-core {report of (List of U8String) $problems} TerminalText {
+The {report of (List of U8String) $problems} TerminalText {
   ((length of problems) equals 0) match [
     $true {TerminalText of "The parts write what they should."},
     $false {TerminalText of (problems separated by "\n")}
   ]
 }.
 
-core {(List of U8String) $problems are none} Boolean {(length of problems) equals 0}.
+The {(List of U8String) $problems are none} Boolean {(length of problems) equals 0}.
 
-core {given text in (List of U8String) $arguments} (Result of U8String) {[$succeeded ((first of arguments) or "<b> & \"c\"")]}.
+The {given text in (List of U8String) $arguments} (Result of U8String) {[$succeeded ((first of arguments) or "<b> & \"c\"")]}.
 
 input {given text} (Result of U8String) {program arguments; given text in _}.
 
-shell {main} Nothing {
+To {main} Nothing {
   given text; match [
     $failed {throw (_ $message)},
     $succeeded {

@@ -15,20 +15,20 @@ import "texts" only [{_ has the text _}].
 # The words for the units of time.
 U8String made by [
   # Five words for one day, several days, hours, minutes and seconds, as `time units "día días h min s"`.
-  core {time units U8String $words} TimeUnits {
+  The {time units U8String $words} TimeUnits {
     assert (words are time units) because "The units of time are five words: one day, several days, hours, minutes and seconds, as in `day days h min s`.".
     TimeUnits of words
   },
   # The units in the attribute of an element, if they are there.
-  core {time units from U8String $text} TimeUnits? {(text are time units) match [$true {TimeUnits of text}, $false {nothing}]}
+  The {time units from U8String $text} TimeUnits? {(text are time units) match [$true {TimeUnits of text}, $false {nothing}]}
 ] → TimeUnits.
 
-core {U8String $words are time units} Boolean {
+The {U8String $words are time units} Boolean {
   words split by " " → each.
   ((length of each) equals 5) and (each all {not (_ equals "")})
 }.
 
-core {clock with NaturalNumber $seconds seconds} U8String {
+The {clock with NaturalNumber $seconds seconds} U8String {
   seconds divided by 60 → minutes.
   digits of (remainder of seconds divided by 60) → rest.
   (minutes less than 60) match [
@@ -48,7 +48,7 @@ Struct [$count NaturalNumber, $unit U8String] → Amount.
 
 # The largest units of a time, at most two of them. It is rounded up to minutes, so the text never says that something is ready
 # before it is.
-core {words with NaturalNumber $seconds seconds in TimeUnits $units} U8String {
+The {words with NaturalNumber $seconds seconds in TimeUnits $units} U8String {
   (U8String of units) split by " " → names.
   (seconds plus 59)! divided by 60 → minutes.
   minutes divided by 60 → hours.
@@ -80,7 +80,7 @@ core {words with NaturalNumber $seconds seconds in TimeUnits $units} U8String {
 
 # The text for a time, for a countdown or for how long something takes:
 # `time text of 720 seconds in (time units "day days h min s")`.
-core {time text of NaturalNumber $seconds seconds (in TimeUnits? $units or nothing)} U8String {
+The {time text of NaturalNumber $seconds seconds (in TimeUnits? $units or nothing)} U8String {
   units match [$none {clock with seconds seconds}, $some {words with seconds seconds in _}]
 }.
 
@@ -88,20 +88,20 @@ core {time text of NaturalNumber $seconds seconds (in TimeUnits? $units or nothi
 # minutes.
 input {time now} (Result of NaturalNumber or SystemError) {current time; then {in milliseconds _}}.
 
-core {in milliseconds Integer $nanoseconds} (Result of NaturalNumber or SystemError) {
+The {in milliseconds Integer $nanoseconds} (Result of NaturalNumber or SystemError) {
   assert (nanoseconds at least 0) because "The clock of this computer is before 1970.".
   [$succeeded ((NaturalNumber of nanoseconds)! divided by 1000000)]
 }.
 
 # The seconds that are left until a moment, rounded up. Both moments are in milliseconds since the start of 1970.
-core {seconds from NaturalNumber $now until NaturalNumber $moment} NaturalNumber {
+The {seconds from NaturalNumber $now until NaturalNumber $moment} NaturalNumber {
   (moment greater than now) match [$true {(((moment minus now)! plus 999)!) divided by 1000}, $false {0}]
 }.
 
 # What the calendar and a clock say at a moment in UTC, such as `2026-03-29` and `14:30:05`.
 Struct [$date U8String, $clock U8String] → UtcMoment.
 
-core {utc at Integer $moment} UtcMoment {
+The {utc at Integer $moment} UtcMoment {
   assert ((moment at least -62135596800000) and (moment less than 253402300800000)) because "A moment is in milliseconds since the start of 1970, and its year is between 1 and 9999.".
   # The seconds since the first of March of the year 0. The calendar repeats after 400 years, which are 146,097 days, and with years
   # that start in March, the day that only some of them have is the last one (`civil_from_days` of Howard Hinnant).
@@ -136,14 +136,14 @@ core {utc at Integer $moment} UtcMoment {
 }.
 
 # A moment in the form of the attribute `datetime`, which search engines read: `2026-03-29T14:30:05Z`.
-core {datetime of Integer $moment} U8String {
+The {datetime of Integer $moment} U8String {
   utc at moment → utc.
   [utc $date, "T", utc $clock, "Z"] separated by ""
 }.
 
 # A moment for somebody whose time zone nobody knows yet, as `2026-03-29 14:30 UTC`. It has the clock when its format has it, which
 # is the text of the attribute `format`, or when it has no format.
-core {utc text of Integer $moment in U8String? $format} U8String {
+The {utc text of Integer $moment in U8String? $format} U8String {
   utc at moment → utc.
   (List of Char) of (utc $clock) → clock.
   format match [
@@ -162,7 +162,7 @@ core {utc text of Integer $moment in U8String? $format} U8String {
 }.
 
 # The parts of a date that `$format` can show, with the ways to write each one, as `Intl.DateTimeFormat` of JavaScript has them.
-core {date parts} (Map [$key U8String, $value (List of U8String)]) {
+The {date parts} (Map [$key U8String, $value (List of U8String)]) {
   ["numeric", "2-digit"] → numbers.
   (Map [$key U8String, $value (List of U8String)]) of [
     [$key "weekday", $value ["long", "short", "narrow"]],
@@ -177,7 +177,7 @@ core {date parts} (Map [$key U8String, $value (List of U8String)]) {
 }.
 
 # A number with zeros before it when it has fewer digits.
-core {digits of NaturalNumber $number (at least NaturalNumber $least or 2)} U8String {
+The {digits of NaturalNumber $number (at least NaturalNumber $least or 2)} U8String {
   U8String of number → written.
   length of written → size.
   (size less than least) match [

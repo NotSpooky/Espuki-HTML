@@ -1,5 +1,5 @@
 # The code of `outside_picture.js`, which `tests/tools/embed.mjs` writes here.
-core {outside picture script} U8String {
+The {outside picture script} U8String {
   "// Shows one picture of another site in a page that loads nothing from other sites, for modules of widgets:
 //
 //   import { framedPicture } from '/outside-picture.js';

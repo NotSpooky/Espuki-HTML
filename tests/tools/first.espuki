@@ -50,7 +50,7 @@ Sum [
   [$sent, $loaded, $closed, $asked, $darkened, $stopped] Nothing
 ] → PageEvent.
 
-core {event at Address $address} PageEvent? {
+The {event at Address $address} PageEvent? {
   (address $parts) separated by "/" → place.
   ([
     "",
@@ -71,9 +71,9 @@ core {event at Address $address} PageEvent? {
   ] contains place) match [$true {PageEvent [$opened place]}, $false {nothing}]
 }.
 
-core {event for PageMoment $moment} PageEvent {PageEvent [$moment moment]}.
+The {event for PageMoment $moment} PageEvent {PageEvent [$moment moment]}.
 
-core {first page} Page {
+The {first page} Page {
   Page [
     $place "",
     $network "",
@@ -94,7 +94,7 @@ core {first page} Page {
 # --- The page ---
 
 # What every page of the site says about its document.
-core {theme of Page $page} (Html of Never) {
+The {theme of Page $page} (Html of Never) {
   (page $isDark) match [$true {"dark"}, $false {"light"}] → theme.
   (page $isDark) match [$true {"night"}, $false {nothing}] → (U8String?) class.
   $html [$dataTheme theme, $style [$colorScheme theme], $class class] [
@@ -106,7 +106,7 @@ core {theme of Page $page} (Html of Never) {
 }.
 
 # What a page says about its document, with a title that changes with the name.
-core {description of Page $page} (Html of Never) {
+The {description of Page $page} (Html of Never) {
   $html [
     $lang "es",
     $status (((page $place) equals "lost") match [$true {404}, $false {200}])
@@ -121,7 +121,7 @@ core {description of Page $page} (Html of Never) {
   ]
 }.
 
-core {choice of size U8String $size with U8String $chosen} (Html of PageEvent) {
+The {choice of size U8String $size with U8String $chosen} (Html of PageEvent) {
   $label [] [
     $input [
       $type "radio",
@@ -134,7 +134,7 @@ core {choice of size U8String $size with U8String $chosen} (Html of PageEvent) {
   ]
 }.
 
-core {fields of Page $page} (Html of PageEvent) {
+The {fields of Page $page} (Html of PageEvent) {
   $form [$onsubmit (PageEvent [$sent nothing])] [
     # The program only takes 8 letters.
     $input [
@@ -170,7 +170,7 @@ core {fields of Page $page} (Html of PageEvent) {
 }.
 
 # Two moments, in a part of the page that a screen reader reads when it changes.
-core {timed Page $page} (Html of PageEvent) {
+The {timed Page $page} (Html of PageEvent) {
   page $begun → begun.
   $p [$id "timed", $ariaLive "polite"] [
     text "Ready in ",
@@ -192,7 +192,7 @@ core {timed Page $page} (Html of PageEvent) {
 }.
 
 # The evening of March 29 of 2026 in America, which is the next day in UTC, in the forms that a site needs.
-core {dated Page $page} (Html of PageEvent) {
+The {dated Page $page} (Html of PageEvent) {
   1774837805000 → moment.
   $p [$id "dated"] [
     $time [$moment moment, $format [$year "numeric", $month "short", $day "numeric"]] [],
@@ -234,7 +234,7 @@ core {dated Page $page} (Html of PageEvent) {
   ]
 }.
 
-core {content of Page $page} (Html of PageEvent) {
+The {content of Page $page} (Html of PageEvent) {
   page $place → place.
   (place equals "widget") match [
     $true {
@@ -270,7 +270,7 @@ core {content of Page $page} (Html of PageEvent) {
   ]
 }.
 
-core {counts line Counts $counts} U8String {
+The {counts line Counts $counts} U8String {
   [
     "opened",
     U8String of (counts $opened),
@@ -281,7 +281,7 @@ core {counts line Counts $counts} U8String {
   ] separated by " "
 }.
 
-core {page Page $page} (Html of PageEvent) {
+The {page Page $page} (Html of PageEvent) {
   $main [] [
     theme of page,
     (description of page) when (["titled", "lost"] contains (page $place)),
@@ -303,7 +303,7 @@ core {page Page $page} (Html of PageEvent) {
 
 # --- What each event does ---
 
-core {Counts $counts after PageEvent $event} Counts {
+The {Counts $counts after PageEvent $event} Counts {
   event match [
     $opened {counts with [$opened ((counts $opened) plus 1)!]},
     $moment {
@@ -330,9 +330,9 @@ core {Counts $counts after PageEvent $event} Counts {
   ]
 }.
 
-core {Page $page saying U8String $words} Page {page with [$said ((page $said) followed by [words])]}.
+The {Page $page saying U8String $words} Page {page with [$said ((page $said) followed by [words])]}.
 
-core {Page $page after PageEvent $event} Page {
+The {Page $page after PageEvent $event} Page {
   event match [
     $opened {page with [$place _, $hasDialog (_ equals "dialog")]},
     $moment {_ match [$joined {page saying "joined"}, $ended {page}]},
@@ -352,7 +352,7 @@ core {Page $page after PageEvent $event} Page {
   ]
 }.
 
-core {
+The {
   (Turn of Page and PageEvent) $turn done with Counts $counts at NaturalNumber $now
 } Page {
   (turn $state) $begun; (_ equals 0) match [$true {now}, $false {_}] → begun.
@@ -371,7 +371,7 @@ Sum [
   $none Nothing
 ] → Errand.
 
-core {errand of PageEvent $event} Errand {
+The {errand of PageEvent $event} Errand {
   event match [
     $opened {
       _ → place.
@@ -403,7 +403,7 @@ core {errand of PageEvent $event} Errand {
   ]
 }.
 
-shell {do Errand $errand of (Turn of Page and PageEvent) $turn} Nothing {
+To {do Errand $errand of (Turn of Page and PageEvent) $turn} Nothing {
   turn $page → page.
   errand match [
     $goes {go to _ in page},
@@ -427,11 +427,11 @@ shell {do Errand $errand of (Turn of Page and PageEvent) $turn} Nothing {
   ]
 }.
 
-core {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
+The {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
 
 input {given folder} (Result of FilePath) {program arguments; folder in _}.
 
-shell {main} Nothing {
+To {main} Nothing {
   given folder; match [$failed {throw (_ $message)}, $succeeded {_}] → folder.
   # The counts of all the pages. Who takes them puts them back.
   queue Counts → counted.

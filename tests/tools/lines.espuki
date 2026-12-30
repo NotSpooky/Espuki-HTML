@@ -50,7 +50,7 @@ Sum [
   $pressed Key
 ] → TaskEvent.
 
-core {task row Task $task} (Item of TaskEvent) {
+The {task row Task $task} (Item of TaskEvent) {
   $li [$key (task $id), $class ["task", "done" when (task $done)]] [
     $input [
       $type "checkbox",
@@ -63,7 +63,7 @@ core {task row Task $task} (Item of TaskEvent) {
   ]
 }.
 
-core {tasks page Tasks $state} (Html of TaskEvent) {
+The {tasks page Tasks $state} (Html of TaskEvent) {
   state $tasks → tasks.
   $main [$id "tasks"] [
     $h1 [] [text "Tasks: ", $em [] (U8String of (length of tasks))],
@@ -92,30 +92,30 @@ core {tasks page Tasks $state} (Html of TaskEvent) {
   ]
 }.
 
-core {showing NaturalNumber? $dialog} TaskEvent {TaskEvent [$showed dialog]}.
+The {showing NaturalNumber? $dialog} TaskEvent {TaskEvent [$showed dialog]}.
 
 # A dialog with a button that opens the next one in its place.
-core {numbered dialog NaturalNumber $number} (Html of TaskEvent) {
+The {numbered dialog NaturalNumber $number} (Html of TaskEvent) {
   $dialog [$key number, $open true, $onclose (showing nothing)] [
     $button [$id "next", $onclick (showing (number plus 1)!)] (["Dialog", U8String of number] separated by " ")
   ]
 }.
 
 # Each task in a part of a widget, the last one first. The name "other" has no part.
-core {frame of (List of Task) $tasks before (List of U8String) $more} (Html of TaskEvent) {
+The {frame of (List of Task) $tasks before (List of U8String) $more} (Html of TaskEvent) {
   widget (url "frame.js") showing (((reversed tasks) map {part name _}) followed by (["other"] followed by more)) holding (tasks map {[$name (part name _), $part (task card _)]})
 }.
 
-core {part name Task $task} U8String {"task " joined with (U8String of (task $id))}.
+The {part name Task $task} U8String {"task " joined with (U8String of (task $id))}.
 
-core {task card Task $task} (Html of TaskEvent) {
+The {task card Task $task} (Html of TaskEvent) {
   $p [] [
     $button [$onclick (TaskEvent [$toggled (task $id)])] [text "Card ", text (task $title), (text " done") when (task $done)],
     (widget (url "list.js") showing (task $title)) when (task $done)
   ]
 }.
 
-core {Tasks $state with task U8String $title} Tasks {
+The {Tasks $state with task U8String $title} Tasks {
   state with [
     $tasks ((state $tasks) followed by [Task [$id (state $next), $title title, $done false]]),
     $next ((state $next) plus 1)!
@@ -123,14 +123,14 @@ core {Tasks $state with task U8String $title} Tasks {
 }.
 
 # The task with an id goes to the first place.
-core {Tasks $state raising NaturalNumber $id} Tasks {
+The {Tasks $state raising NaturalNumber $id} Tasks {
   state $tasks → tasks.
   state with [
     $tasks ((tasks keep {(_ $id) equals id}) followed by (tasks keep {not ((_ $id) equals id)}))
   ]
 }.
 
-core {Tasks $state after TaskEvent $event} Tasks {
+The {Tasks $state after TaskEvent $event} Tasks {
   event match [
     # The field only takes 10 characters.
     $typed {state with [$draft (U8String of (first 10 of ((List of Char) of _)))]},
@@ -163,7 +163,7 @@ core {Tasks $state after TaskEvent $event} Tasks {
   ]
 }.
 
-core {first tasks} Tasks {
+The {first tasks} Tasks {
   Tasks [
     $tasks [
       Task [$id 0, $title "Write <b>", $done true],
@@ -176,11 +176,11 @@ core {first tasks} Tasks {
   ]
 }.
 
-core {line of JsonText $message} TerminalText {TerminalText of (message $text)}.
+The {line of JsonText $message} TerminalText {TerminalText of (message $text)}.
 
-core {asks for more TaskEvent $event} Boolean {event equals (TaskEvent [$asked nothing])}.
+The {asks for more TaskEvent $event} Boolean {event equals (TaskEvent [$asked nothing])}.
 
-core {message in (Result of U8String? or SystemError) $line} (Result of BrowserMessage?) {
+The {message in (Result of U8String? or SystemError) $line} (Result of BrowserMessage?) {
   line match [
     $failed {[$failed (ValidationError [$message (message of _)])]},
     $succeeded {
@@ -196,7 +196,7 @@ core {message in (Result of U8String? or SystemError) $line} (Result of BrowserM
 
 input {next message} (Result of BrowserMessage?) {read line; message in _}.
 
-shell {hear browser for (Queue of (News of TaskEvent)) $news} Nothing {
+To {hear browser for (Queue of (News of TaskEvent)) $news} Nothing {
   next message; match [
     $failed {throw (_ $message)},
     $succeeded {
@@ -211,7 +211,7 @@ shell {hear browser for (Queue of (News of TaskEvent)) $news} Nothing {
   ]
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   queue (News of TaskEvent) → news.
   async {hear browser for news}.
   keep page (empty screen for TaskEvent) of (first tasks) seen until 0 hearing (page hearing news for visitor "") showing {tasks page _} visiting {nothing} changing {

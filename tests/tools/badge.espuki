@@ -12,34 +12,34 @@ Sum [$pressed Widget] → BadgeCall.
 # The places of the words on the page.
 Map [$key Widget, $value JavaScriptObject] → Places.
 
-core {no places} Places {Places of []}.
+The {no places} Places {Places of []}.
 
-core {Places $places with JavaScriptObject $place for Widget $widget} Places {places with widget as place}.
+The {Places $places with JavaScriptObject $place for Widget $widget} Places {places with widget as place}.
 
-core {Places $places without Widget $widget} Places {
+The {Places $places without Widget $widget} Places {
   (Map [$key Widget, $value JavaScriptObject]) of places; _ without widget → others.
   Places of others
 }.
 
-core {accepted Badge $badge} U8String {
+The {accepted Badge $badge} U8String {
   assert (not ((badge $word) equals "fatal")) because "The badges broke.".
   badge $word
 }.
 
-core {Badge $badge says U8String $word} Boolean {(badge $word) equals word}.
+The {Badge $badge says U8String $word} Boolean {(badge $word) equals word}.
 
-core {listening to Widget $widget} (List of JavaScriptArgument) {[js "click", js (page function for (BadgeCall [$pressed widget]) of widget)]}.
+The {listening to Widget $widget} (List of JavaScriptArgument) {[js "click", js (page function for (BadgeCall [$pressed widget]) of widget)]}.
 
-core {(WidgetsNews of Badge and BadgeCall) $heard is broken} Boolean {
+The {(WidgetsNews of Badge and BadgeCall) $heard is broken} Boolean {
   heard match [[$opened, $changed] {(_ $value) says "broken"}, [$closed, $called] {false}]
 }.
 
-shell {write Badge $badge at JavaScriptObject $place of Widget $widget} Nothing {
+To {write Badge $badge at JavaScriptObject $place of Widget $widget} Nothing {
   place sets "textContent" to (js (accepted badge)).
   (badge says "late") match [$true {fail widget because "The badge came too late."}, $false {}]
 }.
 
-shell {place for Badge $badge of Widget $widget} JavaScriptObject {
+To {place for Badge $badge of Widget $widget} JavaScriptObject {
   element of widget → element.
   (browser) gets object "document" → document.
   document gets object "createElement" with (js "button") → place.
@@ -50,7 +50,7 @@ shell {place for Badge $badge of Widget $widget} JavaScriptObject {
   place
 }.
 
-shell {draw (Queue of (WidgetsNews of Badge and BadgeCall)) $news in Places $places} Nothing {
+To {draw (Queue of (WidgetsNews of Badge and BadgeCall)) $news in Places $places} Nothing {
   take from news; match [
     $none {},
     $some {
@@ -76,7 +76,7 @@ shell {draw (Queue of (WidgetsNews of Badge and BadgeCall)) $news in Places $pla
   ]
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   queue (WidgetsNews of Badge and BadgeCall) → news.
   answer the widgets showing Badge hearing BadgeCall with {
     _ → heard.

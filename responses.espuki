@@ -1,6 +1,6 @@
 # What a program answers to a request that is not for a page, such as a health check or a picture that only its owner may see:
 #
-#   core {response to Request $asked} Response? {
+#   The {response to Request $asked} Response? {
 #     (((asked $address) $parts) equals ["health"]) match [$true {response "ok"}, $false {nothing}]
 #   }.
 #
@@ -19,15 +19,15 @@ Struct [$address Address, $visitor U8String, $networkAddress NetworkAddress?] �
 # The type of a response, such as `image/png`. It cannot add anything else to the headers of an answer.
 U8String made by [
   # A type that the program writes.
-  core {media type U8String $written} MediaType {
+  The {media type U8String $written} MediaType {
     assert (written is a media type) because "A media type has a kind and a name, such as `image/png` or `text/html; charset=utf-8`, without quotation marks.".
     MediaType of written
   },
   # The type in a text from outside, such as the one that a browser gives to a file, if it is one.
-  core {media type from U8String $text} MediaType? {(text is a media type) match [$true {MediaType of text}, $false {nothing}]}
+  The {media type from U8String $text} MediaType? {(text is a media type) match [$true {MediaType of text}, $false {nothing}]}
 ] → MediaType.
 
-core {U8String $text is a media type} Boolean {
+The {U8String $text is a media type} Boolean {
   (List of Char) of text → characters.
   (characters any {_ less than " "}) match [
     $true {false},
@@ -54,7 +54,7 @@ Struct [
   $content ResponseContent
 ] → Response.
 
-core {response with ResponseContent $content as MediaType $type} Response {
+The {response with ResponseContent $content as MediaType $type} Response {
   Response [
     $status 200,
     $type type,
@@ -64,17 +64,17 @@ core {response with ResponseContent $content as MediaType $type} Response {
 }.
 
 # A response with a text.
-core {response U8String $text} Response {
+The {response U8String $text} Response {
   response with (ResponseContent [$bytes (utf8 bytes of text)]) as (media type "text/plain; charset=utf-8")
 }.
 
 # A response with some bytes, such as the ones that a storage service gave.
-core {response (byte list) $content as MediaType $type} Response {response with (ResponseContent [$bytes content]) as type}.
+The {response (byte list) $content as MediaType $type} Response {response with (ResponseContent [$bytes content]) as type}.
 
 # A response with a file of this computer. When the file is not there, the answer is "404 Not Found".
-core {response from file FilePath $path as MediaType $type} Response {response with (ResponseContent [$file path]) as type}.
+The {response from file FilePath $path as MediaType $type} Response {response with (ResponseContent [$file path]) as type}.
 
-core {caching for Keeping $keeping} U8String {
+The {caching for Keeping $keeping} U8String {
   keeping match [
     $nobody {"no-store"},
     $visitor {"private, max-age=" joined with (U8String of _)},
@@ -87,10 +87,10 @@ core {caching for Keeping $keeping} U8String {
   ]
 }.
 
-core {seconds of a year} NaturalNumber {31536000}.
+The {seconds of a year} NaturalNumber {31536000}.
 
 # The answer of HTTP for a response whose content is some bytes.
-core {bytes of Response $response with (byte list) $content} (byte list) {
+The {bytes of Response $response with (byte list) $content} (byte list) {
   (start of answer (U8String of (Integer of (response $status))) with [
     "content-type: " joined with (U8String of (response $type)),
     "content-length: " joined with (U8String of (length of content)),
@@ -100,7 +100,7 @@ core {bytes of Response $response with (byte list) $content} (byte list) {
 }.
 
 # The types of files for the end of their names.
-core {file types} (Map [$key U8String, $value MediaType]) {
+The {file types} (Map [$key U8String, $value MediaType]) {
   (Map [$key U8String, $value MediaType]) of [
     [$key "avif", $value (media type "image/avif")],
     [$key "css", $value (media type "text/css; charset=utf-8")],
@@ -129,16 +129,16 @@ core {file types} (Map [$key U8String, $value MediaType]) {
 }.
 
 # The type of a file for its name or its path, such as `images/logo.png`, or nothing when the end of the name says none.
-core {media type of file U8String $name} MediaType? {(file types) at ((last of (name split by "."))!)}.
+The {media type of file U8String $name} MediaType? {(file types) at ((last of (name split by "."))!)}.
 
 # Whether the name of a file has a hash of its content, such as `app-3f2a9c1b7d4e6f80.css`: 16 digits of base 16 or more, alone or
 # after a `-` or a point. Fewer could be a date or a word. The proxy of `docs/internet.md` has the same rule.
-core {file U8String $path has the hash of its content} Boolean {
+The {file U8String $path has the hash of its content} Boolean {
   ((last of (path split by "/"))!) split by "." → parts.
   ((length of parts) at least 2) and (((last of ((parts at ((length of parts) minus 2)!) split by "-"))!) is a hash)
 }.
 
-core {U8String $text is a hash} Boolean {
+The {U8String $text is a hash} Boolean {
   (List of Char) of text → characters.
   (List of Char) of "0123456789abcdef" → digits.
   ((length of characters) at least 16) and (characters all {digits contains _})

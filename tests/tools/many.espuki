@@ -14,7 +14,7 @@ Struct [$place Place, $changes NaturalNumber] → Many.
 
 Sum [$opened Place, [$changed, $looked, $shortened] Nothing] → ManyEvent.
 
-core {event at Address $address} ManyEvent? {
+The {event at Address $address} ManyEvent? {
   (first of (address $parts)) match [
     $none {nothing},
     $some {
@@ -29,14 +29,14 @@ core {event at Address $address} ManyEvent? {
 }.
 
 # Only the first widget shows the changes.
-core {value NaturalNumber $place of Many $many} U8String {
+The {value NaturalNumber $place of Many $many} U8String {
   (place equals 0) match [
     $true {"changed " joined with (U8String of (many $changes))},
     $false {U8String of place}
   ]
 }.
 
-core {widget NaturalNumber $place of Many $many} (Html of ManyEvent) {
+The {widget NaturalNumber $place of Many $many} (Html of ManyEvent) {
   value place of many → value.
   $p [] [
     text "a ",
@@ -44,11 +44,11 @@ core {widget NaturalNumber $place of Many $many} (Html of ManyEvent) {
   ]
 }.
 
-core {widgets of Many $many} (Html of ManyEvent) {
+The {widgets of Many $many} (Html of ManyEvent) {
   $div [] (((NaturalNumber of 0) until ((many $place) $count)) map {widget _ of many})
 }.
 
-core {many page Many $many} (Html of ManyEvent) {
+The {many page Many $many} (Html of ManyEvent) {
   $main [] [
     $h1 [] (["Widgets", U8String of ((many $place) $count)] separated by " "),
     $button [$id "change", $onclick (ManyEvent [$changed nothing])] "Change",
@@ -63,7 +63,7 @@ core {many page Many $many} (Html of ManyEvent) {
   ]
 }.
 
-core {Many $many after ManyEvent $event} Many {
+The {Many $many after ManyEvent $event} Many {
   event match [
     $opened {many with [$place _]},
     $changed {many with [$changes ((many $changes) plus 1)!]},
@@ -72,11 +72,11 @@ core {Many $many after ManyEvent $event} Many {
   ]
 }.
 
-core {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
+The {folder in (List of U8String) $arguments} (Result of FilePath) {[$succeeded (FilePath of (arguments at 0))]}.
 
 input {given folder} (Result of FilePath) {program arguments; folder in _}.
 
-shell {main} Nothing {
+To {main} Nothing {
   given folder; match [$failed {throw (_ $message)}, $succeeded {_}] → folder.
   serve "Many" at 0 from (Many [$place (Place [$count 0, $isInside false]), $changes 0]) showing {many page _} answering {(_ $state) after (_ $event)} visiting {event at _} with files in folder
 }.

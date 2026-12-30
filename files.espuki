@@ -27,20 +27,20 @@ Sum [
 Struct [$limit NaturalNumber, $folder FilePath] → Uploads.
 
 # The place for `with uploads _` of `serve _`.
-core {at most NaturalNumber $limit bytes in FilePath $folder} Uploads {Uploads [$limit limit, $folder folder]}.
+The {at most NaturalNumber $limit bytes in FilePath $folder} Uploads {Uploads [$limit limit, $folder folder]}.
 
 # The files of a list that arrived.
-core {arrived files in (List of ChosenFile) $files} (List of UploadedFile) {
+The {arrived files in (List of ChosenFile) $files} (List of UploadedFile) {
   flattened (files map {_ match [$arrived {[_]}, $refused {(List of UploadedFile) of []}]})
 }.
 
 # The name of a file in the folder of the server, which also says how many bytes it has.
-core {name for a file of NaturalNumber $size bytes with U8String $secret} U8String {[secret, U8String of size] separated by "-"}.
+The {name for a file of NaturalNumber $size bytes with U8String $secret} U8String {[secret, U8String of size] separated by "-"}.
 
-core {FilePath $folder with file U8String $name} FilePath {FilePath of ([U8String of folder, name] separated by "/")}.
+The {FilePath $folder with file U8String $name} FilePath {FilePath of ([U8String of folder, name] separated by "/")}.
 
 # The bytes of a file with a name that the server gave, or nothing for any other text, such as the path of another file.
-core {size in file name U8String $name} NaturalNumber? {
+The {size in file name U8String $name} NaturalNumber? {
   name split by "-" → parts.
   (List of Char) of (parts at 0) → secret.
   (List of Char) of "0123456789abcdef" → digits.
@@ -67,7 +67,7 @@ Sum [
 ] → SentFile.
 
 # The file in the folder of the server, or nothing when the page never sent one with that name.
-core {SentFile $sent from FilePath $folder} ChosenFile? {
+The {SentFile $sent from FilePath $folder} ChosenFile? {
   sent match [
     $refused {ChosenFile [$refused _]},
     $arrived {
@@ -91,7 +91,7 @@ core {SentFile $sent from FilePath $folder} ChosenFile? {
 
 # Keeps a file that arrived at a place of the program after its page ends. It never replaces another file: then, and
 # when the place is on another disk or its folder is not there, the result says what the system refused.
-shell {keep UploadedFile $file at FilePath $place} (Result of Nothing or SystemError) {
+To {keep UploadedFile $file at FilePath $place} (Result of Nothing or SystemError) {
   link file (file $path) as place; match [$failed {failed with _}, $succeeded {succeeded with nothing}]
 }.
 
@@ -100,9 +100,9 @@ input {made folder FilePath $folder} (Result of FilePath) {
   run (FilePath of "mkdir") with arguments (arguments to make folder) and input ""; folder made by _
 }.
 
-core {arguments to make FilePath $folder} (List of U8String) {["-p", "--", U8String of folder]}.
+The {arguments to make FilePath $folder} (List of U8String) {["-p", "--", U8String of folder]}.
 
-core {FilePath $folder made by (Result of ProgramResult or SystemError) $done} (Result of FilePath) {
+The {FilePath $folder made by (Result of ProgramResult or SystemError) $done} (Result of FilePath) {
   done match [
     $failed {[$failed (ValidationError [$message (message of _)])]},
     $succeeded {

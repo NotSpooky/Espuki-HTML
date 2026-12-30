@@ -7,22 +7,22 @@ import "javascript".
 # What the page shows with the clock.
 Struct [$word U8String] → ClockFace.
 
-core {next after NaturalNumber $count} NaturalNumber {(count plus 1)!}.
+The {next after NaturalNumber $count} NaturalNumber {(count plus 1)!}.
 
-core {written NaturalNumber $count} U8String {U8String of count}.
+The {written NaturalNumber $count} U8String {U8String of count}.
 
-core {accepted ClockFace $face} U8String {
+The {accepted ClockFace $face} U8String {
   assert (not ((face $word) equals "break")) because "The clock broke.".
   face $word
 }.
 
-shell {tick NaturalNumber $count in JavaScriptObject $place} Nothing {
+To {tick NaturalNumber $count in JavaScriptObject $place} Nothing {
   place sets "textContent" to (js (written count)).
   wait 20 milliseconds.
   tick (next after count) in place
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   (browser) gets object "document" → document.
   document gets object "createElement" with (js "output") → place.
   document gets object "createElement" with (js "span") → word.

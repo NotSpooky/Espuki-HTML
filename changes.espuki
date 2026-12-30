@@ -34,7 +34,7 @@ Struct [
 ] → Naming.
 
 # The name of each node among its siblings, and the place of each name.
-core {naming of (List of Node) $nodes} Naming {
+The {naming of (List of Node) $nodes} Naming {
   nodes fold from (Naming [$names [], $counts [], $places []]) {
     _ → step.
     step $accumulated → naming.
@@ -63,7 +63,7 @@ core {naming of (List of Node) $nodes} Naming {
 }.
 
 # The attributes that a version has with another value than the last one, and the ones that it does not have any more.
-core {
+The {
   attributes from (Map [$key U8String, $value U8String]) $last to (Map [$key U8String, $value U8String]) $next
 } (List of AttributeText) {
   ((entries of next) keep {not ((last at (_ $key)) equals (_ $value))}) map {AttributeText [$name (_ $key), $text (_ $value)]} → set.
@@ -72,7 +72,7 @@ core {
 }.
 
 # What a node of the new version is for one of the last version with the same name, which is at a place.
-core {child from Node $last at NaturalNumber $place to Node $next} NewChild {
+The {child from Node $last at NaturalNumber $place to Node $next} NewChild {
   (last equals next) match [
     $true {NewChild [$same [$from place, $count 1]]},
     $false {
@@ -111,7 +111,7 @@ core {child from Node $last at NaturalNumber $place to Node $next} NewChild {
 }.
 
 # Children where the ones that are as they were and follow each other are one.
-core {(List of NewChild) $children and then NewChild $next} (List of NewChild) {
+The {(List of NewChild) $children and then NewChild $next} (List of NewChild) {
   next match [
     [$changed, $added] {children followed by [next]},
     $same {
@@ -140,7 +140,7 @@ core {(List of NewChild) $children and then NewChild $next} (List of NewChild) {
 }.
 
 # The children of a new version, or nothing when they are the ones of the last version.
-core {changes from (List of Node) $last to (List of Node) $next} (List of NewChild)? {
+The {changes from (List of Node) $last to (List of Node) $next} (List of NewChild)? {
   (last equals next) match [
     $true {nothing},
     $false {

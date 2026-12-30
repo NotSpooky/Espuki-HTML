@@ -24,21 +24,21 @@ import "algorithms" only [{_ starts with _}].
 
 # A call of a function that the program gave to the page: the value that the function stands for, and the array with what the page gave to
 # the function, such as the event. The page takes the array back when the block ends.
-core {WidgetCall of Type $call} Type {Struct [$call call, $values JavaScriptObject]}.
+The {WidgetCall of Type $call} Type {Struct [$call call, $values JavaScriptObject]}.
 
 # What the page tells to the program of a widget: the value to show, or a call.
-core {WidgetNews of Type $given and Type $call} Type {Sum [$shown given, $called (WidgetCall of call)]}.
+The {WidgetNews of Type $given and Type $call} Type {Sum [$shown given, $called (WidgetCall of call)]}.
 
 # A function for the page that stands for a value. The same value always gives the same function, so a listener can go away again.
-core {page function for (Type $call) $wanted} PageFunction {page function ((json from wanted) $text)}.
+The {page function for (Type $call) $wanted} PageFunction {page function ((json from wanted) $text)}.
 
 # The function of the page that brings a new value. No value has this text as its JSON.
-core {updates of the widget} PageFunction {page function "widget.update"}.
+The {updates of the widget} PageFunction {page function "widget.update"}.
 
-core {PageCall $made has a new value} Boolean {(made $function) equals (updates of the widget)}.
+The {PageCall $made has a new value} Boolean {(made $function) equals (updates of the widget)}.
 
 # A value of the page to give it back to the page.
-core {argument of JavaScriptValue $value} JavaScriptArgument {
+The {argument of JavaScriptValue $value} JavaScriptArgument {
   value match [
     $nothing {js nothing},
     $truth {js _},
@@ -49,10 +49,10 @@ core {argument of JavaScriptValue $value} JavaScriptArgument {
 }.
 
 # The value of a type that a text of JSON has.
-core {value of Type $wanted in the text U8String $text} (Result of wanted) {(json value of text) then {value of wanted in _}}.
+The {value of Type $wanted in the text U8String $text} (Result of wanted) {(json value of text) then {value of wanted in _}}.
 
 # A value of the page as JSON. The page has nothing for a value that says nothing, and `JSON.stringify` has no text for that.
-shell {written value of the page JavaScriptValue $value} U8String {
+To {written value of the page JavaScriptValue $value} U8String {
   value match [
     $nothing {"null"},
     [$truth, $number, $text, $object] {
@@ -63,19 +63,19 @@ shell {written value of the page JavaScriptValue $value} U8String {
 }.
 
 # The first value or a new one, or an exception that says what is wrong with it.
-shell {value of Type $given from the page JavaScriptValue $value} given {
+To {value of Type $given from the page JavaScriptValue $value} given {
   (value of given in the text (written value of the page value)) match [$failed {throw (_ $message)}, $succeeded {_}]
 }.
 
-core {news of the value (Type $given) $value beside Type $call} (WidgetNews of given and call) {(WidgetNews of given and call) [$shown value]}.
+The {news of the value (Type $given) $value beside Type $call} (WidgetNews of given and call) {(WidgetNews of given and call) [$shown value]}.
 
-core {news of PageCall $made for (Type $call) $known beside Type $given} (WidgetNews of given and call) {
+The {news of PageCall $made for (Type $call) $known beside Type $given} (WidgetNews of given and call) {
   (WidgetNews of given and call) [$called ((WidgetCall of call) [$call known, $values (made $values)])]
 }.
 
-core {name of the function in PageCall $made} U8String {U8String of (made $function)}.
+The {name of the function in PageCall $made} U8String {U8String of (made $function)}.
 
-core {no function U8String $name} U8String {
+The {no function U8String $name} U8String {
   [
     "The program answers to no function of the page with the name `",
     name,
@@ -83,10 +83,10 @@ core {no function U8String $name} U8String {
   ] separated by ""
 }.
 
-core {no function U8String $name because U8String $problem} U8String {[no function name, " ", problem] separated by ""}.
+The {no function U8String $name because U8String $problem} U8String {[no function name, " ", problem] separated by ""}.
 
 # Runs a block for what the page tells. The first value comes at once.
-shell {
+To {
   answer a widget showing Type $given hearing Type $call with (ShellBlock [$input (WidgetNews of given and call), $result Nothing]) $answer
 } Nothing {
   answer page calls with {
@@ -111,24 +111,24 @@ shell {
 }.
 
 # The same for a program that gives no functions to the page: the block gets each value.
-shell {
+To {
   answer a widget showing Type $given with (ShellBlock [$input given, $result Nothing]) $answer
 } Nothing {
   answer a widget showing given hearing Nothing with {_ match [$shown {answer of _}, $called {throw (no function "null")}]}
 }.
 
 # Sends a value to the page of the widget.
-shell {send (Type $sent) $value to the page} Nothing {
+To {send (Type $sent) $value to the page} Nothing {
   ((browser) gets object "JSON") gets "parse" with (js (json text of value)) → parsed.
   (page) runs "send" with (argument of parsed)
 }.
 
-core {json text of (Type $sent) $value} U8String {(json from value) $text}.
+The {json text of (Type $sent) $value} U8String {(json from value) $text}.
 
 # Puts a part of the page at the end of an element of the widget, or before something in it, or throws an exception when the widget
 # holds no part with that name. A widget that went away while its program was loading holds none, and its program ends right after it
 # started.
-shell {
+To {
   place the part U8String $name in JavaScriptObject $place (before JavaScriptObject? $next or nothing)
 } Nothing {
   next match [$none {js nothing}, $some {js _}] → before.
@@ -148,7 +148,7 @@ Struct [$name U8String] → Widget.
 
 # What the page tells to a program that draws several widgets: one that is new with its value, another value for one, one that went away,
 # or a call. Nothing comes from a widget after `$closed`, except a call of a function that belongs to no widget.
-core {WidgetsNews of Type $given and Type $call} Type {
+The {WidgetsNews of Type $given and Type $call} Type {
   Sum [
     [$opened, $changed] (Struct [$widget Widget, $value given]),
     $closed Widget,
@@ -157,24 +157,24 @@ core {WidgetsNews of Type $given and Type $call} Type {
 }.
 
 # The names of the functions of the page that `client.js` calls (`@contract shared-widgets`). No value has such a text as its JSON.
-core {start of a call for a widget} U8String {"widget "}.
+The {start of a call for a widget} U8String {"widget "}.
 
-core {opening of a widget} PageFunction {page function "widgets.open"}.
+The {opening of a widget} PageFunction {page function "widgets.open"}.
 
-core {change of a widget} PageFunction {page function "widgets.change"}.
+The {change of a widget} PageFunction {page function "widgets.change"}.
 
-core {closing of a widget} PageFunction {page function "widgets.close"}.
+The {closing of a widget} PageFunction {page function "widgets.close"}.
 
 # A function for the page that belongs to a widget, such as a listener of its element. It does nothing after the widget went away, and an
 # exception there only fails this widget.
-core {page function for (Type $call) $wanted of Widget $widget} PageFunction {
+The {page function for (Type $call) $wanted of Widget $widget} PageFunction {
   page function ([start of a call for a widget, widget $name, " ", (json from wanted) $text] separated by "")
 }.
 
 # The widget and the value of a function that belongs to a widget, or the value of another one.
 Struct [$widget Widget?, $json U8String] → NamedCall.
 
-core {named call in PageCall $made} NamedCall {
+The {named call in PageCall $made} NamedCall {
   U8String of (made $function) → name.
   (name starts with (start of a call for a widget)) match [
     $false {NamedCall [$widget nothing, $json name]},
@@ -189,45 +189,45 @@ core {named call in PageCall $made} NamedCall {
 }.
 
 # What a program says to `client.js` starts with these values: what it wants, and for which widget.
-core {U8String $wanted for Widget $widget} (List of JavaScriptArgument) {[js wanted, js (widget $name)]}.
+The {U8String $wanted for Widget $widget} (List of JavaScriptArgument) {[js wanted, js (widget $name)]}.
 
 # The element where a widget draws.
-shell {element of Widget $widget} JavaScriptObject {(page) gets object "send" with ("element" for widget)}.
+To {element of Widget $widget} JavaScriptObject {(page) gets object "send" with ("element" for widget)}.
 
 # Leaves a widget as one that failed, as an exception does for a program with only one. The others go on.
-shell {fail Widget $widget because U8String $problem} Nothing {(page) runs "send" with (("fail" for widget) and (js problem))}.
+To {fail Widget $widget because U8String $problem} Nothing {(page) runs "send" with (("fail" for widget) and (js problem))}.
 
-shell {Widget $widget is open} Boolean {(page) gets truth "send" with ("isOpen" for widget)}.
+To {Widget $widget is open} Boolean {(page) gets truth "send" with ("isOpen" for widget)}.
 
 # Sends a value to the page of a widget.
-shell {send (Type $sent) $value to the page of Widget $widget} Nothing {(page) runs "send" with (("send" for widget) and (js (json text of value)))}.
+To {send (Type $sent) $value to the page of Widget $widget} Nothing {(page) runs "send" with (("send" for widget) and (js (json text of value)))}.
 
 # Puts a part that a widget holds at the end of an element, or before something in it, or throws an exception when the widget holds no
 # part with that name.
-shell {
+To {
   place the part U8String $name of Widget $widget in JavaScriptObject $place (before JavaScriptObject? $next or nothing)
 } Nothing {
   next match [$none {js nothing}, $some {js _}] → before.
   ((page) gets truth "send" with (((("place" for widget) and (js name)) and (js place)) and before)) match [$true {}, $false {throw (no part name)}]
 }.
 
-core {
+The {
   news of Widget $widget with the first value (Type $given) $value beside Type $call
 } (WidgetsNews of given and call) {(WidgetsNews of given and call) [$opened [$widget widget, $value value]]}.
 
-core {
+The {
   news of Widget $widget with another value (Type $given) $value beside Type $call
 } (WidgetsNews of given and call) {(WidgetsNews of given and call) [$changed [$widget widget, $value value]]}.
 
-core {news of Widget $widget that went away beside Type $given and Type $call} (WidgetsNews of given and call) {(WidgetsNews of given and call) [$closed widget]}.
+The {news of Widget $widget that went away beside Type $given and Type $call} (WidgetsNews of given and call) {(WidgetsNews of given and call) [$closed widget]}.
 
-core {news of a call PageCall $made with (Type $call) $known beside Type $given} (WidgetsNews of given and call) {
+The {news of a call PageCall $made with (Type $call) $known beside Type $given} (WidgetsNews of given and call) {
   (WidgetsNews of given and call) [$called ((WidgetCall of call) [$call known, $values (made $values)])]
 }.
 
 Sum [[$opened, $changed, $closed, $other] Nothing] → CallKind.
 
-core {kind of call PageCall $made} CallKind {
+The {kind of call PageCall $made} CallKind {
   made $function → function.
   (function equals (opening of a widget)) match [
     $true {CallKind [$opened nothing]},
@@ -242,19 +242,19 @@ core {kind of call PageCall $made} CallKind {
   ]
 }.
 
-core {widget with the name U8String $name} Widget {Widget [$name name]}.
+The {widget with the name U8String $name} Widget {Widget [$name name]}.
 
 # The value of a widget, or an exception that says what is wrong with it.
-shell {value of Type $given for Widget $widget} given {
+To {value of Type $given for Widget $widget} given {
   (page) gets text "send" with ("value" for widget) → text.
   (value of given in the text text) match [$failed {throw (_ $message)}, $succeeded {_}]
 }.
 
 # Does some work for a widget. An exception only fails this widget.
-shell {for Widget $widget do (ShellBlock [$input Widget, $result Nothing]) $work} Nothing {try {work of widget} catch {fail widget because (_ $message)}}.
+To {for Widget $widget do (ShellBlock [$input Widget, $result Nothing]) $work} Nothing {try {work of widget} catch {fail widget because (_ $message)}}.
 
 # Runs a block for a call of a function that the program gave to the page.
-shell {
+To {
   answer PageCall $made hearing Type $call beside Type $given with (ShellBlock [$input (WidgetsNews of given and call), $result Nothing]) $answer
 } Nothing {
   named call in made → named.
@@ -283,7 +283,7 @@ shell {
 #   send picked to the page of widget
 #   place the part "colors" of widget in corner
 #   fail widget because "There is no such picture."
-shell {
+To {
   answer the widgets showing Type $given hearing Type $call with (ShellBlock [$input (WidgetsNews of given and call), $result Nothing]) $answer
 } Nothing {
   (page) gets "element"; match [
@@ -322,8 +322,8 @@ shell {
 }.
 
 # The same for a program that gives no functions to the page.
-shell {
+To {
   answer the widgets showing Type $given with (ShellBlock [$input (WidgetsNews of given and Nothing), $result Nothing]) $answer
 } Nothing {answer the widgets showing given hearing Nothing with {answer of _}}.
 
-core {no part U8String $name} U8String {["The widget has no part with the name ", name, "."] separated by ""}.
+The {no part U8String $name} U8String {["The widget has no part with the name ", name, "."] separated by ""}.

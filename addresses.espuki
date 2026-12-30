@@ -16,7 +16,7 @@ Struct [$parts (List of U8String), $query (Map [$key U8String, $value U8String])
 U8String hidden in reports → NetworkAddress.
 
 # The bytes of what follows a `%` in an address: two digits of base 16 and then other characters.
-core {bytes after percent sign in U8String $piece} (byte list)? {
+The {bytes after percent sign in U8String $piece} (byte list)? {
   (List of Char) of piece → characters.
   (bytes from hexadecimal (U8String of (first 2 of characters))) match [
     $none {nothing},
@@ -31,7 +31,7 @@ core {bytes after percent sign in U8String $piece} (byte list)? {
 }.
 
 # The text that a part of an address writes, or none when it is not one.
-core {text of address part U8String $part} U8String? {
+The {text of address part U8String $part} U8String? {
   part split by "%" → pieces.
   (pieces without first 1) map {bytes after percent sign in _} → rest.
   (rest any {_ match [$none {true}, $some {false}]}) match [
@@ -42,18 +42,18 @@ core {text of address part U8String $part} U8String? {
   ]
 }.
 
-core {all of (List of ((Type $valueType)?)) $optionals} (List of valueType)? {
+The {all of (List of ((Type $valueType)?)) $optionals} (List of valueType)? {
   values in optionals → found.
   ((length of found) equals (length of optionals)) match [$true {found}, $false {nothing}]
 }.
 
 # The values that a form or an address writes as `name=value&other=value`, or none when a part is not the one of an
 # address. The last value of a name counts.
-core {values in U8String $query} (Map [$key U8String, $value U8String])? {
+The {values in U8String $query} (Map [$key U8String, $value U8String])? {
   all of ((query split by "&") keep {not (_ equals "")}; map {value in _}); match [$none {nothing}, $some {last value for each key in _}]
 }.
 
-core {value in U8String $pair} (Struct [$key U8String, $value U8String])? {
+The {value in U8String $pair} (Struct [$key U8String, $value U8String])? {
   ((pair split by "+") separated by " ") split by "=" → sides.
   (text of address part (sides at 0)) match [
     $none {nothing},
@@ -65,7 +65,7 @@ core {value in U8String $pair} (Struct [$key U8String, $value U8String])? {
 }.
 
 # The address in a text such as `/tasks/3?filter=open`, or none when it is not one.
-core {address in U8String $written} Address? {
+The {address in U8String $written} Address? {
   written split by "?" → sides.
   all of (((sides at 0) split by "/") keep {not (_ equals "")}; map {text of address part _}) → parts.
   values in ((sides without first 1) separated by "?") → query.
@@ -78,7 +78,7 @@ core {address in U8String $written} Address? {
   ]
 }.
 
-core {U8String $text as a part of an address} U8String {
+The {U8String $text as a part of an address} U8String {
   (List of Char) of "-._~0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" → plain.
   ((List of Char) of text) map {
     _ → character.
@@ -93,6 +93,6 @@ core {U8String $text as a part of an address} U8String {
 }.
 
 # The address of this site with some parts, which can be any texts: `url to ["tasks", U8String of (task $id)]`.
-core {url to (List of U8String) $parts} Url {
+The {url to (List of U8String) $parts} Url {
   url ("/" joined with (((parts keep {not (_ equals "")}) map {_ as a part of an address}) separated by "/"))
 }.

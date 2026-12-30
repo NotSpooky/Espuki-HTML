@@ -1,5 +1,5 @@
 # The code of `page_steps.js`, which `tests/tools/embed.mjs` writes here.
-core {page steps script} U8String {
+The {page steps script} U8String {
   "// Goes through many steps for the objects of a page in one call of a program. `page_steps.espuki` has the other side, and
 // `page_steps_script.espuki` holds this file as a text (`tests/tools/embed.mjs`), which the compiler puts in the script of each program that
 // uses it. @contract page-steps

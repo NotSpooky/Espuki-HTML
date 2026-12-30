@@ -9,22 +9,22 @@ import "../../responses.espuki" only [{media type from _}].
 
 import "../../site_settings.espuki" only [{other site of _}].
 
-core {(List of Char) $written stays inside its place} Boolean {
+The {(List of Char) $written stays inside its place} Boolean {
   not ((written contains "<") or ((written contains ">") or (written contains "\"")))
 }.
 
-core {no characters open a tag or end an attribute in (List of Char) $text} Property {always ((flattened (text map {escaped _})) stays inside its place)}.
+The {no characters open a tag or end an attribute in (List of Char) $text} Property {always ((flattened (text map {escaped _})) stays inside its place)}.
 
-core {no text opens a tag or ends an attribute in U8String $text} Property {
+The {no text opens a tag or ends an attribute in U8String $text} Property {
   given (no characters open a tag or end an attribute in ((List of Char) of text)) then {always (((List of Char) of (escaped text)) stays inside its place)}
 }.
 
-core {no address runs code in U8String $text} Property {
+The {no address runs code in U8String $text} Property {
   (url from ("javascript:" joined with text)) match [$none {always true}, $some {always false}]
 }.
 
 # An answer that sends the browser to an address has it in a header, which ends at a line break.
-core {no address adds a line to an answer in U8String $text} Property {
+The {no address adds a line to an answer in U8String $text} Property {
   (url from text) match [
     $none {always true},
     $some {always (not (((List of Char) of (U8String of _)) any {_ at most " "}))}
@@ -32,7 +32,7 @@ core {no address adds a line to an answer in U8String $text} Property {
 }.
 
 # The type of a response is in a header too.
-core {no media type adds a line to an answer in U8String $text} Property {
+The {no media type adds a line to an answer in U8String $text} Property {
   (media type from text) match [
     $none {always true},
     $some {always (not (((List of Char) of (U8String of _)) any {_ less than " "}))}
@@ -41,7 +41,7 @@ core {no media type adds a line to an answer in U8String $text} Property {
 
 # The site of an address goes into the policy of a page, whose parts have a `;`, a `,` or a space between them, and whose words have quotation
 # marks.
-core {no address adds something to a policy in U8String $text} Property {
+The {no address adds something to a policy in U8String $text} Property {
   (other site of text) match [
     $none {always true},
     $some {

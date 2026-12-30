@@ -34,9 +34,9 @@ Sum [
   ] Nothing
 ] → ShopEvent.
 
-core {event at Address $address} ShopEvent {ShopEvent [$opened ((address $parts) separated by "/")]}.
+The {event at Address $address} ShopEvent {ShopEvent [$opened ((address $parts) separated by "/")]}.
 
-core {shop page Shop $shop} (Html of ShopEvent) {
+The {shop page Shop $shop} (Html of ShopEvent) {
   $main [] [
     $h1 [] (["Seeds", U8String of (shop $seeds)] separated by " "),
     $p [$id "place"] (shop $place),
@@ -80,7 +80,7 @@ core {shop page Shop $shop} (Html of ShopEvent) {
   ]
 }.
 
-core {Shop $shop after ShopEvent $event} Shop {
+The {Shop $shop after ShopEvent $event} Shop {
   event match [
     $opened {shop with [$place _]},
     $bought {shop with [$seeds ((shop $seeds) plus 1)!]},
@@ -95,20 +95,20 @@ core {Shop $shop after ShopEvent $event} Shop {
 }.
 
 # How long the work for an event takes, in milliseconds.
-core {time of ShopEvent $event} NaturalNumber {
+The {time of ShopEvent $event} NaturalNumber {
   event match [
     [$opened, $noted, $stepped, $asked] {0},
     [$bought, $looked, $sent, $followed, $paid, $left, $failed, $deleted] {300}
   ]
 }.
 
-core {empty shop} Shop {Shop [$place "", $seeds 0, $steps 0, $notes [], $asks false]}.
+The {empty shop} Shop {Shop [$place "", $seeds 0, $steps 0, $notes [], $asks false]}.
 
-core {other site in (List of U8String) $arguments} (Result of Url) {[$succeeded (url from (arguments at 0))!]}.
+The {other site in (List of U8String) $arguments} (Result of Url) {[$succeeded (url from (arguments at 0))!]}.
 
 input {given site} (Result of Url) {program arguments; other site in _}.
 
-shell {main} Nothing {
+To {main} Nothing {
   given site; match [$failed {throw (_ $message)}, $succeeded {_}] → otherSite.
   serve "Shop" at 0 from (empty shop) showing {shop page _} answering {
     _ → turn.

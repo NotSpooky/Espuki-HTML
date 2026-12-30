@@ -1,6 +1,6 @@
 # Objects of HTML, made of components. An element is its tag, its attributes and its content:
 #
-#   core {greeting for U8String $name} (Html of Never) {
+#   The {greeting for U8String $name} (Html of Never) {
 #     $p [$class "greeting"] [text "Hello, ", $strong [] name]
 #   }.
 #
@@ -31,53 +31,53 @@ import "texts" only [{_ has the text _}].
 import "types".
 
 # What answers to an event: what it reads from the event, and the event of the program that it sends, if any.
-core {Handler of Type $event} Type {Struct [$reads Reading, $sends (Block [$input EventDetail, $result event?])]}.
+The {Handler of Type $event} Type {Struct [$reads Reading, $sends (Block [$input EventDetail, $result event?])]}.
 
 # The parts of a page whose events have a type: some elements and texts, and what answers to their events, in the order
 # of the elements.
-core {parts sending Type $event} Type {Struct [$nodes (List of Node), $handlers (List of (Handler of event))]}.
+The {parts sending Type $event} Type {Struct [$nodes (List of Node), $handlers (List of (Handler of event))]}.
 
 # What most elements take. The other types are for the elements that only some of them take.
-core {Html of Type $event} Type {parts sending event}.
+The {Html of Type $event} Type {parts sending event}.
 
 # `title`, `meta` and `link`, for `html`.
-core {Head of Type $event} Type {parts sending event}.
+The {Head of Type $event} Type {parts sending event}.
 
 # `li`, for `ul`, `ol` and `menu`.
-core {Item of Type $event} Type {parts sending event}.
+The {Item of Type $event} Type {parts sending event}.
 
 # `dt` and `dd`, for `dl`.
-core {Term of Type $event} Type {parts sending event}.
+The {Term of Type $event} Type {parts sending event}.
 
 # `caption`, `thead`, `tbody` and `tfoot`, for `table`.
-core {TablePart of Type $event} Type {parts sending event}.
+The {TablePart of Type $event} Type {parts sending event}.
 
 # `tr`, for `thead`, `tbody` and `tfoot`.
-core {Row of Type $event} Type {parts sending event}.
+The {Row of Type $event} Type {parts sending event}.
 
 # `td` and `th`, for `tr`.
-core {Cell of Type $event} Type {parts sending event}.
+The {Cell of Type $event} Type {parts sending event}.
 
 # `option` and `optgroup`, for `select` and `datalist`.
-core {Choice of Type $event} Type {parts sending event}.
+The {Choice of Type $event} Type {parts sending event}.
 
 # The shapes of a drawing, for `svg` and for other shapes.
-core {Shape of Type $event} Type {parts sending event}.
+The {Shape of Type $event} Type {parts sending event}.
 
 # The steps of a filter, for `filter` and for other steps.
-core {Effect of Type $event} Type {parts sending event}.
+The {Effect of Type $event} Type {parts sending event}.
 
 # The parts of a formula, for `math` and for other parts.
-core {Formula of Type $event} Type {parts sending event}.
+The {Formula of Type $event} Type {parts sending event}.
 
 # `mtr`, for `mtable`.
-core {FormulaRow of Type $event} Type {parts sending event}.
+The {FormulaRow of Type $event} Type {parts sending event}.
 
 # `mtd`, for `mtr`.
-core {FormulaCell of Type $event} Type {parts sending event}.
+The {FormulaCell of Type $event} Type {parts sending event}.
 
 # The types of the parts that send an event, by their places in the rules.
-core {places sending Type $event} (Map [$key U8String, $value Type]) {
+The {places sending Type $event} (Map [$key U8String, $value Type]) {
   (Map [$key U8String, $value Type]) of [
     [$key "html", $value (Html of event)],
     [$key "head", $value (Head of event)],
@@ -96,13 +96,13 @@ core {places sending Type $event} (Map [$key U8String, $value Type]) {
 }.
 
 # The type for a place of the rules.
-core {part for U8String $place sending Type $event} Type {((places sending event) at place)!}.
+The {part for U8String $place sending Type $event} Type {((places sending event) at place)!}.
 
 # The types that some types give, one list after another.
-core {all types in (List of (List of Type)) $lists} (List of Type) {flattened lists}.
+The {all types in (List of (List of Type)) $lists} (List of Type) {flattened lists}.
 
 # The types of the fields of a struct type with a name, and none for any other type.
-core {types of Symbol $name in Type $examined} (List of Type) {
+The {types of Symbol $name in Type $examined} (List of Type) {
   (fields of examined) match [
     $none {[]},
     $some {
@@ -115,25 +115,25 @@ core {types of Symbol $name in Type $examined} (List of Type) {
 }.
 
 # The event that a block of a handler gives, which is in its optional result.
-core {events of blocks (List of Type) $blocks} (List of Type) {
+The {events of blocks (List of Type) $blocks} (List of Type) {
   all types in (blocks map {
     (last of (type arguments of _)) match [$none {(List of Type) of []}, $some {type arguments of _}]
   })
 }.
 
 # The type of the events that a handler or a list of them sends, or nothing for any other type.
-core {event of handler Type $handler} Type? {
+The {event of handler Type $handler} Type? {
   first of (events of blocks (types of $sends in ((item type of handler) or handler)))
 }.
 
 # The type of the events of a part, or nothing for any other type.
-core {event of part Type $part} Type? {
+The {event of part Type $part} Type? {
   all types in ((types of $handlers in part) map {type arguments of _}) → handlers.
   first of (events of blocks (all types in (handlers map {types of $sends in _})))
 }.
 
 # The type inside an optional one, and any other type as it is.
-core {required Type $examined} Type {
+The {required Type $examined} Type {
   (last of (type arguments of examined)) match [
     $none {examined},
     $some {
@@ -144,7 +144,7 @@ core {required Type $examined} Type {
 }.
 
 # The type of the events of some code: the one that every type of a list is, without counting the parts without events.
-core {one event in (List of Type) $events} Type {
+The {one event in (List of Type) $events} Type {
   events fold from Never {
     _ → step.
     ((step $item) equals Never) match [
@@ -158,7 +158,7 @@ core {one event in (List of Type) $events} Type {
 }.
 
 # The attributes of an element, as `[$class "title", $id "top"]` or `[]`.
-core {attributes in Type $given} (List of TypeMember) {
+The {attributes in Type $given} (List of TypeMember) {
   fields of given; match [
     $some {_},
     $none {
@@ -169,7 +169,7 @@ core {attributes in Type $given} (List of TypeMember) {
 }.
 
 # The type of the events that some attributes send.
-core {event in attributes Type $given} Type {
+The {event in attributes Type $given} Type {
   one event in ((attributes in given) map {
     _ → member.
     ((member $name) is of an event) match [
@@ -182,13 +182,13 @@ core {event in attributes Type $given} Type {
 }.
 
 # The type of a part in the content of an element, which has one or a list of them.
-core {part in Type $inner} Type {(item type of inner) or inner}.
+The {part in Type $inner} Type {(item type of inner) or inner}.
 
-core {event in content Type $inner} Type {(event of part (part in inner)) match [$none {Never}, $some {_}]}.
+The {event in content Type $inner} Type {(event of part (part in inner)) match [$none {Never}, $some {_}]}.
 
 # The type of the events of an element, after the checks of its attributes and its content. The type of the element needs
 # it, so a mistake is an error in the line with the element.
-core {event of element Symbol $tag with Type $given around Type $inner} Type {
+The {event of element Symbol $tag with Type $given around Type $inner} Type {
   assert ((rule of element tag around inner) takes inner) because "The element does not take this content.".
   assert ((attributes in given) have (needed attribute of element tag)) because "The element needs an attribute for people who cannot see it or use a mouse: `$alt` for an image, `$title` for a frame, `$href` for a link.".
   (attributes in given) have "until" → isCountdown.
@@ -214,7 +214,7 @@ core {event of element Symbol $tag with Type $given around Type $inner} Type {
 
 # What is wrong with an attribute of an element: "name" when the element does not have it, its kind when the type of its
 # value is another one, or an empty text.
-core {problem of TypeMember $member in element Symbol $tag} U8String {
+The {problem of TypeMember $member in element Symbol $tag} U8String {
   member $name → name.
   ((name is of an event) or (name equals $key)) match [
     $true {""},
@@ -232,7 +232,7 @@ core {problem of TypeMember $member in element Symbol $tag} U8String {
 
 # The rule of an element with some content. One that can hold the elements of another place together, such as a `$div` with terms,
 # has their rule then.
-core {rule of element Symbol $tag around Type $inner} ElementRule {
+The {rule of element Symbol $tag around Type $inner} ElementRule {
   rule of element tag → rule.
   (rule $groups) match [
     $none {rule},
@@ -244,7 +244,7 @@ core {rule of element Symbol $tag around Type $inner} ElementRule {
 }.
 
 # Whether an element with a rule can have some content.
-core {ElementRule $rule takes Type $inner} Boolean {
+The {ElementRule $rule takes Type $inner} Boolean {
   part in inner → content.
   (inner equals (List of Nothing)) or (((inner equals U8String) or (inner equals HtmlText)) match [
     $true {rule $text},
@@ -255,10 +255,10 @@ core {ElementRule $rule takes Type $inner} Boolean {
 }.
 
 # The types of numbers that HTML can write.
-core {numbers} (List of Type) {[Integer, NaturalNumber, Float64, LargeInteger]}.
+The {numbers} (List of Type) {[Integer, NaturalNumber, Float64, LargeInteger]}.
 
 # Whether a type has a text, a number or an optional one of them for each property of CSS.
-core {Type $properties are styles} Boolean {
+The {Type $properties are styles} Boolean {
   (fields of properties) match [
     $none {false},
     $some {
@@ -268,7 +268,7 @@ core {Type $properties are styles} Boolean {
 }.
 
 # Whether a type has a text, or an optional one, for each of some parts of a date.
-core {Type $format has only parts of a date} Boolean {
+The {Type $format has only parts of a date} Boolean {
   (fields of format) match [
     $none {false},
     $some {
@@ -282,7 +282,7 @@ core {Type $format has only parts of a date} Boolean {
 }.
 
 # Whether an attribute of a kind of `elements.espuki` takes the values of a type.
-core {U8String $kind takes values of Type $valueType} Boolean {
+The {U8String $kind takes values of Type $valueType} Boolean {
   (valueType equals U8String) or (numbers contains valueType) → written.
   (Map [$key U8String, $value Boolean]) of [
     [$key "text", $value written],
@@ -311,7 +311,7 @@ core {U8String $kind takes values of Type $valueType} Boolean {
 }.
 
 # The value of an attribute as HTML writes it, or none for an attribute that is not there.
-core {text of (Type $valueType) $value for Symbol $rule} U8String? {
+The {text of (Type $valueType) $value for Symbol $rule} U8String? {
   (valueType equals (required valueType)) match [
     $false {value match [$none {nothing}, $some {text of _ for rule}]},
     $true {
@@ -336,7 +336,7 @@ core {text of (Type $valueType) $value for Symbol $rule} U8String? {
 }.
 
 # A flag is there without a value or is not there, and a state is always one of two words.
-core {boolean text of Boolean $value for Symbol $rule} U8String? {
+The {boolean text of Boolean $value for Symbol $rule} U8String? {
   ([$flag, $wait] contains rule) match [
     $true {value match [$true {""}, $false {nothing}]},
     $false {value match [$true {"true"}, $false {"false"}]}
@@ -346,7 +346,7 @@ core {boolean text of Boolean $value for Symbol $rule} U8String? {
 # CSS properties with their values, as `[$color "red", $marginTop "4px"]`, in the form of the attribute `style`. A property
 # whose optional value is missing is left out.
 # `$varGap "4px"` sets the variable `--gap`.
-core {style of (Type $given) $properties} U8String {
+The {style of (Type $given) $properties} U8String {
   values in ((attributes in given) map {
     _ $name → name.
     (text of (properties name) for $text) match [
@@ -362,7 +362,7 @@ core {style of (Type $given) $properties} U8String {
 
 # The parts of a date with the way to write each one, as `[$month "short", $day "numeric"]`, in the form of the attribute `format`:
 # `month:short;day:numeric`.
-core {attribute format with the parts (Type $given) $parts} U8String {
+The {attribute format with the parts (Type $given) $parts} U8String {
   values in ((attributes in given) map {
     _ $name → name.
     (text of (parts name) for $text) match [
@@ -376,7 +376,7 @@ core {attribute format with the parts (Type $given) $parts} U8String {
   }); separated by ";"
 }.
 
-core {css name Symbol $name} U8String {
+The {css name Symbol $name} U8String {
   hyphenated (U8String of name) → written.
   written split by "-" → parts.
   ((parts at 0) equals "var") match [
@@ -387,16 +387,16 @@ core {css name Symbol $name} U8String {
   ]
 }.
 
-core {U8String $value is a style} Boolean {
+The {U8String $value is a style} Boolean {
   not (((List of Char) of value) any {((List of Char) of ";{}\\\"'") contains _})
 }.
 
 # An answer of an element to an event with a name, as `click`.
-core {Answer of Type $event} Type {Struct [$name U8String, $handler (Handler of event)]}.
+The {Answer of Type $event} Type {Struct [$name U8String, $handler (Handler of event)]}.
 
 # The answers that an attribute as `$onclick` gives, if its value is there. The value is an event, a `Handler` or a list of
 # them.
-core {answer to U8String $name sending Type $event with (Type $valueType) $value} (List of (Answer of event)) {
+The {answer to U8String $name sending Type $event with (Type $valueType) $value} (List of (Answer of event)) {
   required valueType → required.
   (required equals valueType) match [
     $false {value match [$none {[]}, $some {answer to name sending event with _}]},
@@ -415,13 +415,13 @@ core {answer to U8String $name sending Type $event with (Type $valueType) $value
 }.
 
 # What sends always the same event.
-core {Type $event always (event) $sent} (Handler of event) {
+The {Type $event always (event) $sent} (Handler of event) {
   {sent} → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$nothing nothing]), $sends sends]
 }.
 
 # Whether the attributes have the one that an element needs.
-core {(List of TypeMember) $attributes have (U8String?) $needed} Boolean {
+The {(List of TypeMember) $attributes have (U8String?) $needed} Boolean {
   needed match [
     $none {true},
     $some {
@@ -432,7 +432,7 @@ core {(List of TypeMember) $attributes have (U8String?) $needed} Boolean {
 }.
 
 # The attributes of an element as HTML writes them, without its key and its answers.
-core {texts of (Type $given) $attributes for element Symbol $tag} (List of AttributeText) {
+The {texts of (Type $given) $attributes for element Symbol $tag} (List of AttributeText) {
   (attributes in given) map {
     _ $name → name.
     ((name is of an event) or (name equals $key)) match [
@@ -447,12 +447,12 @@ core {texts of (Type $given) $attributes for element Symbol $tag} (List of Attri
   }
 }.
 
-core {(U8String?) $text is one of (List of U8String) $choices} Boolean {
+The {(U8String?) $text is one of (List of U8String) $choices} Boolean {
   ((length of choices) equals 0) or (text match [$none {true}, $some {choices contains _}])
 }.
 
 # The answers of an element to events, in the order of the names.
-core {answers sending Type $event in (Type $given) $attributes} (List of (Answer of event)) {
+The {answers sending Type $event in (Type $given) $attributes} (List of (Answer of event)) {
   all answers sending event in ((attributes in given) map {
     _ $name → name.
     (name is of an event) match [
@@ -464,22 +464,22 @@ core {answers sending Type $event in (Type $given) $attributes} (List of (Answer
   })
 }.
 
-core {
+The {
   all answers sending Type $event in (List of (List of (Answer of event))) $lists
 } (List of (Answer of event)) {flattened lists}.
 
 # The key of an element, which its attributes have as a text or a number.
-core {key in (Type $given) $attributes} U8String? {
+The {key in (Type $given) $attributes} U8String? {
   first text in ((attributes in given) map {
     _ $name → name.
     (name equals $key) match [$true {text of (attributes name) for $text}, $false {nothing}]
   })
 }.
 
-core {first text in (List of (U8String?)) $texts} U8String? {first value for texts from {_}}.
+The {first text in (List of (U8String?)) $texts} U8String? {first value for texts from {_}}.
 
 # The elements and the texts in the content of an element.
-core {nodes of (Type $inner) $content} (List of Node) {
+The {nodes of (Type $inner) $content} (List of Node) {
   ((inner equals (List of Nothing)) or (inner equals HtmlText)) match [
     $true {[]},
     $false {
@@ -494,7 +494,7 @@ core {nodes of (Type $inner) $content} (List of Node) {
 }.
 
 # What answers to the events of the content of an element.
-core {handlers sending Type $event of (Type $inner) $content} (List of (Handler of event)) {
+The {handlers sending Type $event of (Type $inner) $content} (List of (Handler of event)) {
   ((event in content inner) equals Never) match [
     $true {[]},
     $false {
@@ -512,7 +512,7 @@ core {handlers sending Type $event of (Type $inner) $content} (List of (Handler 
 # attribute of an event, as `$onclick`, takes the event that the program gets, a `Handler` (`with text _`), or a list of
 # handlers, of which the first one that the event suits answers.
 # `$key` tells an element from its siblings in a list whose items move.
-core {Symbol $tag (Type $given) $attributes (Type $inner) $content} (part for ((rule of element tag around inner) $gives) sending (event of element tag with given around inner)) {
+The {Symbol $tag (Type $given) $attributes (Type $inner) $content} (part for ((rule of element tag around inner) $gives) sending (event of element tag with given around inner)) {
   event of element tag with given around inner → event.
   answers sending event in attributes → answers.
   (inner equals HtmlText) match [$true {U8String of content}, $false {nothing}] → (U8String?) html.
@@ -524,13 +524,13 @@ core {Symbol $tag (Type $given) $attributes (Type $inner) $content} (part for ((
 }.
 
 # A text. `$strong [] "text"` needs no `text`, and a list of parts does: `[text "Hello, ", $strong [] name]`.
-core {text U8String $words} (Html of Never) {(Html of Never) [$nodes [Node [$text words]], $handlers []]}.
+The {text U8String $words} (Html of Never) {(Html of Never) [$nodes [Node [$text words]], $handlers []]}.
 
 # Nothing to show.
-core {no html} (Html of Never) {(Html of Never) [$nodes [], $handlers []]}.
+The {no html} (Html of Never) {(Html of Never) [$nodes [], $handlers []]}.
 
 # Several parts as one, without an element around them.
-core {group of (List of (Type $part)) $parts} part {
+The {group of (List of (Type $part)) $parts} part {
   part [
     $nodes (flattened (parts map {_ $nodes})),
     $handlers (flattened (parts map {_ $handlers}))
@@ -539,7 +539,7 @@ core {group of (List of (Type $part)) $parts} part {
 
 # A part that is only there when a condition holds, or a text that is empty otherwise, as a word of `$class`:
 # `$class ["task", "done" when (task $done)]`.
-core {(Type $shown) $value when Boolean $condition} shown {
+The {(Type $shown) $value when Boolean $condition} shown {
   condition match [
     $true {value},
     $false {
@@ -549,7 +549,7 @@ core {(Type $shown) $value when Boolean $condition} shown {
 }.
 
 # Sends the event that a block gives for a detail of a type, which only one kind of detail has.
-core {(Block [$input (Type $read), $result (Type $event)]) $give for Reading $reads} (Handler of event) {
+The {(Block [$input (Type $read), $result (Type $event)]) $give for Reading $reads} (Handler of event) {
   {
     _ match {
       _ → detail.
@@ -560,22 +560,22 @@ core {(Block [$input (Type $read), $result (Type $event)]) $give for Reading $re
 }.
 
 # Sends an event with the text of the field, as `$oninput (with text {TodoEvent [$typed _]})`.
-core {with text (Block [$input U8String, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$text nothing])}.
+The {with text (Block [$input U8String, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$text nothing])}.
 
 # A `$select` for values of any type. The page knows each one by its position in the list:
 #
 #   $select [$value (kind among kinds), $onchange (with one of kinds {FormEvent [$chose _]})] (options for kinds named by {title of _})
-core {
+The {
   options for (List of (Type $itemType)) $items named by (Block [$input itemType, $result U8String]) $name
 } (List of (Choice of Never)) {items numbered; map {$option [$value (_ $index)] (name of (_ $item))}}.
 
 # The position of a value in a list, or nothing when the list does not have it.
-core {(Type $itemType) $chosen among (List of itemType) $items} NaturalNumber? {
+The {(Type $itemType) $chosen among (List of itemType) $items} NaturalNumber? {
   (first of (items numbered) where {(_ $item) equals chosen}) match [$none {nothing}, $some {_ $index}]
 }.
 
 # Sends an event with the value that the person chose.
-core {
+The {
   with one of (List of (Type $itemType)) $items (Block [$input itemType, $result (Type $event)]) $give
 } (Handler of event) {
   {
@@ -595,24 +595,24 @@ core {
 }.
 
 # Sends an event with whether the box is checked.
-core {with checked (Block [$input Boolean, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$checked nothing])}.
+The {with checked (Block [$input Boolean, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$checked nothing])}.
 
 # Sends an event with the key, whichever it is.
-core {with key (Block [$input Key, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$keys nothing])}.
+The {with key (Block [$input Key, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$keys nothing])}.
 
 # Sends an event with the place of the pointer.
-core {with pointer (Block [$input Pointer, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$pointer nothing])}.
+The {with pointer (Block [$input Pointer, $result (Type $event)]) $give} (Handler of event) {give for (Reading [$pointer nothing])}.
 
 # Sends an event with the files that the person chose in a field, as `$onchange (with files {TodoEvent [$chose _]})`, or left on
 # an element, with `$ondrop`. The files arrive before the event does (`files.espuki`).
-core {with files (Block [$input (List of ChosenFile), $result (Type $event)]) $give} (Handler of event) {give for (Reading [$files nothing])}.
+The {with files (Block [$input (List of ChosenFile), $result (Type $event)]) $give} (Handler of event) {give for (Reading [$files nothing])}.
 
 # The keys that change another one, in the order of their names in a combination.
-core {keys with others} (List of U8String) {["Alt", "Control", "Meta", "Shift"]}.
+The {keys with others} (List of U8String) {["Alt", "Control", "Meta", "Shift"]}.
 
 # Whether a text is the name of a key, or of a combination as `Control+Enter`. A character is what the keys write, so it has
 # no `Shift`: `A` and not `Shift+a`.
-core {U8String $name is of a key} Boolean {
+The {U8String $name is of a key} Boolean {
   (keys with others) keep {(name split by "+") contains _} → others.
   others map {_ joined with "+"}; separated by "" → start.
   U8String of (((List of Char) of name) without first (length of ((List of Char) of start))) → key.
@@ -622,7 +622,7 @@ core {U8String $name is of a key} Boolean {
 
 # Sends an event only for a key or a combination, as `$onkeydown ((TodoEvent [$added (nothing)]) on key "Enter")`. The
 # browser does nothing else with it. An element can answer to several ones: `[saved on key "Enter", left on key "Escape"]`.
-core {(Type $event) $sent on key U8String $name} (Handler of event) {
+The {(Type $event) $sent on key U8String $name} (Handler of event) {
   assert (name is of a key) because "A key has the name that browsers give it, such as `Enter`, after the others of a combination in this order: `Alt+Control+Meta+Shift+Enter`. A character has no `Shift`.".
   {sent} → (Block [$input EventDetail, $result event?]) sends.
   (Handler of event) [$reads (Reading [$key name]), $sends sends]
@@ -630,7 +630,7 @@ core {(Type $event) $sent on key U8String $name} (Handler of event) {
 
 # A part whose events become other ones, so that a component can be inside another one:
 # `(counter (page $left)) as {PageEvent [$left _]}`.
-core {
+The {
   (Type $part) $html as (Block [$input (event of part part)!, $result (Type $outer)]) $wrap
 } (part for (place of part) sending outer) {
   (part for (place of part) sending outer) [
@@ -644,7 +644,7 @@ core {
 }.
 
 # The place in the rules for the type of a part.
-core {place of Type $part} U8String {
+The {place of Type $part} U8String {
   (event of part part)! → event.
   first of (entries of (places sending event)) where {(_ $value) equals part}; _! $key
 }.
@@ -675,7 +675,7 @@ Struct [$name U8String, $alt Boolean, $control Boolean, $meta Boolean, $shift Bo
 Struct [$x Float64, $y Float64, $windowX Float64, $windowY Float64, $button Integer] → Pointer.
 
 # What a browser says about an event. Its message has the files that it sent, and the program gets the ones that arrived.
-core {DetailWith Type $fileType} Type {
+The {DetailWith Type $fileType} Type {
   Sum [
     $nothing Nothing,
     $text U8String,
@@ -711,15 +711,15 @@ Struct [
 # An address that a page can open. It cannot run code, as the ones that start with `javascript:` do.
 U8String made by [
   # An address that the program writes.
-  core {url U8String $address} Url {
+  The {url U8String $address} Url {
     assert (address is safe) because "An address has no spaces, and it is a path or starts with `https:`, `http:`, `mailto:`, `tel:`, `blob:` or `data:image/`.".
     Url of address
   },
   # The address in a text from outside, if it is safe.
-  core {url from U8String $address} Url? {(address is safe) match [$true {Url of address}, $false {nothing}]}
+  The {url from U8String $address} Url? {(address is safe) match [$true {Url of address}, $false {nothing}]}
 ] → Url.
 
-core {U8String $address is safe} Boolean {
+The {U8String $address is safe} Boolean {
   (List of Char) of address → characters.
   (characters any {_ at most " "}) match [
     $true {false},
@@ -741,17 +741,17 @@ core {U8String $address is safe} Boolean {
 U8String made by [
   # A text of HTML from a source that the program trusts. The browser runs the code in it, so it must never have what
   # somebody else wrote.
-  core {trusted html U8String $text} HtmlText {HtmlText of text}
+  The {trusted html U8String $text} HtmlText {HtmlText of text}
 ] → HtmlText.
 
 # An attribute with its value as HTML writes it, or without one when the element does not have the attribute.
 Struct [$name U8String, $text U8String?] → AttributeText.
 
 # How many events a part of a page answers to.
-core {listeners in Node $node} NaturalNumber {node match [$text {0}, $element {_ $handlers}]}.
+The {listeners in Node $node} NaturalNumber {node match [$text {0}, $element {_ $handlers}]}.
 
 # The attributes of an element with the ones that it has when the program says nothing else.
-core {
+The {
   attributes (Map [$key U8String, $value U8String]) $written of U8String $tag with the usual ones
 } (Map [$key U8String, $value U8String]) {
   # Without a type, a browser sends the form around a button at each click.
@@ -763,7 +763,7 @@ core {
   ]
 }.
 
-core {attributes (Map [$key U8String, $value U8String]) $written of a time} (Map [$key U8String, $value U8String]) {
+The {attributes (Map [$key U8String, $value U8String]) $written of a time} (Map [$key U8String, $value U8String]) {
   # A screen reader does not read each change of a countdown, also inside a part whose changes it reads.
   ((written at "until") has a value) match [
     $true {
@@ -781,7 +781,7 @@ core {attributes (Map [$key U8String, $value U8String]) $written of a time} (Map
   ]
 }.
 
-core {
+The {
   element U8String $tag with (List of AttributeText) $attributes and key U8String? $key answering (List of Listener) $listeners around (List of Node) $children or html U8String? $html
 } Node {
   attributes fold from ((Map [$key U8String, $value U8String]) of []) {

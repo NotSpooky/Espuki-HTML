@@ -20,7 +20,7 @@ Struct [$photos (List of Photo), $problems (List of U8String), $chosen NaturalNu
 Sum [$arrived (List of ChosenFile), $pressed NaturalNumber] → PhotosEvent.
 
 # The end of the name of a photo for its type. The page takes no other types: a drawing of SVG can have code.
-core {photo types} (Map [$key U8String, $value U8String]) {
+The {photo types} (Map [$key U8String, $value U8String]) {
   (Map [$key U8String, $value U8String]) of [
     [$key "image/avif", $value "avif"],
     [$key "image/gif", $value "gif"],
@@ -30,7 +30,7 @@ core {photo types} (Map [$key U8String, $value U8String]) {
   ]
 }.
 
-core {photo item Photo $photo at NaturalNumber $place in Photos $state} (Item of PhotosEvent) {
+The {photo item Photo $photo at NaturalNumber $place in Photos $state} (Item of PhotosEvent) {
   (state $chosen) equals place → isChosen.
   $li [$key (U8String of (photo $address)), $class ["photo", "chosen" when isChosen]] [
     $img [$src (photo $address), $alt (photo $name)] [],
@@ -38,7 +38,7 @@ core {photo item Photo $photo at NaturalNumber $place in Photos $state} (Item of
   ]
 }.
 
-core {photos page Photos $state} (Html of PhotosEvent) {
+The {photos page Photos $state} (Html of PhotosEvent) {
   state $photos → photos.
   $main [] [
     $h1 [] "Photos",
@@ -65,7 +65,7 @@ Sum [
   $bad U8String
 ] → Arrived.
 
-core {arrived ChosenFile $chosen} Arrived {
+The {arrived ChosenFile $chosen} Arrived {
   chosen match [
     $refused {
       _ → refused.
@@ -98,18 +98,18 @@ core {arrived ChosenFile $chosen} Arrived {
   ]
 }.
 
-core {Photos $state with Photo $photo} Photos {state with [$photos ((state $photos) followed by [photo])]}.
+The {Photos $state with Photo $photo} Photos {state with [$photos ((state $photos) followed by [photo])]}.
 
-core {Photos $state with problem U8String $problem} Photos {state with [$problems ((state $problems) followed by [problem])]}.
+The {Photos $state with problem U8String $problem} Photos {state with [$problems ((state $problems) followed by [problem])]}.
 
-core {Photos $state without problems} Photos {state with [$problems []]}.
+The {Photos $state without problems} Photos {state with [$problems []]}.
 
-core {Photos $state choosing NaturalNumber $place} Photos {state with [$chosen place]}.
+The {Photos $state choosing NaturalNumber $place} Photos {state with [$chosen place]}.
 
-core {rest of (List of ChosenFile) $files} (List of ChosenFile) {files without first 1}.
+The {rest of (List of ChosenFile) $files} (List of ChosenFile) {files without first 1}.
 
 # Keeps the photos of some files, and gives the state with them.
-shell {Photos $state after keeping (List of ChosenFile) $files} Photos {
+To {Photos $state after keeping (List of ChosenFile) $files} Photos {
   first of files; match [
     $none {state},
     $some {
@@ -128,16 +128,16 @@ shell {Photos $state after keeping (List of ChosenFile) $files} Photos {
   ]
 }.
 
-shell {Photos $state then PhotosEvent $event} Photos {
+To {Photos $state then PhotosEvent $event} Photos {
   event match [
     $arrived {(state without problems) after keeping _},
     $pressed {state choosing _}
   ]
 }.
 
-core {no photos} Photos {Photos [$photos [], $problems [], $chosen nothing]}.
+The {no photos} Photos {Photos [$photos [], $problems [], $chosen nothing]}.
 
-shell {main} Nothing {
+To {main} Nothing {
   # The photos of the last times stay there.
   made folder (FilePath of "examples/files/photos"); match [
     $failed {throw (_ $message)},

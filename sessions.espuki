@@ -37,32 +37,32 @@ import "time".
 import "times.espuki" only [{time now}].
 
 # A text that nobody can guess, for a key, the name of a page or the cookie of a visitor.
-core {secret in (Result of (byte list) or SystemError) $bytes} (Result of U8String or SystemError) {
+The {secret in (Result of (byte list) or SystemError) $bytes} (Result of U8String or SystemError) {
   bytes match [$failed {[$failed _]}, $succeeded {[$succeeded (hexadecimal text of _)]}]
 }.
 
 input {new secret} (Result of U8String or SystemError) {random list of 16 bytes; secret in _}.
 
 # The text that a program has for the visitor whose cookie has a secret. Nobody can get the secret from it.
-core {visitor with secret U8String $secret} U8String {hexadecimal text of (sha256 of (utf8 bytes of secret))}.
+The {visitor with secret U8String $secret} U8String {hexadecimal text of (sha256 of (utf8 bytes of secret))}.
 
 # The cookie of a visitor: the secret, and how many seconds the browser keeps it. Without them, it keeps it until it closes.
 Struct [$secret U8String, $seconds NaturalNumber?] → VisitorCookie.
 
 # The cookie of a browser that came without one.
-core {cookie of a guest with secret U8String $secret} VisitorCookie {VisitorCookie [$secret secret, $seconds nothing]}.
+The {cookie of a guest with secret U8String $secret} VisitorCookie {VisitorCookie [$secret secret, $seconds nothing]}.
 
 # A visitor that a browser becomes. The browser can get the cookie once the program saved what belongs to the visitor.
 Struct [$cookie VisitorCookie, $isSaved Boolean] → NewVisitor.
 
 # The time that a browser has to come for its new visitor before its other pages load again without it.
-core {time to become a visitor} NaturalNumber {10000}.
+The {time to become a visitor} NaturalNumber {10000}.
 
 # How many pages the server keeps at the same time.
-core {page limit} NaturalNumber {10000}.
+The {page limit} NaturalNumber {10000}.
 
 # How many files the server keeps for a page.
-core {file limit} NaturalNumber {1000}.
+The {file limit} NaturalNumber {1000}.
 
 # What goes to the browser of a page: a new connection, a message, the time, which also finds out whether the browser is still
 # there, or the end.
@@ -74,7 +74,7 @@ Struct [$after NaturalNumber?, $isHidden Boolean] → BrowserState.
 
 # A page: what it hears, what goes to its browser, the last connection, how many there were, the events that the program wants
 # when the first browser comes and when the page ends, and the files that arrived, with the bytes of all of them.
-core {OpenPage of Type $event} Type {
+The {OpenPage of Type $event} Type {
   Struct [
     $news (Queue of (News of event)),
     $outbox (Queue of Telling),
@@ -93,12 +93,12 @@ core {OpenPage of Type $event} Type {
 }.
 
 # The pages, with the names that `name of page _ for _` gives.
-core {Pages of Type $event} Type {Map [$key U8String, $value (OpenPage of event)]}.
+The {Pages of Type $event} Type {Map [$key U8String, $value (OpenPage of event)]}.
 
-core {no pages for Type $event} (Pages of event) {(Pages of event) of []}.
+The {no pages for Type $event} (Pages of event) {(Pages of event) of []}.
 
 # The name of a page: the text that its browser has for it, and its visitor, so nobody else can use the page.
-core {name of page U8String $session for U8String $visitor} U8String {[session, visitor] separated by "/"}.
+The {name of page U8String $session for U8String $visitor} U8String {[session, visitor] separated by "/"}.
 
 # A browser that comes for a page: the number of its connection, or that the page is not there.
 Sum [$back NaturalNumber, $unknown Nothing] → Visit.
@@ -107,7 +107,7 @@ Sum [$back NaturalNumber, $unknown Nothing] → Visit.
 Struct [$page U8String, $file U8String, $size NaturalNumber, $uploads Uploads] → Upload.
 
 # What the server hears about its pages.
-core {PagesNews of Type $event} Type {
+The {PagesNews of Type $event} Type {
   Sum [
     # The answer is whether the server has a place for the page.
     $opened (Struct [$name U8String, $page (OpenPage of event), $taken (Deferred of Boolean)]),
@@ -145,7 +145,7 @@ core {PagesNews of Type $event} Type {
 }.
 
 # A page before its first event. One that starts with the request for its document has no connection yet.
-core {
+The {
   new page hearing (Queue of (News of (Type $event))) $news and telling (Queue of Telling) $outbox through SystemStream? $connection with arrival event? $arrival and end event? $end
 } (OpenPage of event) {
   (OpenPage of event) [
@@ -163,83 +163,83 @@ core {
   ]
 }.
 
-core {
+The {
   opened (OpenPage of (Type $event)) $page as U8String $name answering (Deferred of Boolean) $taken
 } (PagesNews of event) {(PagesNews of event) [$opened [$name name, $page page, $taken taken]]}.
 
-core {
+The {
   visited U8String $name with version NaturalNumber $version through SystemStream $connection answering (Deferred of Visit) $visit for Type $event
 } (PagesNews of event) {
   (PagesNews of event) [$visited [$name name, $version version, $connection connection, $visit visit]]
 }.
 
-core {left U8String $name after connection NaturalNumber $number for Type $event} (PagesNews of event) {(PagesNews of event) [$left [$name name, $number number]]}.
+The {left U8String $name after connection NaturalNumber $number for Type $event} (PagesNews of event) {(PagesNews of event) [$left [$name name, $number number]]}.
 
-core {ended U8String $name for Type $event} (PagesNews of event) {(PagesNews of event) [$ended name]}.
+The {ended U8String $name for Type $event} (PagesNews of event) {(PagesNews of event) [$ended name]}.
 
-core {renewing VisitorRequest $asked for Type $event} (PagesNews of event) {(PagesNews of event) [$renewing asked]}.
+The {renewing VisitorRequest $asked for Type $event} (PagesNews of event) {(PagesNews of event) [$renewing asked]}.
 
-core {
+The {
   collecting U8String $name answering (Deferred of (VisitorCookie?)) $cookie for Type $event
 } (PagesNews of event) {(PagesNews of event) [$collecting [$name name, $cookie cookie]]}.
 
-core {renewed U8String $name for Type $event} (PagesNews of event) {(PagesNews of event) [$renewed name]}.
+The {renewed U8String $name for Type $event} (PagesNews of event) {(PagesNews of event) [$renewed name]}.
 
-core {
+The {
   said (List of BrowserMessage) $messages by BrowserState $browser in U8String $name answering (Deferred of Boolean) $taken for Type $event
 } (PagesNews of event) {
   (PagesNews of event) [$said [$name name, $messages messages, $browser browser, $taken taken]]
 }.
 
-core {beat for Type $event with everybody Boolean $isForEverybody} (PagesNews of event) {(PagesNews of event) [$beat [$isForEverybody isForEverybody]]}.
+The {beat for Type $event with everybody Boolean $isForEverybody} (PagesNews of event) {(PagesNews of event) [$beat [$isForEverybody isForEverybody]]}.
 
-core {sending Upload $upload answering (Deferred of Boolean) $taken for Type $event} (PagesNews of event) {(PagesNews of event) [$sending [$upload upload, $taken taken]]}.
+The {sending Upload $upload answering (Deferred of Boolean) $taken for Type $event} (PagesNews of event) {(PagesNews of event) [$sending [$upload upload, $taken taken]]}.
 
-core {cut Upload $upload for Type $event} (PagesNews of event) {(PagesNews of event) [$cut upload]}.
+The {cut Upload $upload for Type $event} (PagesNews of event) {(PagesNews of event) [$cut upload]}.
 
-core {telling JsonText $message} Telling {Telling [$message message]}.
+The {telling JsonText $message} Telling {Telling [$message message]}.
 
-core {connected SystemStream $connection} Telling {Telling [$connected connection]}.
+The {connected SystemStream $connection} Telling {Telling [$connected connection]}.
 
-core {beat} Telling {Telling [$beat nothing]}.
+The {beat} Telling {Telling [$beat nothing]}.
 
-core {end of page} Telling {Telling [$ended nothing]}.
+The {end of page} Telling {Telling [$ended nothing]}.
 
-core {
+The {
   (Pages of (Type $event)) $open and U8String $name showing (OpenPage of event) $page
 } (Pages of event) {open with name as page}.
 
-core {(Pages of (Type $event)) $open except U8String $name} (Pages of event) {open without name}.
+The {(Pages of (Type $event)) $open except U8String $name} (Pages of event) {open without name}.
 
 # The page once its browser is back through another connection.
-core {(OpenPage of (Type $event)) $page visited through SystemStream $connection} (OpenPage of event) {
+The {(OpenPage of (Type $event)) $page visited through SystemStream $connection} (OpenPage of event) {
   page with [$connection connection, $isHidden false, $visits ((page $visits) plus 1)!]
 }.
 
-core {visit of (OpenPage of (Type $event)) $page} Visit {Visit [$back (page $visits)]}.
+The {visit of (OpenPage of (Type $event)) $page} Visit {Visit [$back (page $visits)]}.
 
-core {unknown page} Visit {Visit [$unknown nothing]}.
+The {unknown page} Visit {Visit [$unknown nothing]}.
 
-core {(OpenPage of (Type $event)) $page was never seen} Boolean {(page $visits) equals 0}.
+The {(OpenPage of (Type $event)) $page was never seen} Boolean {(page $visits) equals 0}.
 
 # Whether the server has a place for one more page.
-core {(Pages of (Type $event)) $open has a place for (OpenPage of event) $page} Boolean {
+The {(Pages of (Type $event)) $open has a place for (OpenPage of event) $page} Boolean {
   ((length of open) less than (page limit)) and ((not (page was never seen)) or ((count of (entries of open) where {(_ $value) was never seen}) less than (waiting page limit)))
 }.
 
 # Gives a page the event of the program for the first browser that comes, if there is one.
-shell {welcome a browser to (OpenPage of (Type $event)) $page} Nothing {
+To {welcome a browser to (OpenPage of (Type $event)) $page} Nothing {
   (page $arrival) match [$none {nothing}, $some {put (program news _) in (page $news)}]
 }.
 
 # Ends a page, which first gets the event of the program for its end, if there is one.
-shell {end (OpenPage of (Type $event)) $page} Nothing {
+To {end (OpenPage of (Type $event)) $page} Nothing {
   (page $end) match [$none {nothing}, $some {put (program news _) in (page $news)}].
   put (last news for event) in (page $news).
 }.
 
 # Ends some pages whose browser has another visitor now, and makes it load their addresses again as that one.
-shell {load again each of (List of (OpenPage of (Type $event))) $pages} Nothing {
+To {load again each of (List of (OpenPage of (Type $event))) $pages} Nothing {
   first of pages; match [
     $none {nothing},
     $some {
@@ -251,23 +251,23 @@ shell {load again each of (List of (OpenPage of (Type $event))) $pages} Nothing 
   ]
 }.
 
-shell {leave SystemStream? $connection} Nothing {connection match [$none {nothing}, $some {end _}]}.
+To {leave SystemStream? $connection} Nothing {connection match [$none {nothing}, $some {end _}]}.
 
 # Closes a connection that nobody uses any more.
-shell {end SystemStream $connection} Nothing {
+To {end SystemStream $connection} Nothing {
   (close connection) match [
     $failed {nothing because "a connection that is over has nothing more to lose"},
     $succeeded {nothing}
   ]
 }.
 
-core {
+The {
   (OpenPage of (Type $event)) $page had its last connection NaturalNumber $number
 } Boolean {(page $visits) equals number}.
 
 # The messages of a request that a page does not have yet. The browser sends them again when it got no answer, and a request that the
 # network held can even arrive after the next ones.
-core {
+The {
   new ones of (List of BrowserMessage) $messages after NaturalNumber? $after others in (OpenPage of (Type $event)) $page
 } (List of BrowserMessage) {
   (after or (page $heard)) → before.
@@ -278,7 +278,7 @@ core {
 }.
 
 # The page once it has some messages. A request that does not say how many came before it does not count.
-core {
+The {
   (OpenPage of (Type $event)) $page after hearing (List of BrowserMessage) $messages from BrowserState $browser
 } (OpenPage of event) {
   ((browser $after) has a value) match [$true {length of messages}, $false {0}] → more.
@@ -286,7 +286,7 @@ core {
 }.
 
 # The pages whose browser has to hear something now, with what goes to it.
-core {
+The {
   outboxes for a beat in (Pages of (Type $event)) $open with everybody Boolean $isForEverybody
 } (List of (Queue of Telling)) {
   ((entries of open) keep {
@@ -295,7 +295,7 @@ core {
   }) map {(_ $value) $outbox}
 }.
 
-shell {beat in each of (List of (Queue of Telling)) $outboxes} Nothing {
+To {beat in each of (List of (Queue of Telling)) $outboxes} Nothing {
   first of outboxes; match [
     $none {nothing},
     $some {
@@ -305,18 +305,18 @@ shell {beat in each of (List of (Queue of Telling)) $outboxes} Nothing {
   ]
 }.
 
-core {(OpenPage of (Type $event)) $page can take Upload $upload} Boolean {
+The {(OpenPage of (Type $event)) $page can take Upload $upload} Boolean {
   ((length of (page $files)) less than (file limit)) and ((upload $size) at most (((upload $uploads) $limit) minus (page $bytes))!)
 }.
 
-core {(OpenPage of (Type $event)) $page with Upload $upload} (OpenPage of event) {
+The {(OpenPage of (Type $event)) $page with Upload $upload} (OpenPage of event) {
   page with [
     $files ((page $files) followed by [upload $file]),
     $bytes ((page $bytes) plus (upload $size))!
   ]
 }.
 
-core {(OpenPage of (Type $event)) $page without Upload $upload} (OpenPage of event) {
+The {(OpenPage of (Type $event)) $page without Upload $upload} (OpenPage of event) {
   ((page $files) contains (upload $file)) match [
     $false {page},
     $true {
@@ -328,7 +328,7 @@ core {(OpenPage of (Type $event)) $page without Upload $upload} (OpenPage of eve
   ]
 }.
 
-core {
+The {
   (OpenPage of (Type $event)) $page before the visitor with secret U8String $secret
 } (OpenPage of event) {
   page with [
@@ -337,14 +337,14 @@ core {
 }.
 
 # Whether the program saved what belongs to the last visitor that a page asked for.
-core {(OpenPage of (Type $event)) $page expects U8String $visitor} Boolean {
+The {(OpenPage of (Type $event)) $page expects U8String $visitor} Boolean {
   (page $newVisitor) match [
     $none {false},
     $some {(visitor with secret ((_ $cookie) $secret)) equals visitor}
   ]
 }.
 
-core {
+The {
   (OpenPage of (Type $event)) $page with its new visitor saved for NaturalNumber? $seconds seconds
 } (OpenPage of event) {
   (page $newVisitor) match [
@@ -359,7 +359,7 @@ core {
 }.
 
 # The cookie that the browser of a page gets, or nothing when no visitor waits for it.
-core {cookie for the page U8String $name in (Pages of (Type $event)) $open} VisitorCookie? {
+The {cookie for the page U8String $name in (Pages of (Type $event)) $open} VisitorCookie? {
   (open at name) match [
     $none {nothing},
     $some {
@@ -372,7 +372,7 @@ core {cookie for the page U8String $name in (Pages of (Type $event)) $open} Visi
 }.
 
 # The other pages of the visitor of a page. Their names have the visitor at the end (`name of page _ for _`).
-core {pages beside U8String $name in (Pages of (Type $event)) $open} (List of (OpenPage of event)) {
+The {pages beside U8String $name in (Pages of (Type $event)) $open} (List of (OpenPage of event)) {
   last of (name split by "/") → visitor.
   ((entries of open) keep {
     _ $key → other.
@@ -380,15 +380,15 @@ core {pages beside U8String $name in (Pages of (Type $event)) $open} (List of (O
   }) map {_ $value}
 }.
 
-core {path of Upload $upload} FilePath {((upload $uploads) $folder) with file (upload $file)}.
+The {path of Upload $upload} FilePath {((upload $uploads) $folder) with file (upload $file)}.
 
-core {rest of (List of (Type $item)) $items} (List of item) {items without first 1}.
+The {rest of (List of (Type $item)) $items} (List of item) {items without first 1}.
 
-core {warning U8String $problem} TerminalText {TerminalText of problem}.
+The {warning U8String $problem} TerminalText {TerminalText of problem}.
 
-core {system warning SystemError $problem} TerminalText {TerminalText of (message of problem)}.
+The {system warning SystemError $problem} TerminalText {TerminalText of (message of problem)}.
 
-shell {
+To {
   pass (List of BrowserMessage) $messages on to (Queue of (News of (Type $event))) $page
 } Nothing {
   first of messages; match [
@@ -401,7 +401,7 @@ shell {
 }.
 
 # Deletes the files of a page. The ones that the program keeps are also at another place.
-shell {delete (List of U8String) $files in FilePath $folder} Nothing {
+To {delete (List of U8String) $files in FilePath $folder} Nothing {
   first of files; match [
     $none {nothing},
     $some {
@@ -411,10 +411,10 @@ shell {delete (List of U8String) $files in FilePath $folder} Nothing {
   ]
 }.
 
-shell {delete the files of (OpenPage of (Type $event)) $page in Uploads? $uploads} Nothing {uploads match [$none {nothing}, $some {delete (page $files) in (_ $folder)}]}.
+To {delete the files of (OpenPage of (Type $event)) $page in Uploads? $uploads} Nothing {uploads match [$none {nothing}, $some {delete (page $files) in (_ $folder)}]}.
 
 # Knows the pages, and gives each one what its browser says.
-shell {
+To {
   hear (Queue of (PagesNews of (Type $event))) $news for (Pages of event) $open with files in Uploads? $uploads
 } Nothing {
   (take from news) match [
@@ -582,7 +582,7 @@ shell {
 
 # Writes to the browser of a page through its last connection, until the page ends. Nothing gets lost before the first
 # connection: a browser that comes says which version it has, and gets what it misses.
-shell {
+To {
   tell browser from (Queue of Telling) $outbox as U8String $session through SystemStream? $connection
 } Nothing {
   (take from outbox) match [
@@ -609,10 +609,10 @@ shell {
 }.
 
 # The time that a browser has to take a message before the server closes its connection.
-core {writing time} NaturalNumber {30000}.
+The {writing time} NaturalNumber {30000}.
 
 # Sends bytes to a browser. When they do not arrive, the browser comes back through another connection.
-shell {send (byte list) $content to browser SystemStream $connection} Nothing {
+To {send (byte list) $content to browser SystemStream $connection} Nothing {
   (result of (async {write content to connection}) within (writing time) milliseconds) match [
     $failed {
       end connection.
@@ -631,21 +631,21 @@ shell {send (byte list) $content to browser SystemStream $connection} Nothing {
 }.
 
 # The start of the changes of a page: its name, and the time of the server for the countdowns.
-core {session start U8String $session at NaturalNumber $now} (byte list) {
+The {session start U8String $session at NaturalNumber $now} (byte list) {
   (start of answer "200 OK" with ["content-type: text/event-stream; charset=utf-8", "x-accel-buffering: no"]) followed by (utf8 bytes of (["event: session\ndata: ", session, "\n\n"] separated by ""); followed by (time event now))
 }.
 
-core {event with JsonText $message} (byte list) {utf8 bytes of (["data: ", message $text, "\n\n"] separated by "")}.
+The {event with JsonText $message} (byte list) {utf8 bytes of (["data: ", message $text, "\n\n"] separated by "")}.
 
 # The time of the server, in milliseconds since the start of 1970.
-core {time event NaturalNumber $now} (byte list) {
+The {time event NaturalNumber $now} (byte list) {
   utf8 bytes of (["event: time\ndata: ", U8String of now, "\n\n"] separated by "")
 }.
 
-shell {moment now} NaturalNumber {time now; match [$failed {throw (message of _)}, $succeeded {_}]}.
+To {moment now} NaturalNumber {time now; match [$failed {throw (message of _)}, $succeeded {_}]}.
 
-shell {tell (byte list) $content through SystemStream? $connection} Nothing {connection match [$none {nothing}, $some {send content to browser _}]}.
+To {tell (byte list) $content through SystemStream? $connection} Nothing {connection match [$none {nothing}, $some {send content to browser _}]}.
 
 # How many pages can wait at the same time for a browser that never came. Search engines and programs that only read the first
 # answer leave such pages behind.
-core {waiting page limit} NaturalNumber {1000}.
+The {waiting page limit} NaturalNumber {1000}.

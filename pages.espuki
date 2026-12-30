@@ -55,7 +55,7 @@ Struct [
   $detail (DetailWith SentFile)
 ] → SentEvent.
 
-core {(DetailWith SentFile) $sent from FilePath $folder} EventDetail? {
+The {(DetailWith SentFile) $sent from FilePath $folder} EventDetail? {
   sent match [
     $nothing {EventDetail [$nothing nothing]},
     $text {EventDetail [$text _]},
@@ -72,9 +72,9 @@ core {(DetailWith SentFile) $sent from FilePath $folder} EventDetail? {
   ]
 }.
 
-core {no message because U8String $problem} (Result of BrowserMessage) {[$failed (ValidationError [$message problem])]}.
+The {no message because U8String $problem} (Result of BrowserMessage) {[$failed (ValidationError [$message problem])]}.
 
-core {message of SentMessage $sent from FilePath $folder} (Result of BrowserMessage) {
+The {message of SentMessage $sent from FilePath $folder} (Result of BrowserMessage) {
   sent match [
     $drawn {[$succeeded (BrowserMessage [$drawn _])]},
     $visited {
@@ -103,12 +103,12 @@ core {message of SentMessage $sent from FilePath $folder} (Result of BrowserMess
 }.
 
 # The message in a value that comes from the browser. The files of the page are in a folder.
-core {
+The {
   browser message in Json $given (with files in FilePath $folder or (FilePath of "."))
 } (Result of BrowserMessage) {(value of SentMessage in given) then {message of _ from folder}}.
 
 # The message in a text that comes from the browser.
-core {
+The {
   browser message in U8String $text (with files in FilePath $folder or (FilePath of "."))
 } (Result of BrowserMessage) {
   (json value of text) match [$failed {[$failed _]}, $succeeded {browser message in _ with files in folder}]
@@ -118,7 +118,7 @@ core {
 
 # The place among all the listeners of a page of the first one that an event of an element suits. The element is at a path in
 # some nodes, and `before` counts the listeners before them.
-core {
+The {
   listener for U8String $name with EventDetail $detail at (List of NaturalNumber) $path in (List of Node) $nodes after NaturalNumber $before
 } NaturalNumber? {
   (first of path) or 0 → place.
@@ -152,7 +152,7 @@ core {
 }.
 
 # Whether the details of an event have what an element reads, so that a page cannot send anything else.
-core {EventDetail $detail suits Reading $reads} Boolean {
+The {EventDetail $detail suits Reading $reads} Boolean {
   detail match [
     $nothing {reads equals (Reading [$nothing nothing])},
     $text {reads equals (Reading [$text nothing])},
@@ -166,7 +166,7 @@ core {EventDetail $detail suits Reading $reads} Boolean {
 }.
 
 # The event of the program that an event of the browser stands for, if the page answers to it.
-core {answer of (Html of (Type $event)) $html to BrowserEvent $happened} event? {
+The {answer of (Html of (Type $event)) $html to BrowserEvent $happened} event? {
   listener for (happened $name) with (happened $detail) at (happened $path) in (html $nodes) after 0; match [
     $none {nothing},
     $some {(((html $handlers) at _) $sends) of (happened $detail)}
@@ -178,9 +178,9 @@ core {answer of (Html of (Type $event)) $html to BrowserEvent $happened} event? 
 # A member of a JSON object, or none when the object does not have it.
 Struct [$name U8String, $value JsonText?] → Member.
 
-core {member U8String $name as JsonText? $value} Member {Member [$name name, $value value]}.
+The {member U8String $name as JsonText? $value} Member {Member [$name name, $value value]}.
 
-core {object with (List of Member) $members} JsonText {
+The {object with (List of Member) $members} JsonText {
   json of (members fold from ((Map [$key U8String, $value JsonText]) of []) {
     _ → step.
     ((step $item) $value) match [
@@ -190,9 +190,9 @@ core {object with (List of Member) $members} JsonText {
   })
 }.
 
-core {(U8String?) $text as json} JsonText? {text match [$none {nothing}, $some {json of _}]}.
+The {(U8String?) $text as json} JsonText? {text match [$none {nothing}, $some {json of _}]}.
 
-core {Reading $reads as json} JsonText {
+The {Reading $reads as json} JsonText {
   reads match [
     $nothing {json of "nothing"},
     $text {json of "text"},
@@ -206,10 +206,10 @@ core {Reading $reads as json} JsonText {
 }.
 
 # The name of each event with what the element reads from it.
-core {(List of Listener) $listeners as json} JsonText {json of (listeners map {json of [json of (_ $event), (_ $reads) as json]})}.
+The {(List of Listener) $listeners as json} JsonText {json of (listeners map {json of [json of (_ $event), (_ $reads) as json]})}.
 
 # A node: a text, or an object for an element.
-core {Node $node as json} JsonText {
+The {Node $node as json} JsonText {
   node match [
     $text {json of _},
     $element {
@@ -226,7 +226,7 @@ core {Node $node as json} JsonText {
 }.
 
 # The children of an element in a new version.
-core {(List of NewChild) $children as json} JsonText {
+The {(List of NewChild) $children as json} JsonText {
   json of (children map {
     _ match [
       $same {
@@ -261,11 +261,11 @@ core {(List of NewChild) $children as json} JsonText {
 # --- What a browser has of a page ---
 
 # A version of a page.
-core {Version of Type $event} Type {Struct [$number NaturalNumber, $html (Html of event)]}.
+The {Version of Type $event} Type {Struct [$number NaturalNumber, $html (Html of event)]}.
 
 # A version that a browser is drawing, with what is new in it, which the browser gets again when it comes back without it, and the
 # number of the last event that the program had seen.
-core {Sent of Type $event} Type {
+The {Sent of Type $event} Type {
   Struct [
     $version (Version of event),
     $changes (List of NewChild)?,
@@ -277,7 +277,7 @@ core {Sent of Type $event} Type {
 # that it knows that the program has seen, the last address where the program sent the person, and whether a browser joined the
 # page. A browser that comes back gets that address again, and only goes there when it did not before. Until one joins, the
 # program makes no messages: the document has the first version, and a search engine needs no more.
-core {Screen of Type $event} Type {
+The {Screen of Type $event} Type {
   Struct [
     $shown (Version of event),
     $drawing (Sent of event)?,
@@ -288,7 +288,7 @@ core {Screen of Type $event} Type {
 }.
 
 # The page of a browser that shows nothing yet.
-core {empty screen for Type $event} (Screen of event) {
+The {empty screen for Type $event} (Screen of event) {
   (Screen of event) [
     $shown ((Version of event) [$number 0, $html (no html)]),
     $drawing nothing,
@@ -299,11 +299,11 @@ core {empty screen for Type $event} (Screen of event) {
 }.
 
 # The screen of a page that starts with its document, before a browser joins it.
-core {empty document for Type $event} (Screen of event) {(empty screen for event) with [$isJoined false]}.
+The {empty document for Type $event} (Screen of event) {(empty screen for event) with [$isJoined false]}.
 
-core {(Screen of (Type $event)) $screen joined} (Screen of event) {screen with [$isJoined true]}.
+The {(Screen of (Type $event)) $screen joined} (Screen of event) {screen with [$isJoined true]}.
 
-core {message of (Sent of (Type $event)) $sent} JsonText {
+The {message of (Sent of (Type $event)) $sent} JsonText {
   (sent $changes) match [$none {nothing}, $some {_ as json}] → (JsonText?) children.
   object with [
     member "version" as (json of ((sent $version) $number)),
@@ -313,11 +313,11 @@ core {message of (Sent of (Type $event)) $sent} JsonText {
 }.
 
 # The newest version that the program made for a browser.
-core {newest page of (Screen of (Type $event)) $screen} (Html of event) {
+The {newest page of (Screen of (Type $event)) $screen} (Html of event) {
   (screen $drawing) match [$none {(screen $shown) $html}, $some {(_ $version) $html}]
 }.
 
-core {(Screen of (Type $event)) $screen going to Url $address as Way $way} (Screen of event) {
+The {(Screen of (Type $event)) $screen going to Url $address as Way $way} (Screen of event) {
   (screen $destination) match [
     $none {
       screen with [$destination (Destination [$number 1, $address address, $way way])]
@@ -338,7 +338,7 @@ core {(Screen of (Type $event)) $screen going to Url $address as Way $way} (Scre
 }.
 
 # The screen once the browser shows a version.
-core {(Screen of (Type $event)) $screen after drawing NaturalNumber $number} (Screen of event) {
+The {(Screen of (Type $event)) $screen after drawing NaturalNumber $number} (Screen of event) {
   (screen $drawing) match [
     $none {screen},
     $some {
@@ -349,7 +349,7 @@ core {(Screen of (Type $event)) $screen after drawing NaturalNumber $number} (Sc
 }.
 
 # The page that a person saw when an event happened, if the program still knows it.
-core {page of (Screen of (Type $event)) $screen in version NaturalNumber $number} (Html of event) {
+The {page of (Screen of (Type $event)) $screen in version NaturalNumber $number} (Html of event) {
   (screen $drawing) match [
     $none {screen $shown},
     $some {
@@ -361,11 +361,11 @@ core {page of (Screen of (Type $event)) $screen in version NaturalNumber $number
 }.
 
 # What to do after a new page: the screen from now on, and the message for the browser, if it needs one.
-core {Drawing of Type $event} Type {Struct [$screen (Screen of event), $message JsonText?]}.
+The {Drawing of Type $event} Type {Struct [$screen (Screen of event), $message JsonText?]}.
 
 # Draws a page after the program saw the events up to a number. The browser gets nothing while it draws another version,
 # or when it has everything.
-core {
+The {
   (Screen of (Type $event)) $screen showing (Html of event) $html after event NaturalNumber $answered
 } (Drawing of event) {
   screen $shown → shown.
@@ -386,7 +386,7 @@ core {
 }.
 
 # The message for a browser that comes back with a version of the page, if it lost one on the way.
-core {
+The {
   message that (Screen of (Type $event)) $screen lost at version NaturalNumber $number
 } JsonText? {
   (screen $drawing) match [
@@ -403,7 +403,7 @@ core {
 # What a page hears: the browser, the program itself with an event of its own or an address to go to, that the browser is
 # back after its connection ended, with the version that it shows, a server that wants the page for its first answer, or that
 # nobody sees the page any more.
-core {News of Type $event} Type {
+The {News of Type $event} Type {
   Sum [
     $browser BrowserMessage,
     $program event,
@@ -417,7 +417,7 @@ core {News of Type $event} Type {
 # A page that is open: what it hears, a text for the person who sees it, which is the same in each page and each
 # visit of one browser, their address in the network, which a site on the internet knows through its proxy, and a text that no
 # other page has. Nobody can enter as that person, or use the page, with these texts.
-core {Page of Type $event} Type {
+The {Page of Type $event} Type {
   Struct [
     $news (Queue of (News of event)),
     $visitor U8String,
@@ -428,7 +428,7 @@ core {Page of Type $event} Type {
   ]
 }.
 
-core {
+The {
   page hearing (Queue of (News of (Type $event))) $news for visitor U8String $visitor (at network address NetworkAddress? $networkAddress or nothing) (with id U8String $id or "") (asking for visitors in (Queue of VisitorRequest)? $renewals or nothing)
 } (Page of event) {
   (Page of event) [
@@ -445,15 +445,15 @@ core {
 # that a search engine asked for ends without the first one.
 Sum [$joined Nothing, $ended Nothing] → PageMoment.
 
-core {browser joined} PageMoment {PageMoment [$joined nothing]}.
+The {browser joined} PageMoment {PageMoment [$joined nothing]}.
 
-core {page ended} PageMoment {PageMoment [$ended nothing]}.
+The {page ended} PageMoment {PageMoment [$ended nothing]}.
 
-core {news of address Url $address as Way $way for Type $event} (News of event) {(News of event) [$address [$address address, $way way]]}.
+The {news of address Url $address as Way $way for Type $event} (News of event) {(News of event) [$address [$address address, $way way]]}.
 
-core {news of a server asking with (Queue of (Screen of (Type $event))) $screens} (News of event) {(News of event) [$asked screens]}.
+The {news of a server asking with (Queue of (Screen of (Type $event))) $screens} (News of event) {(News of event) [$asked screens]}.
 
-core {message to go to Destination $destination} JsonText {
+The {message to go to Destination $destination} JsonText {
   object with [
     member "address" as (json of (U8String of (destination $address))),
     member "number" as (json of (destination $number)),
@@ -462,7 +462,7 @@ core {message to go to Destination $destination} JsonText {
 }.
 
 # The message with the address where the person has to go, if there is one and a browser to go there.
-core {message about the destination of (Screen of (Type $event)) $screen} JsonText? {
+The {message about the destination of (Screen of (Type $event)) $screen} JsonText? {
   (screen $isJoined) match [
     $false {nothing},
     $true {(screen $destination) match [$none {nothing}, $some {message to go to _}]}
@@ -471,38 +471,38 @@ core {message about the destination of (Screen of (Type $event)) $screen} JsonTe
 
 # What a program has to do for an event: the state before it, the event, and the page, which can hear more events later
 # (`send _ to _`).
-core {Turn of Type $state and Type $event} Type {Struct [$state state, $event event, $page (Page of event)]}.
+The {Turn of Type $state and Type $event} Type {Struct [$state state, $event event, $page (Page of event)]}.
 
-core {program news (Type $event) $sent} (News of event) {(News of event) [$program sent]}.
+The {program news (Type $event) $sent} (News of event) {(News of event) [$program sent]}.
 
-core {browser news for Type $event with BrowserMessage $message} (News of event) {(News of event) [$browser message]}.
+The {browser news for Type $event with BrowserMessage $message} (News of event) {(News of event) [$browser message]}.
 
 # The program has no answer to an event, which the browser says to the people who develop the page.
-core {message without an answer to BrowserEvent $happened} JsonText {object with [member "unanswered" as (json of (happened $name))]}.
+The {message without an answer to BrowserEvent $happened} JsonText {object with [member "unanswered" as (json of (happened $name))]}.
 
 # The browser loads the address where it is, for which the page has nothing.
-core {message to load} JsonText {object with [member "missing" as (json of true)]}.
+The {message to load} JsonText {object with [member "missing" as (json of true)]}.
 
 # The browser lost its cookie, so it loads the address where it is, which gives it another one.
-core {message for a stranger} JsonText {object with [member "stranger" as (json of true)]}.
+The {message for a stranger} JsonText {object with [member "stranger" as (json of true)]}.
 
-core {news of a browser back with version NaturalNumber $number for Type $event} (News of event) {(News of event) [$back number]}.
+The {news of a browser back with version NaturalNumber $number for Type $event} (News of event) {(News of event) [$back number]}.
 
-core {last news for Type $event} (News of event) {(News of event) [$closed nothing]}.
+The {last news for Type $event} (News of event) {(News of event) [$closed nothing]}.
 
-core {
+The {
   turn of (Page of (Type $event)) $page in (Type $state) $before after (event) $happened
 } (Turn of state and event) {(Turn of state and event) [$state before, $event happened, $page page]}.
 
 # Gives a page an event of the program, such as the answer of another system that an async block waited for.
-shell {send (Type $event) $sent to (Page of event) $page} Nothing {put (program news sent) in (page $news)}.
+To {send (Type $event) $sent to (Page of event) $page} Nothing {put (program news sent) in (page $news)}.
 
 # Shows another address in the browser of a page, as a link does. It can be one of this site or not.
-shell {go to Url $address in (Page of (Type $event)) $page} Nothing {put (news of address address as (as a link) for event) in (page $news)}.
+To {go to Url $address in (Page of (Type $event)) $page} Nothing {put (news of address address as (as a link) for event) in (page $news)}.
 
 # Shows another address in the place of the current one, which goes away from the history of the browser. An address that sends a
 # person somewhere else needs this one, because with `go to _ in _` the button to go back would lead to it again.
-shell {replace address with Url $address in (Page of (Type $event)) $page} Nothing {put (news of address address as (as a replacement) for event) in (page $news)}.
+To {replace address with Url $address in (Page of (Type $event)) $page} Nothing {put (news of address address as (as a replacement) for event) in (page $news)}.
 
 # What a program needs from the server to make a new visitor of the browser of a page. The secret of the new visitor stays in the
 # server, and the program gets the text that it has for that visitor.
@@ -515,7 +515,7 @@ Sum [
 
 Struct [$id U8String, $visitor U8String, $step VisitorStep] → VisitorRequest.
 
-core {
+The {
   request of (Page of (Type $event)) $page for a new visitor answering (Deferred of U8String) $visitor
 } VisitorRequest {
   VisitorRequest [
@@ -525,7 +525,7 @@ core {
   ]
 }.
 
-core {
+The {
   request of (Page of (Type $event)) $page to become U8String $visitor lasting (time of a cookie)? $seconds answering (Deferred of Boolean) $isExpected
 } VisitorRequest {
   seconds match [$none {nothing}, $some {NaturalNumber of _}] → (NaturalNumber?) time.
@@ -537,7 +537,7 @@ core {
 }.
 
 # How many seconds a browser can keep a cookie: up to 400 days, which is the most that browsers take.
-core {time of a cookie} Type {Bounded [$minimum 1, $maximum 34_560_000]}.
+The {time of a cookie} Type {Bounded [$minimum 1, $maximum 34_560_000]}.
 
 # Makes a new visitor of the browser of a page, when a person enters or leaves, so nobody can use a copy of the cookie from before.
 # The block gets the text that the pages of the new visitor have in `$visitor`, saves what belongs to it, and gives the address that
@@ -548,7 +548,7 @@ core {time of a cookie} Type {Bounded [$minimum 1, $maximum 34_560_000]}.
 #
 # The browser keeps the cookie of the new visitor for some seconds, which start again while the person uses the site. Without them,
 # it forgets the cookie when it closes, as the one of every visitor whom the program did not make.
-shell {
+To {
   renew the visitor of (Page of (Type $event)) $page (lasting (time of a cookie)? $seconds or nothing) with (ShellBlock [$input U8String, $result Url?]) $enter
 } Nothing {
   (page $renewals) match [
@@ -574,13 +574,13 @@ shell {
   ]
 }.
 
-core {BrowserEvent $happened is after NaturalNumber $seen} Boolean {(happened $number) greater than seen}.
+The {BrowserEvent $happened is after NaturalNumber $seen} Boolean {(happened $number) greater than seen}.
 
 # Draws a page each time that its state changes, until its last news. `change` gives the next state for
 # each event, and can have effects. `visit` gives the event for an address of the site,
 # or nothing when the page has nothing there. `tell` takes the messages for
 # the browser.
-shell {
+To {
   keep page (Screen of (Type $event)) $screen of (Type $stateType) $state seen until NaturalNumber $seen hearing (Page of event) $page showing (Block [$input stateType, $result (Html of event)]) $view visiting (Block [$input Address, $result event?]) $visit changing (ShellBlock [$input (Turn of stateType and event), $result stateType]) $change telling (ShellBlock [$input JsonText, $result Nothing]) $tell
 } Nothing {
   screen showing (view of state) after event seen → drawing.
@@ -655,13 +655,13 @@ shell {
 # visitor, who loads the address with another cookie.
 Sum [[$link, $replacement, $newVisitor] Nothing] → Way.
 
-core {as a link} Way {Way [$link nothing]}.
+The {as a link} Way {Way [$link nothing]}.
 
-core {as a replacement} Way {Way [$replacement nothing]}.
+The {as a replacement} Way {Way [$replacement nothing]}.
 
-core {as a new visitor} Way {Way [$newVisitor nothing]}.
+The {as a new visitor} Way {Way [$newVisitor nothing]}.
 
-core {name of Way $way} U8String {
+The {name of Way $way} U8String {
   way match [$link {"link"}, $replacement {"replacement"}, $newVisitor {"newVisitor"}]
 }.
 

@@ -16,11 +16,11 @@ import "server.espuki".
 Struct [$visitor U8String, $presses NaturalNumber] → Greeting.
 Sum [$opened Nothing, $pressed Nothing] → PageEvent.
 
-core {page Greeting $state} (Html of PageEvent) {
+The {page Greeting $state} (Html of PageEvent) {
   $main [] [$h1 [] "Hello", $button [$onclick (PageEvent [$pressed nothing])] (U8String of (state $presses))]
 }.
 
-core {(Turn of Greeting and PageEvent) $turn done} Greeting {
+The {(Turn of Greeting and PageEvent) $turn done} Greeting {
   turn $state → state.
   (turn $event) match [
     $opened {state with [$visitor ((turn $page) $visitor)]},
@@ -28,7 +28,7 @@ core {(Turn of Greeting and PageEvent) $turn done} Greeting {
   ]
 }.
 
-shell {main} Nothing {
+To {main} Nothing {
   serve "Hello" at 4300 from (Greeting [$visitor "", $presses 0]) showing {page _} answering {_ done}
     visiting {(PageEvent?) [$some (PageEvent [$opened nothing])]} published at (url "https://hello.example.com")
 }.
@@ -56,12 +56,12 @@ In this example, the title of a lesson is loaded for the first answer. The summa
 Struct [$title U8String, $summary U8String?] → Lesson.
 Sum [$opened NaturalNumber, $moment PageMoment, $summarized U8String] → LessonEvent.
 
-core {event for PageMoment $moment} LessonEvent {LessonEvent [$moment moment]}.
-core {summarized U8String $summary} LessonEvent {LessonEvent [$summarized summary]}.
-core {Lesson $lesson titled U8String $title} Lesson {lesson with [$title title]}.
-core {Lesson $lesson summarized as U8String $summary} Lesson {lesson with [$summary summary]}.
+The {event for PageMoment $moment} LessonEvent {LessonEvent [$moment moment]}.
+The {summarized U8String $summary} LessonEvent {LessonEvent [$summarized summary]}.
+The {Lesson $lesson titled U8String $title} Lesson {lesson with [$title title]}.
+The {Lesson $lesson summarized as U8String $summary} Lesson {lesson with [$summary summary]}.
 
-shell {
+To {
   lesson after (Turn of Lesson and LessonEvent) $turn reading (ShellBlock [$input NaturalNumber, $result U8String]) $read summarizing (ShellBlock [$input U8String, $result U8String]) $summarize
 } Lesson {
   turn $page → page.
@@ -221,10 +221,10 @@ sign in. To do this, use `renew the visitor of _ with _`. For an account, add `l
 ```espuki
 Struct [$visitor U8String, $account U8String] → Session.
 
-core {session of U8String $account for U8String $visitor} Session {Session [$visitor visitor, $account account]}.
+The {session of U8String $account for U8String $visitor} Session {Session [$visitor visitor, $account account]}.
 
 # For a person whose password is right, or who comes back from the site where they entered.
-shell {
+To {
   enter U8String $account in (Page of PageEvent) $page saving (ShellBlock [$input Session, $result Nothing]) $save
 } Nothing {
   # Seven days.
@@ -235,7 +235,7 @@ shell {
   }
 }.
 
-shell {leave (Page of PageEvent) $page deleting (ShellBlock [$input U8String, $result Nothing]) $delete} Nothing {
+To {leave (Page of PageEvent) $page deleting (ShellBlock [$input U8String, $result Nothing]) $delete} Nothing {
   renew the visitor of page with {
     delete of (page $visitor).
     url "/"

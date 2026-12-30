@@ -8,7 +8,7 @@ import "../../widgets.espuki" only [{widget _ showing _}].
 
 import "optionals" only [{_ or _}].
 
-core {picture page U8String $place} (Html of U8String) {
+The {picture page U8String $place} (Html of U8String) {
   $main [] [
     $h1 [] "Pictures",
     # What a mistake in the HTML of a program would load.
@@ -22,7 +22,7 @@ core {picture page U8String $place} (Html of U8String) {
   ]
 }.
 
-core {loads for U8String $kind from U8String $site} Loads {
+The {loads for U8String $kind from U8String $site} Loads {
   (kind equals "every") match [
     $true {
       (only own addresses) with [
@@ -43,7 +43,7 @@ core {loads for U8String $kind from U8String $site} Loads {
   ]
 }.
 
-core {picture site in (List of U8String) $arguments} (Result of SiteSettings) {
+The {picture site in (List of U8String) $arguments} (Result of SiteSettings) {
   [
     $succeeded ((settings of the site "Pictures") with [
       $files (FilePath of (arguments at 0)),
@@ -55,7 +55,7 @@ core {picture site in (List of U8String) $arguments} (Result of SiteSettings) {
 
 input {given site} (Result of SiteSettings) {program arguments; picture site in _}.
 
-shell {main} Nothing {
+To {main} Nothing {
   given site; match [$failed {throw (_ $message)}, $succeeded {_}] → settings.
   serve settings at 0 from "" showing {picture page _} answering {_ $event} visiting {(first of (_ $parts)) or ""}
 }.

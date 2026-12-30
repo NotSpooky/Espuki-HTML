@@ -10,13 +10,13 @@ import "html.espuki".
 import "responses.espuki".
 import "server.espuki".
 
-core {response to Request $asked} Response? {
+The {response to Request $asked} Response? {
   (((asked $address) $parts) equals ["health"]) match [$true {response "ok"}, $false {nothing}]
 }.
 
-core {home} (Html of Never) {$main [] [$h1 [] "Pictures"]}.
+The {home} (Html of Never) {$main [] [$h1 [] "Pictures"]}.
 
-shell {main} Nothing {
+To {main} Nothing {
   serve "Pictures" at 4300 from (Nothing of nothing) showing {_ → state. home} answering {_ $state} visiting {(Never?) of nothing} responding {response to _}
 }.
 ```
@@ -27,10 +27,10 @@ database or call another service first. In this example, an image is only sent t
 ```espuki
 Struct [$owner U8String, $path FilePath, $type MediaType] → Picture.
 
-core {asks for a picture Request $asked} Boolean {(first of ((asked $address) $parts)) equals "pictures"}.
+The {asks for a picture Request $asked} Boolean {(first of ((asked $address) $parts)) equals "pictures"}.
 
 # Somebody else gets the same answer as for a picture that is not there.
-core {Picture? $found for U8String $visitor} Response {
+The {Picture? $found for U8String $visitor} Response {
   (response "There is no such picture.") with [$status 404] → missing.
   found match [
     $none {missing},
@@ -46,7 +46,7 @@ core {Picture? $found for U8String $visitor} Response {
   ]
 }.
 
-shell {
+To {
   response to Request $asked finding (ShellBlock [$input Request, $result Picture?]) $find
 } Response? {
   (asks for a picture asked) match [

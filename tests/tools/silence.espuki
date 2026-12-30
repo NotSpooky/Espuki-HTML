@@ -21,7 +21,7 @@ Struct [
 
 Sum [$opened U8String, [$pressed, $worked] Nothing, $chose (List of ChosenFile)] → CountsEvent.
 
-core {counts page Counts $counts} (Html of CountsEvent) {
+The {counts page Counts $counts} (Html of CountsEvent) {
   $main [] [
     $h1 [] "Counts",
     $button [$id "press", $onclick (CountsEvent [$pressed nothing])] (U8String of (counts $presses)),
@@ -38,9 +38,9 @@ core {counts page Counts $counts} (Html of CountsEvent) {
   ]
 }.
 
-core {fate of ChosenFile $file} U8String {file match [$arrived {"arrived"}, $refused {"refused"}]}.
+The {fate of ChosenFile $file} U8String {file match [$arrived {"arrived"}, $refused {"refused"}]}.
 
-core {Counts $counts after CountsEvent $event} Counts {
+The {Counts $counts after CountsEvent $event} Counts {
   event match [
     $opened {counts with [$places ((counts $places) followed by [_])]},
     $pressed {counts with [$presses ((counts $presses) plus 1)!]},
@@ -50,13 +50,13 @@ core {Counts $counts after CountsEvent $event} Counts {
 }.
 
 # The work takes longer than the time after which a page asks whether the server is there, with the time for the answer.
-core {time of CountsEvent $event} NaturalNumber {event match [$worked {17_000}, [$opened, $pressed, $chose] {0}]}.
+The {time of CountsEvent $event} NaturalNumber {event match [$worked {17_000}, [$opened, $pressed, $chose] {0}]}.
 
-core {opening of Address $address} CountsEvent {CountsEvent [$opened ((first of (address $parts)) or "start")]}.
+The {opening of Address $address} CountsEvent {CountsEvent [$opened ((first of (address $parts)) or "start")]}.
 
-core {no counts} Counts {Counts [[$presses, $works] 0, [$places, $files] []]}.
+The {no counts} Counts {Counts [[$presses, $works] 0, [$places, $files] []]}.
 
-core {counts site in (List of U8String) $arguments} (Result of SiteSettings) {
+The {counts site in (List of U8String) $arguments} (Result of SiteSettings) {
   [
     $succeeded ((settings of the site "Counts") with [
       $published (url from (arguments at 0)),
@@ -68,7 +68,7 @@ core {counts site in (List of U8String) $arguments} (Result of SiteSettings) {
 
 input {given site} (Result of SiteSettings) {program arguments; counts site in _}.
 
-shell {main} Nothing {
+To {main} Nothing {
   given site; match [$failed {throw (_ $message)}, $succeeded {_}] → settings.
   serve settings at 0 from (no counts) showing {counts page _} answering {
     _ → turn.

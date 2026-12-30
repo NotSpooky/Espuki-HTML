@@ -10,9 +10,9 @@ import "../../pages.espuki" only [{go to _ in _}].
 
 import "../../server.espuki".
 
-core {TaskEvent $event cleans} Boolean {event equals (TaskEvent [$cleaned nothing])}.
+The {TaskEvent $event cleans} Boolean {event equals (TaskEvent [$cleaned nothing])}.
 
-shell {main} Nothing {
+To {main} Nothing {
   serve "Tasks" at 0 from (first tasks) showing {tasks page _} answering {
     _ → turn.
     ((turn $event) cleans) match [$true {go to (url to []) in (turn $page)}, $false {nothing}].
