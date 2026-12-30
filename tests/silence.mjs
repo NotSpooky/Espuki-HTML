@@ -39,8 +39,9 @@ async function openNetwork(target) {
       from.on('data', (bytes) => {
         if (to === near) state.answers += 1;
         else connection.taken += bytes.length;
-        if (connection.taken > state.most) Object.assign(state, { holdsRequests: true, holdsAnswers: true });
         pass(() => to.write(bytes));
+        // After what is on its way already, which still arrives.
+        if (connection.taken > state.most) setTimeout(() => Object.assign(state, { holdsRequests: true, holdsAnswers: true }), state.delay);
       });
       from.on('end', () => pass(() => to.end()));
       from.on('error', () => {});
