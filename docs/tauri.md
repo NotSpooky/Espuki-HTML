@@ -10,6 +10,8 @@ espuki library add . html https://github.com/NotSpooky/Espuki-HTML.git <commit>
 espuki library add . tauri https://github.com/NotSpooky/Espuki-Tauri.git <commit>
 ```
 
+The window of your app must use the crates `window` and `build` of the same commit of Espuki-Tauri.
+
 In `ui/index.html`, add an empty element: `<div id="page"></div>`. This is `ui/main.js`:
 
 ```js
@@ -51,12 +53,12 @@ The {message in TauriRequest $request} (Result of BrowserMessage) {
 
 To {show page hearing (Queue of (News of CounterEvent)) $news} Nothing {
   keep page (empty screen for CounterEvent) of (Integer of 0) seen until 0 hearing (page hearing news for visitor "") showing {counter _} visiting {nothing}
-    changing {(_ $state) after (_ $event)} telling {print (tauri event "page" with _)}
+    changing {(_ $state) after (_ $event)} telling {send the event "page" with _}
 }.
 
 # Passes what the window says on to its page. A page that opens takes the place of the one before.
-To {hear window for (Queue of (News of CounterEvent)) $news} Nothing {
-  next tauri message; match [
+To {hear TauriWindow $window for (Queue of (News of CounterEvent)) $news} Nothing {
+  next message of window; match [
     $failed {throw (_ $message)},
     $succeeded {
       _ match [
@@ -68,15 +70,15 @@ To {hear window for (Queue of (News of CounterEvent)) $news} Nothing {
               put (last news for CounterEvent) in news.
               queue (News of CounterEvent) → next.
               async {show page hearing next}.
-              print (answer to request with (json null)).
+              answer request with (json null).
               hear window for next
             },
             $false {
               (message in request) match [
-                $failed {print (refusal of request because (_ $message))},
+                $failed {refuse request because (_ $message)},
                 $succeeded {
                   put (browser news for CounterEvent with _) in news.
-                  print (answer to request with (json null)).
+                  answer request with (json null).
                 }
               ].
               hear window for news
@@ -89,6 +91,7 @@ To {hear window for (Queue of (News of CounterEvent)) $news} Nothing {
 }.
 
 To {main} Nothing {
+  open the tauri window → window.
   queue (News of CounterEvent) → news.
   hear window for news
 }.
